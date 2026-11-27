@@ -1,6 +1,6 @@
 # Agent rules
 
-Catchphrase is a language-preparation app: a TypeScript PWA (`web/app`), a stateless Node API (`api/src`), a native iOS client (`ios/`) and offline evaluation tooling (`evals/`). This is the only agent rules file in the repository. Guidance for one area of the codebase lives in a skill (for example `ajw_web_app` for `web/app`), not in nested `AGENTS.md` files.
+HatchPhrase is a language-preparation app: a TypeScript PWA (`web/app`), a stateless Node API (`api/src`), a native iOS client (`ios/`) and offline evaluation tooling (`evals/`). This is the only agent rules file in the repository. Guidance for one area of the codebase lives in a skill (for example `ajw_web_app` for `web/app`), not in nested `AGENTS.md` files.
 
 ## Wiki
 
@@ -16,6 +16,7 @@ Frequently needed pages:
 | Page | Load for |
 |---|---|
 | [`docs/brief.md`](docs/brief.md) | Product goals, scope, principles, platform |
+| [`docs/business.md`](docs/business.md) | Target user, market position, competitors, contexts that need care |
 | [`docs/design.md`](docs/design.md), [`docs/journeys.md`](docs/journeys.md) | UI structure, interaction states, user flows |
 | [`docs/api-design.md`](docs/api-design.md) | Shared API rules and the endpoint directory; then only the relevant `docs/api/<endpoint>.md` |
 | [`docs/card-schema.md`](docs/card-schema.md) | Card, phrasebook and storage contracts |

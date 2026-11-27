@@ -8,7 +8,7 @@ verified: 2026-11-27
 
 # Web app development
 
-How to run, test, build and deploy the Catchphrase web client in `web/app/`. Architecture is in [architecture](architecture.md); coding rules are in [coding rules](coding-rules.md).
+How to run, test, build and deploy the HatchPhrase web client in `web/app/`. Architecture is in [architecture](architecture.md); coding rules are in [coding rules](coding-rules.md).
 
 ## Prerequisites
 

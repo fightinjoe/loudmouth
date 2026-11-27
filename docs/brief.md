@@ -1,19 +1,19 @@
 ---
 kind: brief
 status: current
-summary: "Catchphrase product intent: users, principles, current experience, goals, scope and quality priorities."
-verified: 2026-11-12
+summary: "HatchPhrase product intent: users, principles, current experience, goals, scope and quality priorities."
+verified: 2026-11-19
 ---
 
-# Catchphrase — Product Brief
+# HatchPhrase — Product Brief
 
 > Prepare language for real conversations.
 
-Catchphrase creates a **personalized language textbook** for an upcoming situation through a short guided conversation. The learner answers context questions, chooses conversations to prepare, and receives **Things to say**, **Likely exchanges** with explicit alternative responses, **Words** in titled families, and a linear **Example conversation**, in that order for each topic. Its value is learning language on the learner's terms, not speaking on their behalf or imposing a fixed curriculum. Web presents an illustrated landing of category cards — Words, Key phrases, Exchanges and Conversation — each opening one sheet that gathers that category from every topic, plus supplemental saved material and a deduplicated Starred collection. Review uses the same phrasebook-scoped starred set.
+HatchPhrase creates a **personalized language textbook** for an upcoming situation through a short guided conversation. The learner answers context questions, chooses conversations to prepare, and receives **Things to say**, **Likely exchanges** with explicit alternative responses, **Words** in titled families, and a linear **Example conversation**, in that order for each topic. Its value is learning language on the learner's terms, not speaking on their behalf or imposing a fixed curriculum. Web presents an illustrated landing of category cards — Words, Key phrases, Exchanges and Conversation — each opening one sheet that gathers that category from every topic, plus supplemental saved material and a deduplicated Starred collection. Review uses the same phrasebook-scoped starred set.
 
 ## User and problem
 
-The primary user is a traveler preparing for a specific upcoming interaction, such as dinner with a partner's parents, a clinic visit, or a dance class. Generic courses and dictionaries provide either too much curriculum or too little situational help. The product's job is to help the learner say and understand what matters in that room.
+The primary user is a person preparing for a specific upcoming encounter in a second language who wants to speak for themselves rather than through a translator, such as dinner with a partner's parents, a clinic visit, a salsa class, or casual chat with taxi drivers. Travel is a common occasion, not the definition. Generic courses and dictionaries provide either too much curriculum or too little situational help. The product's job is to help the learner say and understand what matters in that room. How this user was chosen and how HatchPhrase stands against other products are in [business model and positioning](business.md).
 
 The web app and API support Chinese, Japanese, Spanish, Czech, and Ukrainian.
 

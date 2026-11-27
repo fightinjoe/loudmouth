@@ -8,7 +8,7 @@ verified: 2026-11-13
 
 # User journeys
 
-These are the web client's journeys. Pane vocabulary is defined in [design](design.md) and the [Pane Protocol](web/pane-protocol.html), endpoint contracts in [API design](api-design.md), and persisted data in the [card schema](card-schema.md). **Catchphrase** is the product name and **phrasebook** the collection noun.
+These are the web client's journeys. Pane vocabulary is defined in [design](design.md) and the [Pane Protocol](web/pane-protocol.html), endpoint contracts in [API design](api-design.md), and persisted data in the [card schema](card-schema.md). **HatchPhrase** is the product name and **phrasebook** the collection noun.
 
 ## Pane map
 

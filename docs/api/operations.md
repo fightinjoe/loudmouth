@@ -1,12 +1,12 @@
 ---
 kind: guide
 status: current
-summary: "Catchphrase API operations: diagnostics, model selection, implementation map, local development, tests and evals, and adding a provider."
+summary: "HatchPhrase API operations: diagnostics, model selection, implementation map, local development, tests and evals, and adding a provider."
 sources: [api/src/index.js, api/src/log.js, api/src/llm-config.js, api/src/llms/openrouter.js, api/src/dev.js, api/dev/local-protection.js, api/src/package.json, api/.env.example, api/evals/scripts/eval-adversarial.js, scripts/generation-report.mjs, scripts/cost-report.mjs, scripts/lib/log-events.mjs, api/src/protection/identity.js, api/scripts/deployment-config.js]
 verified: 2026-11-27
 ---
 
-# Catchphrase API operations
+# HatchPhrase API operations
 
 Node.js Cloud Run service for guided phrasebook creation and on-demand phrase analysis. Phrasebooks remain client-owned; the server stores only backend admission and accounting records, not library data. The [API design](../api-design.md) owns the endpoint table, shared conventions, trust boundaries and the [protection model](../api-design.md#api-protection); each endpoint page owns its contract, pipeline, bounds and recovery policy. This page owns diagnostics, configuration, the implementation map, local development, tests and evals. Environment state, releases and admission control are in [API deployment](deployment.md); provisioning a new environment is [environment setup](environment-setup.md).
 

@@ -1,12 +1,12 @@
 ---
 kind: spec
 status: current
-summary: Catchphrase API architecture, endpoint table, shared contract conventions, failure levels, trust boundaries and API protection.
+summary: HatchPhrase API architecture, endpoint table, shared contract conventions, failure levels, trust boundaries and API protection.
 sources: [api/src/index.js, api/src/llm-config.js, api/src/pricing.js, api/src/schema/index.ts, api/config/api-gateway.yaml, api/src/protection/identity.js, api/src/protection/policy.js, api/src/protection/ledger.js, api/src/protection/work.js, api/src/llms/bounds.js]
 verified: 2026-11-27
 ---
 
-# Catchphrase API design
+# HatchPhrase API design
 
 The API is a Cloud Run service. Clients own phrasebook storage and creation state; the only server-held state is the backend admission ledger described under [API protection](#api-protection), which holds no library content. This document owns **shared rules and navigation**; each endpoint design owns its complete contract. For endpoint-only work, load that endpoint's document rather than every API/evaluation reference.
 

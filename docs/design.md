@@ -6,9 +6,9 @@ sources: [web/app/src/panes/action-pane.ts, web/app/src/panes/content-pane-actio
 verified: 2026-11-13
 ---
 
-# Catchphrase interaction design
+# HatchPhrase interaction design
 
-> **Naming.** **Catchphrase** is the product name; code identifiers and infrastructure use the code name `loudmouth`. The collection noun is **phrasebook** (one word). This page describes the web client; native iOS state is in [iOS architecture](ios/architecture.md).
+> **Naming.** **HatchPhrase** is the product name ([decision](decisions/2026-11-27-product-name.md)); code identifiers and infrastructure use the code names `loudmouth` and `catchphrase`. The web app's page title, manifest and navigation heading still say Catchphrase (`web/app/index.html`, `web/app/vite.config.js`, `web/app/src/panes/nav-pane.ts`) until the [rename](todo/antsy-aphid/name-trademark.md) ships. The collection noun is **phrasebook** (one word). This page describes the web client; native iOS state is in [iOS architecture](ios/architecture.md).
 
 The product is organized around one prep-first loop: create a complete phrasebook for a situation, star the cards worth emphasizing, and review those cards. Successful generation commits the complete phrasebook at once.
 
@@ -25,7 +25,7 @@ A pane's component name identifies its fixed layer and behavior; its content nam
 
 ## Navigation pane
 
-The web navigation uses an illustrated-paper direction: a fixed foreground speech-bubble title, slab typography, contextual artwork, and quiet reading surfaces. Catchphrase is a personal language textbook for preparation and learning, not live translation.
+The web navigation uses an illustrated-paper direction: a fixed foreground speech-bubble title, slab typography, contextual artwork, and quiet reading surfaces. HatchPhrase is a personal language textbook for preparation and learning, not live translation.
 
 First use offers **New phrasebook** and clickable example situations. Examples move slowly, pause for focus, hover, touch, or manual scrolling, and stay static under reduced motion. Selecting an example seeds the real creation flow; it does not generate or save automatically. Returning users see every retained phrasebook in a two-row horizontal shelf, ordered by most recent access/creation, plus language-grouped navigation and a separate creation action. Counts describe unique saved cards. Ready illustrations belong to their actual phrasebooks; missing, failed, and pending artwork uses neutral frog paper. Language browsing has no inferred star state; starring and Review always require a phrasebook.
 

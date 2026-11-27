@@ -1,7 +1,7 @@
 ---
 kind: ledger
 status: current
-summary: "Backlog of decided work without a milestone: creation-flow redesign, Spanish variants, phrasebook artwork, breakdown improvements, preset packs, /context checklist topics, exchange titles, placeholders, diagnostics mode, changing a remembered ability, dependency upkeep, DeepSeek load testing, translation thinking level, the Flash Lite injection leak, prompt follow-ups, deck card headings, category markers, chapter-sheet swipe, Review entry point, Japanese romaji cards and skipping unchanged gateway rollouts; future work holds usage-based suggestions, partial retry of English sections and moving todos to an issue tracker after the launch."
+summary: "Backlog of decided work without a milestone: creation-flow redesign, Spanish variants, phrasebook artwork, breakdown improvements, preset packs, /context checklist topics, sensitive-context classification of seeds, exchange titles, placeholders, diagnostics mode, changing a remembered ability, dependency upkeep, DeepSeek load testing, translation thinking level, the Flash Lite injection leak, prompt follow-ups, deck card headings, category markers, chapter-sheet swipe, Review entry point, Japanese romaji cards and skipping unchanged gateway rollouts; future work holds usage-based suggestions, partial retry of English sections, lessons from the Anki community and moving todos to an issue tracker after the launch."
 verified: 2026-11-14
 statuses:
   - open
@@ -17,6 +17,7 @@ Decided work not yet assigned to a milestone.
 | Date       | Status | Description                                                                                                      | Details                                          |
 | ---------- | ------ | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
 | 2026-11-27 | open | **Deploy: gateway rollout**<br>Skip creating and rolling out a new API Gateway config when the generated spec matches the one the gateway serves | [details](backlog/gateway-skip-unchanged.md) |
+| 2026-11-19 | open | Classify situation seeds in /context as safety-critical, vulgar or sensitive, and handle each class in the clients | [details](backlog/context-classification.md) |
 | 2026-11-15 | open | **Security: injection leak on Flash Lite**<br>Stop Flash Lite English generation from copying instruction content into a chapter when the seed asks for it | [details](backlog/flash-lite-injection-leak.md) |
 | 2026-11-15 | open | **API: translation thinking level**<br>Set minimal reasoning on the Gemini Flash Lite translation call in `/phrasebook`, as English generation does | [details](backlog/translation-minimal-reasoning.md) |
 | 2026-11-14 | open | **Content: /context topics**<br>Review topic granularity for broad seeds such as directions, where narrow sibling topics overlap | [details](backlog/context-topic-granularity.md) |
@@ -45,6 +46,7 @@ Decided work not yet assigned to a milestone.
 
 | Date       | Status | Description                                                                                          | Details                                       |
 | ---------- | ------ | ---------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| 2026-11-19 | open | Learn from the Anki community how decks are shared, authored and reviewed, for use if early users want easier review or customization | [details](backlog/anki-community.md) |
 | 2026-11-14 | open | **Tooling: Issue tracker**<br>Move todo tracking from the wiki to an issue tracker after the launch | [details](backlog/issue-tracker.md) |
 | 2026-11-13 | open | **API: partial retry**<br>Regenerate only a failed section of an English reply, compared with the merging approach | [details](backlog/partial-retry.md) |
 | 2026-11-13 | open   | **UX: Personalized suggestions**<br>Tailor suggested situations and phrasebooks to the learner's use | [details](backlog/usage-based-suggestions.md) |

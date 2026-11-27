@@ -1,6 +1,6 @@
-# Catchphrase
+# HatchPhrase
 
-Catchphrase builds a personalized phrasebook for an upcoming real-world conversation: a short guided setup, then things to say, likely exchanges, words and an example conversation in the learner's target language.
+HatchPhrase builds a personalized phrasebook for an upcoming real-world conversation: a short guided setup, then things to say, likely exchanges, words and an example conversation in the learner's target language.
 
 | Path | Contents |
 |---|---|

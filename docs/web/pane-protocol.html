@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Pane Protocol — Catchphrase Web</title>
+<title>Pane Protocol — HatchPhrase Web</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style>
   :root {
@@ -388,7 +388,7 @@
 <main>
 
 <h1>Pane Protocol</h1>
-<p class="sub">How the Catchphrase web app organizes UI state, panes, gestures, and events. Read this before implementing or modifying any pane.</p>
+<p class="sub">How the HatchPhrase web app organizes UI state, panes, gestures, and events. Read this before implementing or modifying any pane.</p>
 
 <h2 id="example">Live example</h2>
 
@@ -1034,7 +1034,7 @@
 
 <h2 id="why">Why this exists</h2>
 
-<p>The Catchphrase web app is a mobile-first PWA written in strict TypeScript, bundled by Vite, with no framework. Earlier code grew pane-by-pane, with each pane inventing its own way of holding state, wiring events, and reacting to gestures. The result was code that was about eighty percent right, fragile when neighbouring panes changed, and tedious to extend.</p>
+<p>The HatchPhrase web app is a mobile-first PWA written in strict TypeScript, bundled by Vite, with no framework. Earlier code grew pane-by-pane, with each pane inventing its own way of holding state, wiring events, and reacting to gestures. The result was code that was about eighty percent right, fragile when neighbouring panes changed, and tedious to extend.</p>
 
 <p>This protocol is the smallest set of rules that, when followed, produces panes that fit together without coordination. It exists so that any contributor — human or AI — can read the rules, implement a new pane, and have it behave correctly the first time without inventing infrastructure.</p>
 

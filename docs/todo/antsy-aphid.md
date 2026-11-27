@@ -1,29 +1,30 @@
 ---
 kind: ledger
 status: current
-summary: "Launch: Antsy Aphid, the first public launch: web and iOS client work, API protection, staging, monitoring and generation reliability, the launch plan, and business model, privacy and naming; plus dated notes on changes of direction."
+summary: "Launch: Antsy Aphid, the first public launch: web and iOS client work, API protection, staging, monitoring and generation reliability, the launch plan, and business model and positioning, sensitive contexts, privacy and naming; plus dated notes on changes of direction."
 verified: 2026-11-19
 statuses: [open, in-progress, blocked, done]
 ---
 
 # Launch: Antsy Aphid
 
-The first public launch: everything that must be done before Catchphrase is open to the public. Every row gates the launch; work that can ship after it goes to the [backlog](backlog.md). Production deployment state is owned by [API deployment](../api/deployment.md#production). Naming, sections and the release notes written at the end follow [launch milestones](../wiki.md#launch-milestones).
+The first public launch: everything that must be done before HatchPhrase is open to the public. Every row gates the launch; work that can ship after it goes to the [backlog](backlog.md). Production deployment state is owned by [API deployment](../api/deployment.md#production). Naming, sections and the release notes written at the end follow [launch milestones](../wiki.md#launch-milestones).
 
 | Section | Open | In progress | Blocked | Done |
 |---|---|---|---|---|
-| Client › Web | 9 | 0 | 0 | 2 |
-| Client › iOS | 11 | 0 | 0 | 1 |
+| Client › Web | 10 | 0 | 0 | 2 |
+| Client › iOS | 12 | 0 | 0 | 1 |
 | API + Server › Admission control | 12 | 7 | 0 | 3 |
 | API + Server › Robustness | 4 | 3 | 0 | 0 |
 | API + Server › Staging environment | 0 | 0 | 0 | 4 |
 | API + Server › Monitoring | 6 | 0 | 0 | 0 |
 | API + Server › Generation reliability | 1 | 0 | 0 | 4 |
 | Launch | 3 | 0 | 0 | 0 |
-| Product + legal › Business model | 5 | 1 | 0 | 1 |
+| Product + legal › Business model and positioning | 10 | 1 | 0 | 2 |
 | Product + legal › Privacy | 5 | 0 | 0 | 0 |
-| Product + legal › Name | 3 | 0 | 0 | 0 |
-| **Total** | **59** | **11** | **0** | **15** |
+| Product + legal › Name | 1 | 0 | 0 | 2 |
+| Product + legal › Sensitive contexts | 1 | 0 | 0 | 0 |
+| **Total** | **65** | **11** | **0** | **18** |
 
 ## Client
 
@@ -31,6 +32,7 @@ The first public launch: everything that must be done before Catchphrase is open
 
 | Date | Status | Description | Details |
 |---|---|---|---|
+| 2026-11-27 | open | Rename the web app to HatchPhrase: page title, PWA manifest name and short name, navigation heading | [details](antsy-aphid/name-trademark.md) |
 | 2026-11-17 | open | Load the Firebase SDK on the first generation request instead of bundling it in the entry chunk | [details](antsy-aphid/api-protection.md) |
 | 2026-11-17 | open | Fix web failure handling: gateway-generated 401, 403 and 504 read as connection loss, silent title and image failures, no allowance warning on 5xx, Try again enabled during Retry-After | [details](antsy-aphid/api-protection.md) |
 | 2026-11-17 | open | Harden the web request layer: refuse redirects on API POSTs and reject trailing-dot local hostnames in production configuration | [details](antsy-aphid/api-protection.md) |
@@ -47,6 +49,7 @@ The first public launch: everything that must be done before Catchphrase is open
 
 | Date | Status | Description | Details |
 |---|---|---|---|
+| 2026-11-27 | open | Set the iOS app's display name to HatchPhrase (it shows Loudmouth) | [details](antsy-aphid/name-trademark.md) |
 | 2026-11-17 | open | Confirm the protection build inputs reach the built Info.plist (custom `INFOPLIST_KEY_*` settings are probably dropped) and settle the App Check auto-refresh setting | [details](antsy-aphid/api-protection.md) |
 | 2026-11-15 | open | Register the staging bundle and Firebase iOS apps, and supply the protection build inputs | [details](antsy-aphid/api-protection.md) |
 | 2026-11-15 | open | Build with full Xcode and verify App Attest, token refresh and unsupported-device denial on a physical device and TestFlight | [details](antsy-aphid/api-protection.md) |
@@ -143,16 +146,22 @@ Non-prompt API work that makes `/phrasebook` English generation (DeepSeek v4.1 F
 
 ## Product + legal
 
-### Business model
+### Business model and positioning
 
 | Date | Status | Description | Details |
 |---|---|---|---|
+| 2026-11-19 | open | Compare HatchPhrase and Travelwolf hands-on on the same situations, focused on design and user experience | [details](antsy-aphid/business-model.md) |
+| 2026-11-19 | open | Decide the long-term relationship between the web app and the iOS app: market for a PWA, Apple limits on web apps, payment channels | [details](antsy-aphid/business-model.md) |
+| 2026-11-19 | open | Choose channels to reach target users, for marketing and for recruiting early beta testers | [details](antsy-aphid/business-model.md) |
+| 2026-11-19 | open | Set the growth strategy: how access is gated and widened while one person runs and supports the product | [details](antsy-aphid/business-model.md) |
+| 2026-11-19 | open | Write the business model and market positioning wiki page from the settled answers | [details](antsy-aphid/business-model.md) |
 | 2026-11-13 | in-progress | Compare business models against the product principles and the cost to serve | [details](antsy-aphid/business-model.md) |
 | 2026-11-13 | open | Price the annual plan and the trip pass, and define the trip pass | [details](antsy-aphid/business-model.md) |
 | 2026-11-13 | open | Decide how many demo phrasebooks ship | [details](antsy-aphid/business-model.md) |
 | 2026-11-13 | open | Decide whether paid plans need their own fair-use cap | [details](antsy-aphid/business-model.md) |
 | 2026-11-13 | open | Decide whether to measure production cost for more languages (Chinese, Czech, Ukrainian, more Japanese) | [details](antsy-aphid/business-model.md) |
 | 2026-11-13 | open | Log the chosen business model in decisions | [details](antsy-aphid/business-model.md) |
+| 2026-11-19 | done | ~~Define the target user and the market position against translation-style AI competitors~~ | [details](antsy-aphid/business-model.md) |
 | 2026-11-13 | done | ~~Measure the cost to serve per phrasebook and per user~~ | [details](antsy-aphid/business-model.md) |
 
 ### Privacy
@@ -169,9 +178,15 @@ Non-prompt API work that makes `/phrasebook` English generation (DeepSeek v4.1 F
 
 | Date | Status | Description | Details |
 |---|---|---|---|
-| 2026-11-12 | open | Trademark search in launch markets, plus App Store and domain availability | [details](antsy-aphid/name-trademark.md) |
-| 2026-11-12 | open | Choose the final name and log it in decisions | [details](antsy-aphid/name-trademark.md) |
-| 2026-11-12 | open | Use the name in the web manifest, the iOS app and the store listing | [details](antsy-aphid/name-trademark.md) |
+| 2026-11-27 | open | Use the name HatchPhrase in the App Store and Google Play listings | [details](antsy-aphid/name-trademark.md) |
+| 2026-11-27 | done | ~~Trademark search in launch markets, plus App Store and domain availability~~ | [details](antsy-aphid/name-trademark.md) |
+| 2026-11-27 | done | ~~Choose the final name and log it in decisions~~ | [details](antsy-aphid/name-trademark.md) |
+
+### Sensitive contexts
+
+| Date | Status | Description | Details |
+|---|---|---|---|
+| 2026-11-19 | open | Give safety-critical situations (allergies, medical) a minimal treatment before launch, such as a notice to check those phrases with a native speaker | [details](antsy-aphid/sensitive-contexts.md) |
 
 ## Notes
 
