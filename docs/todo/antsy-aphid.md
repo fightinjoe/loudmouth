@@ -14,16 +14,16 @@ The first public launch: everything that must be done before Catchphrase is open
 |---|---|---|---|---|
 | Client › Web | 9 | 0 | 0 | 2 |
 | Client › iOS | 11 | 0 | 0 | 1 |
-| API + Server › Admission control | 14 | 6 | 0 | 2 |
+| API + Server › Admission control | 12 | 7 | 0 | 3 |
 | API + Server › Robustness | 4 | 3 | 0 | 0 |
-| API + Server › Staging environment | 0 | 1 | 0 | 3 |
+| API + Server › Staging environment | 0 | 0 | 0 | 4 |
 | API + Server › Monitoring | 6 | 0 | 0 | 0 |
 | API + Server › Generation reliability | 1 | 0 | 0 | 4 |
 | Launch | 3 | 0 | 0 | 0 |
 | Product + legal › Business model | 5 | 1 | 0 | 1 |
 | Product + legal › Privacy | 5 | 0 | 0 | 0 |
 | Product + legal › Name | 3 | 0 | 0 | 0 |
-| **Total** | **61** | **11** | **0** | **13** |
+| **Total** | **59** | **11** | **0** | **15** |
 
 ## Client
 
@@ -76,9 +76,8 @@ The first public launch: everything that must be done before Catchphrase is open
 | 2026-11-17 | open | Measure the real cost of an eight-topic creation and replace the worst-case reserve estimate (bytes counted as tokens, full output cap, 1.25 margin) with a bound based on it | [details](antsy-aphid/api-protection.md) |
 | 2026-11-27 | in-progress | Provision separate nonproduction and production Firebase projects: app registrations, anonymous Auth, reCAPTCHA Enterprise keys, App Attest and the Firestore ledger database | [details](antsy-aphid/api-protection.md) |
 | 2026-11-27 | in-progress | Deploy the private runtime and JWT gateway to protected staging and re-audit every hostname, revision and IAM grant | [details](antsy-aphid/api-protection.md) |
-| 2026-11-15 | open | Protected staging acceptance on every route with real SDK tokens: rejected evidence causes no provider work | [details](antsy-aphid/api-protection.md) |
+| 2026-11-27 | in-progress | Protected staging acceptance on every route with real SDK tokens: rejected evidence causes no provider work | [details](antsy-aphid/api-protection.md) |
 | 2026-11-15 | open | 48 hours of protected staging observation, including 20 simultaneous requests decided within five seconds | [details](antsy-aphid/api-protection.md) |
-| 2026-11-15 | open | Pause or retire the unauthenticated production path and the old service identity's privileges | [details](antsy-aphid/api-protection.md) |
 | 2026-11-15 | open | Release protected web and migrated native builds together, re-audit every hostname, then resume admission | [details](antsy-aphid/api-protection.md) |
 | 2026-11-15 | open | Decide how admission budgets the rate-limit fallback for English generation | [details](antsy-aphid/api-protection.md) |
 | 2026-11-15 | in-progress | Caller authentication at the gateway | [details](antsy-aphid/api-protection.md) |
@@ -86,6 +85,7 @@ The first public launch: everything that must be done before Catchphrase is open
 | 2026-11-15 | in-progress | Global concurrency and spend limits | [details](antsy-aphid/api-protection.md) |
 | 2026-11-15 | in-progress | App attestation | [details](antsy-aphid/api-protection.md) |
 | 2026-11-12 | open | Verify what the deployed gateway and Cloud Run service expose | [details](antsy-aphid/api-protection.md) |
+| 2026-11-27 | done | ~~Pause or retire the unauthenticated production path and the old service identity's privileges~~ | [details](antsy-aphid/api-protection.md) |
 | 2026-11-27 | done | ~~Verify provider prices and the image reserve, then record the pricing verification date~~ | [details](antsy-aphid/api-protection.md) |
 | 2026-11-17 | done | ~~Give local development a working path under admission: without a Firebase project every request, including OPTIONS, returns 503~~ | [details](antsy-aphid/api-protection.md) |
 
@@ -105,7 +105,7 @@ The first public launch: everything that must be done before Catchphrase is open
 
 | Date | Status | Description | Details |
 |---|---|---|---|
-| 2026-11-27 | in-progress | Provision `daw-loudmouth-production` and shut down `fightinjoe-loudmouth` after the protected release | [details](antsy-aphid/production-project.md) |
+| 2026-11-27 | done | ~~Provision `daw-loudmouth-production` and shut down `fightinjoe-loudmouth` after the protected release~~ | [details](antsy-aphid/production-project.md) |
 | 2026-11-27 | done | ~~Staging Cloud Run service and API Gateway, deployable with `api/deploy.sh`~~ | [details](antsy-aphid/staging-environment.md) |
 | 2026-11-27 | done | ~~Staging web build pointed at the staging gateway~~ | [details](antsy-aphid/staging-environment.md) |
 | 2026-11-19 | done | ~~Release procedure that deploys and checks staging before production~~ | [details](antsy-aphid/staging-environment.md) |
