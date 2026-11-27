@@ -647,7 +647,7 @@ describe("openCreationPanel — input and context", () => {
     sheet.close();
   });
 
-  it("caps checklist selection at eight and never permits zero selected groups", async () => {
+  it("caps checklist selection at six and never permits zero selected groups", async () => {
     await openQuestions({
       context: {
         questions: [{ label: "Style", options: ["Any"] }],
@@ -665,7 +665,7 @@ describe("openCreationPanel — input and context", () => {
       appElement.querySelectorAll('[data-action="creation/toggle-checklist-item"]')[index].click();
     }
     expect([...appElement.querySelectorAll(".creation-checklist-item")]
-      .filter((row) => row.dataset.checked === "true")).toHaveLength(8);
+      .filter((row) => row.dataset.checked === "true")).toHaveLength(6);
   });
 });
 

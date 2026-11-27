@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: Normative v2 common card/exchange contract and v4 four-section phrasebook, library, identity, star and backup lifecycle.
 sources: [api/src/schema/index.ts, web/app/src/js/db.ts, web/app/src/js/library-types.ts, web/app/src/js/storage-config.ts, web/app/src/js/preferences.ts]
-verified: 2026-11-15
+verified: 2026-11-27
 ---
 
 # Card schema and lifecycle
@@ -64,7 +64,7 @@ Saved content is never overwritten by identity reuse. `eat` and `to eat` with th
 
 `SCHEMA_VERSION = 2`. Content batches are `{schemaVersion:2,cards:Candidate[]}`. Individual exports use the same one-Candidate envelope. Content export includes unique cards and all Word evidence, not memberships, stars or conversation structure. Any invalid candidate invalidates the entire import. Old-format imports are rejected.
 
-`PHRASEBOOK_SCHEMA_VERSION = 4`. `/phrasebook` returns `{schemaVersion:4,title,groups,flags,usage}`. Each of 1–8 groups is `{id,title,thingsToSay,likelyExchanges,words,exampleConversation}`:
+`PHRASEBOOK_SCHEMA_VERSION = 4`. `/phrasebook` returns `{schemaVersion:4,title,groups,flags,usage}`. Each of 1–6 groups (`PHRASEBOOK_MAX_TOPICS`; a phrasebook saved under the earlier limit of eight stays valid, because the limit is checked on responses and at commit, not on stored phrasebooks) is `{id,title,thingsToSay,likelyExchanges,words,exampleConversation}`:
 
 - `thingsToSay`: `{id,card:Phrase}` items without speaker.
 - `likelyExchanges`: `{id,title,lines}` exchanges. Each has at least two turns `{speaker:'you'|'partner',responses:[{id,card:Phrase}]}`, with at least one explicit alternative per turn.

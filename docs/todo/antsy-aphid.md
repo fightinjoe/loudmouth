@@ -14,7 +14,7 @@ The first public launch: everything that must be done before HatchPhrase is open
 |---|---|---|---|---|
 | Client › Web | 10 | 0 | 0 | 2 |
 | Client › iOS | 12 | 0 | 0 | 1 |
-| API + Server › Admission control | 12 | 7 | 0 | 3 |
+| API + Server › Admission control | 11 | 7 | 0 | 4 |
 | API + Server › Robustness | 4 | 3 | 0 | 0 |
 | API + Server › Staging environment | 0 | 0 | 0 | 4 |
 | API + Server › Monitoring | 6 | 0 | 0 | 0 |
@@ -24,7 +24,7 @@ The first public launch: everything that must be done before HatchPhrase is open
 | Product + legal › Privacy | 5 | 0 | 0 | 0 |
 | Product + legal › Name | 1 | 0 | 0 | 2 |
 | Product + legal › Sensitive contexts | 1 | 0 | 0 | 0 |
-| **Total** | **65** | **11** | **0** | **18** |
+| **Total** | **64** | **11** | **0** | **19** |
 
 ## Client
 
@@ -75,14 +75,13 @@ The first public launch: everything that must be done before HatchPhrase is open
 | 2026-11-17 | open | Add an npm script for the Firestore emulator ledger suite, re-run it on the merged code, and run the API tests in CI | [details](antsy-aphid/api-protection.md) |
 | 2026-11-17 | open | Audit housekeeping: pin `firebase-admin`, move the monitor image to Node 24, remove the unused module-level ledger functions, decide `allowScripts` for the Firebase packages | [details](antsy-aphid/api-protection.md) |
 | 2026-11-17 | open | Review the pilot limits against the creation flow: shared dollar ceilings, global and per-caller concurrency, route weights and the per-caller daily allowance | [details](antsy-aphid/api-protection.md) |
-| 2026-11-17 | open | Review the attempts admitted per topic (validation retries times rate-limit retries) against observed retry rates, and reconcile them with the rate-limit fallback | [details](antsy-aphid/api-protection.md) |
-| 2026-11-17 | open | Measure the real cost of an eight-topic creation and replace the worst-case reserve estimate (bytes counted as tokens, full output cap, 1.25 margin) with a bound based on it | [details](antsy-aphid/api-protection.md) |
+| 2026-11-17 | open | Compare the three provider calls admitted per topic per stage with observed retry rates (`llm_call` events) once protected staging has traffic | [details](antsy-aphid/api-protection.md) |
+| 2026-11-17 | open | Measure the real cost of a six-topic creation and replace the worst-case reserve estimate (bytes counted as tokens, full output cap, 1.25 margin) with a bound based on it | [details](antsy-aphid/api-protection.md) |
 | 2026-11-27 | in-progress | Provision separate nonproduction and production Firebase projects: app registrations, anonymous Auth, reCAPTCHA Enterprise keys, App Attest and the Firestore ledger database | [details](antsy-aphid/api-protection.md) |
 | 2026-11-27 | in-progress | Deploy the private runtime and JWT gateway to protected staging and re-audit every hostname, revision and IAM grant | [details](antsy-aphid/api-protection.md) |
 | 2026-11-27 | in-progress | Protected staging acceptance on every route with real SDK tokens: rejected evidence causes no provider work | [details](antsy-aphid/api-protection.md) |
 | 2026-11-15 | open | 48 hours of protected staging observation, including 20 simultaneous requests decided within five seconds | [details](antsy-aphid/api-protection.md) |
 | 2026-11-15 | open | Release protected web and migrated native builds together, re-audit every hostname, then resume admission | [details](antsy-aphid/api-protection.md) |
-| 2026-11-15 | open | Decide how admission budgets the rate-limit fallback for English generation | [details](antsy-aphid/api-protection.md) |
 | 2026-11-15 | in-progress | Caller authentication at the gateway | [details](antsy-aphid/api-protection.md) |
 | 2026-11-15 | in-progress | Anonymous per-caller quotas | [details](antsy-aphid/api-protection.md) |
 | 2026-11-15 | in-progress | Global concurrency and spend limits | [details](antsy-aphid/api-protection.md) |
@@ -90,6 +89,7 @@ The first public launch: everything that must be done before HatchPhrase is open
 | 2026-11-12 | open | Verify what the deployed gateway and Cloud Run service expose | [details](antsy-aphid/api-protection.md) |
 | 2026-11-27 | done | ~~Pause or retire the unauthenticated production path and the old service identity's privileges~~ | [details](antsy-aphid/api-protection.md) |
 | 2026-11-27 | done | ~~Verify provider prices and the image reserve, then record the pricing verification date~~ | [details](antsy-aphid/api-protection.md) |
+| 2026-11-21 | done | ~~Decide how admission budgets the rate-limit fallback for English generation~~ | [details](antsy-aphid/api-protection.md) |
 | 2026-11-17 | done | ~~Give local development a working path under admission: without a Firebase project every request, including OPTIONS, returns 503~~ | [details](antsy-aphid/api-protection.md) |
 
 ### Robustness

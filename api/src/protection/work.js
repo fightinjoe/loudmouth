@@ -14,6 +14,19 @@ function isTerminalRejection(status) {
   return [400, 401, 403, 404, 413, 422, 429].includes(Number(status));
 }
 
+// HTTP 429 means the provider refused the call before generating. With no usage reported it is a known
+// zero charge (owner decision 2026-11-17); other rejections keep an unknown cost until their billing is verified.
+function isUnbilledRejection(status, usage) {
+  return Number(status) === 429 && !usage;
+}
+
+function accountNoCharge(attempt) {
+  attempt.knownCostMicros = 0;
+  attempt.usageComplete = true;
+  attempt.terminal = true;
+  attempt.unresolved = false;
+}
+
 function accountReply(attempt, reply, image = false, terminal = true) {
   if (!attempt) return;
   attempt.terminal = terminal;
@@ -74,11 +87,8 @@ function begin(record, backend, options = {}) {
 
 function accountFailure(attempt, error) {
   if (error?.reply) accountReply(attempt, error.reply, false, error.providerTerminal !== false);
-  if (error?.providerNotStarted) {
-    attempt.knownCostMicros = 0;
-    attempt.usageComplete = true;
-    attempt.terminal = true;
-    attempt.unresolved = false;
+  if (error?.providerNotStarted || isUnbilledRejection(error?.status, error?.reply?.usage)) {
+    accountNoCharge(attempt);
   } else if (error?.providerTerminal) {
     attempt.terminal = true;
     attempt.unresolved = false;
@@ -168,7 +178,8 @@ function recordImageResponse(response, data, error) {
   if (data !== undefined) accountReply(attempt, data, true, terminal);
   else accountFailure(attempt, { providerTerminal: response.ok
     ? error?.providerTerminal === true : isTerminalRejection(response.status) });
+  if (isUnbilledRejection(response.status, data?.usage)) accountNoCharge(attempt);
   imageAttempts.delete(response);
 }
 
-module.exports = { runWithWork, wrapRegistry, trackedFetch, recordProviderReply, recordProviderFailure, recordImageResponse, isTerminalRejection };
+module.exports = { runWithWork, wrapRegistry, trackedFetch, recordProviderReply, recordProviderFailure, recordImageResponse, isTerminalRejection, isUnbilledRejection };

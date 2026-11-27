@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: "POST /context contract: clarifying questions, conversation checklist and seed-based image prompt from one model call."
 sources: [api/src/context/index.js, api/src/context/prompt.js, api/src/context/prompt.txt, api/src/ability.js, api/src/llms/timeout.js]
-verified: 2026-11-15
+verified: 2026-11-27
 ---
 
 # POST /context
@@ -44,13 +44,13 @@ The body must be a JSON object, not an array. Client-supplied `llm` is rejected;
 }
 ```
 
-Runtime validation accepts one or more questions and one or more checklist items. Each question requires a nonblank string label and at least two nonblank string options; each checklist item requires a nonblank string label and boolean `checked`. Strings are trimmed and objects projected to these fields. Every entry is validated before overflow is discarded, including malformed entries in excess tails. Valid overflow is clamped to five questions, five options per question, and eight checklist items. A question has no `default` field. `imagePrompt` is required and must contain 1–2,000 characters after trimming.
+Runtime validation accepts one or more questions and one or more checklist items. Each question requires a nonblank string label and at least two nonblank string options; each checklist item requires a nonblank string label and boolean `checked`. Strings are trimmed and objects projected to these fields. Every entry is validated before overflow is discarded, including malformed entries in excess tails. Valid overflow is clamped to five questions, five options per question, and six checklist items (`PHRASEBOOK_MAX_TOPICS` in `api/src/schema/index.ts`). A question has no `default` field. `imagePrompt` is required and must contain 1–2,000 characters after trimming.
 
 Usage reports the actual reply model and token metadata. Costs prefer finite nonnegative provider-reported charges, then configured estimates; unknown cost is `null`. Token defaults do not prove zero consumption. Duration is rounded milliseconds. Warnings are logged, not extra wire fields.
 
 ### Prompt guidance, not semantic validation
 
-[`prompt.txt`](../../api/src/context/prompt.txt) owns the semantic rules. It asks for 2–5 questions with 2–5 options each and 5–8 checklist items; the runtime minima above are deliberately less strict. Questions gather unknown facts about the learner or situation that change which phrases to prepare; they never ask about proficiency, because the client owns ability. The checklist owns **conversations to prepare**, and `checked` is the model's suggested default.
+[`prompt.txt`](../../api/src/context/prompt.txt) owns the semantic rules. It asks for 2–5 questions with 2–5 options each and 4–6 checklist items ([decision](../decisions.md), 2026-11-26); the runtime minima above are deliberately less strict. Questions gather unknown facts about the learner or situation that change which phrases to prepare; they never ask about proficiency, because the client owns ability. The checklist owns **conversations to prepare**, and `checked` is the model's suggested default.
 
 `imagePrompt` is based on the seed before answers are collected and follows the prompt's watercolor style and framing instructions. These are generation instructions, not validated framing, visual quality, cropping or transparency guarantees; see [`/phrasebook-image`](phrasebook-image.md) for image acceptance bounds.
 

@@ -96,8 +96,8 @@ test('duplicate titles remain distinct and out-of-order topics retain all indepe
   assert.equal(result.usage.inputTokens, 40);
 });
 
-test('eight topics use at most four indexed generation workers with no early translation', async () => {
-  const topics = Array.from({ length: 8 }, (_, index) => ({ ...second, title: `Topic ${index}` }));
+test('six topics use at most four indexed generation workers with no early translation', async () => {
+  const topics = Array.from({ length: 6 }, (_, index) => ({ ...second, title: `Topic ${index}` }));
   let active = 0, maximum = 0, finished = 0;
   const result = await run(async prompt => {
     const title = data(prompt).topic;
@@ -108,7 +108,7 @@ test('eight topics use at most four indexed generation workers with no early tra
     finished++;
     return reply(raw(second));
   }, async () => {
-    assert.equal(finished, 8);
+    assert.equal(finished, 6);
     return reply(secondTranslation);
   }, {}, { ...input, checklist: topics.map(topic => topic.title) });
   assert.equal(maximum, 4);
@@ -408,21 +408,65 @@ test('exhausted translation fails the whole request and cancels unfinished sibli
   assert.equal(cancelled, true);
 });
 
-test('without a fallback, 429 backoff recovers without resetting the logical call deadline', async () => {
+const rateLimit = () => Object.assign(new Error('quota'), { status: 429 });
+
+test('without a fallback, a 429 backs off outside the call timeout, retries and costs nothing', async () => {
   let attempts = 0;
   const request = { ...input, checklist: [second.title] };
   const result = await run(async () => {
-    if (++attempts === 1) throw Object.assign(new Error('quota'), { status: 429 });
+    if (++attempts === 1) throw rateLimit();
     return reply(raw(second));
-  }, async () => reply(secondTranslation), { retryDelaysMs: [1], generationFallbackBackendName: null }, request);
+  }, async () => reply(secondTranslation), { timeoutMs: 40, retryDelaysMs: [100], generationFallbackBackendName: null }, request);
   assert.equal(attempts, 2);
   assert.equal(result.groups[0].likelyExchanges[0].lines[1].responses[0].card.text, 'Sí.');
-  attempts = 0;
-  await assert.rejects(run(async () => {
-    attempts++;
-    throw Object.assign(new Error('quota'), { status: 429 });
-  }, healthyTranslation, { timeoutMs: 10, retryDelaysMs: [100], generationFallbackBackendName: null }, request), error => error.status === 502);
-  assert.equal(attempts, 1);
+  assert.equal(result.usage.costUsd, 2 * computeCostUsd(backendName, { inputTokens: 10, outputTokens: 5 }));
+});
+
+test('a topic stops at three provider calls per stage, whatever mix of rate limits and bad replies', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  t.mock.method(console, 'error', () => {});
+  const request = { ...input, checklist: [second.title] };
+  const options = { retryDelaysMs: [1, 1, 1, 1] };
+  const busy = error => error.status === 503 && error.code === 'PROVIDER_BUSY' && error.retryAfterSeconds > 0;
+
+  let calls = 0;
+  await assert.rejects(run(healthyGeneration([second]), async () => { calls++; throw rateLimit(); }, options, request), busy);
+  assert.equal(calls, 3);
+
+  // Two rate limits leave one call: its unreadable reply has no call left for the bad-reply retry.
+  calls = 0;
+  await assert.rejects(run(healthyGeneration([second]), async () => {
+    if (++calls < 3) throw rateLimit();
+    return reply('{bad');
+  }, options, request), error => error.status === 502);
+  assert.equal(calls, 3);
+
+  // The fallback is the rate-limit retry: when it is refused too, the topic fails without backoff.
+  let primary = 0, fallback = 0;
+  await assert.rejects(run(async () => { primary++; throw rateLimit(); }, async () => { fallback++; throw rateLimit(); }, options, request), busy);
+  assert.deepEqual([primary, fallback], [1, 1]);
+
+  // Primary 429, unreadable fallback reply, primary 429: the third call is spent, so no second fallback.
+  primary = 0; fallback = 0;
+  await assert.rejects(run(async () => { primary++; throw rateLimit(); }, async () => { fallback++; return reply('{bad'); }, options, request), busy);
+  assert.deepEqual([primary, fallback], [2, 1]);
+});
+
+test('refused providers reach the client as 503 with Retry-After', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  t.mock.method(console, 'error', () => {});
+  const req = new EventEmitter(); req.body = { ...input, checklist: [second.title] };
+  const res = new EventEmitter();
+  const headers = {};
+  let status, body;
+  res.setHeader = (name, value) => { headers[name] = value; };
+  res.status = code => { status = code; return res; };
+  res.json = value => { body = value; return res; };
+  const refuse = async () => { throw rateLimit(); };
+  await handlePhrasebook(req, res, { [generationBackendName]: refuse, [backendName]: refuse }, { backendName, generationBackendName });
+  assert.equal(status, 503);
+  assert.equal(body.code, 'PROVIDER_BUSY');
+  assert.equal(headers['Retry-After'], String(body.retryAfterSeconds));
 });
 
 test('client disconnect cancels the generation queue and removes response listeners', async () => {
@@ -512,7 +556,8 @@ test('request parsing bounds topics while preserving safe answer keys and abilit
   const parsed = parsePhrasebookRequest({ ...input, answers, ability: 'advanced' });
   assert.equal(parsed.value.answers.__proto__, 'literal answer');
   assert.equal(parsed.value.ability, 'basics');
-  for (const checklist of [[], Array(9).fill('Topic'), [' '], ['a'.repeat(121)]]) assert.ok(parsePhrasebookRequest({ ...input, checklist }).error);
+  for (const checklist of [[], Array(7).fill('Topic'), [' '], ['a'.repeat(121)]]) assert.ok(parsePhrasebookRequest({ ...input, checklist }).error);
+  assert.ok(parsePhrasebookRequest({ ...input, checklist: Array(6).fill('Topic') }).value);
   for (const ability of ['none', 'basics', 'conversational']) assert.equal(parsePhrasebookRequest({ ...input, ability }).value.ability, ability);
   assert.ok(parsePhrasebookRequest({ ...input, llm: 'client-choice' }).error);
 });

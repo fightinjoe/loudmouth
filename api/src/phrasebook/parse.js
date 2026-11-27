@@ -3,6 +3,7 @@
 const { randomUUID } = require('node:crypto');
 const {
   PARTS_OF_SPEECH,
+  PHRASEBOOK_MAX_TOPICS,
   PHRASEBOOK_SCHEMA_VERSION,
   phrasebookCountOverruns,
   validateCard,
@@ -23,7 +24,6 @@ const MAX_ANSWERS = 5;
 const MAX_ANSWER_LABEL_LENGTH = 200;
 const MAX_ANSWER_VALUE_LENGTH = 500;
 const MIN_CHECKLIST_ITEMS = 1;
-const MAX_CHECKLIST_ITEMS = 8;
 const MAX_CHECKLIST_ITEM_LENGTH = 120;
 
 function isObject(value) {
@@ -81,8 +81,8 @@ function parsePhrasebookRequest(body) {
 
   if (!Array.isArray(checklist)
     || checklist.length < MIN_CHECKLIST_ITEMS
-    || checklist.length > MAX_CHECKLIST_ITEMS) {
-    return { error: `"checklist" must contain ${MIN_CHECKLIST_ITEMS} to ${MAX_CHECKLIST_ITEMS} topics` };
+    || checklist.length > PHRASEBOOK_MAX_TOPICS) {
+    return { error: `"checklist" must contain ${MIN_CHECKLIST_ITEMS} to ${PHRASEBOOK_MAX_TOPICS} topics` };
   }
   const normalizedChecklist = [];
   for (let index = 0; index < checklist.length; index++) {
@@ -551,6 +551,5 @@ module.exports = {
   MAX_ANSWER_LABEL_LENGTH,
   MAX_ANSWER_VALUE_LENGTH,
   MIN_CHECKLIST_ITEMS,
-  MAX_CHECKLIST_ITEMS,
   MAX_CHECKLIST_ITEM_LENGTH,
 };

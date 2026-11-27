@@ -1,3 +1,4 @@
+import { PHRASEBOOK_MAX_TOPICS } from "@catchphrase/card-schema";
 import type { ContextResponse, Lang, PhrasebookResponse } from "@catchphrase/card-schema";
 import { openBottomSheet } from "./bottom-sheet";
 import type { BottomSheetHandle } from "./bottom-sheet";
@@ -725,7 +726,7 @@ export function openCreationPanel(
           const item = state.checklist[index];
           if (!Number.isInteger(index) || !item) return;
           const checkedCount = state.checklist.filter((candidate) => candidate.checked).length;
-          if ((item.checked && checkedCount === 1) || (!item.checked && checkedCount === 8)) return;
+          if ((item.checked && checkedCount === 1) || (!item.checked && checkedCount === PHRASEBOOK_MAX_TOPICS)) return;
           item.checked = !item.checked;
           row.dataset.checked = String(item.checked);
           row.setAttribute("aria-pressed", String(item.checked));
@@ -897,7 +898,7 @@ function renderErrorCard(state: Readonly<CreationState>): string {
 function normalizeChecklist(checklist: ContextResponse["checklist"]): ChecklistItem[] {
   let checkedCount = 0;
   const normalized = checklist.map((item) => {
-    const checked = item.checked && checkedCount < 8;
+    const checked = item.checked && checkedCount < PHRASEBOOK_MAX_TOPICS;
     if (checked) checkedCount += 1;
     return { ...item, checked };
   });

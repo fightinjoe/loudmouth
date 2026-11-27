@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: "POST /phrase-breakdown contract: exact-source contextual chunks, dictionary Words and Word/Chunk save targets."
 sources: [api/src/phrase-breakdown/index.js, api/src/phrase-breakdown/prompt.js, api/src/phrase-breakdown/prompt.txt, api/src/schema/index.ts, api/src/reading.js]
-verified: 2026-11-15
+verified: 2026-11-27
 ---
 
 # POST /phrase-breakdown
@@ -126,7 +126,7 @@ These IDs name logical checkpoints, not an additional log emitted for every row.
 |---|---|---|---|
 | `breakdown.request` | Shared request parser validates exact snapshot, optional refs/context, language, readings and bounds. | Source text remains untrimmed and exact. | Unknown/invalid fields or old request format: `400`. |
 | `breakdown.prompt` | Trusted builder serializes snapshot and active context without storage IDs/refs. | No substituted prompt or source. | Required task/build failure cannot yield analysis. |
-| `breakdown.call` | Timeout helper/provider returns one reply, model and usage. | No application retry, even for optional hints. | Provider failure/timeout: `502`; handler has no disconnect-cancellation wiring. |
+| `breakdown.call` | Timeout helper/provider returns one reply, model and usage. | No application retry, even for optional hints. | Provider failure/timeout: `502`. The optional handler signal cancels the call on client disconnect or the admission deadline. |
 | `breakdown.decode` | Direct model JSON parser decodes the reply. | No fence stripping or arbitrary repair. | Malformed JSON: `502`, no retry. |
 | `breakdown.analysis.validate` | Validate bounded chunk teaching fields, required Word data and equivalence index. | Optional evidence can be absent/unresolved. | Unknown/malformed required fields, invalid Words or malformed/out-of-range equivalence reject analysis. |
 | `breakdown.align` | Exact ordered chunk text becomes UTF-16 spans covering meaningful source. | Punctuation/whitespace-only gaps are allowed. | Guessed positions, surrogate splits, missing meaningful text or reordered chunks fail. |

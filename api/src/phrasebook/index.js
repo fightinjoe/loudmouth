@@ -12,6 +12,7 @@ const {
   getPhrasebookGenerationFallbackBackendName,
 } = require('../llm-config');
 const log = require('../log');
+const { isUnbilledRejection } = require('../protection/work');
 const {
   parsePhrasebookRequest,
   readGenerationReply,
@@ -33,7 +34,11 @@ const PHRASEBOOK_CALL_TIMEOUT_MS = 15000;
 const PHRASEBOOK_DEADLINE_MS = 245000;
 const GENERATION_VALIDATION_RETRIES = 1;
 const TRANSLATION_VALIDATION_RETRIES = 1;
-const RATE_LIMIT_RETRY_DELAYS_MS = Object.freeze([2000, 4000, 8000]);
+// Provider calls one topic may make in one stage, whatever the reason: a 429 retry, the generation
+// fallback and a bad-reply retry all draw on it. `topicWorkLimits` gives admission the resulting bounds.
+const TOPIC_STAGE_MAX_CALLS = 3;
+const RATE_LIMIT_RETRY_DELAYS_MS = Object.freeze([2000, 4000]);
+const PROVIDER_BUSY_RETRY_AFTER_SECONDS = 30;
 
 class PhrasebookTimeoutError extends Error {}
 class PhrasebookCancelledError extends Error {}
@@ -136,11 +141,8 @@ function createUsageAccumulator() {
   };
 }
 
-/**
- * Runs one logical LLM call. Rate-limit retries share the one call timeout,
- * rather than resetting it, so 429s cannot stretch the endpoint indefinitely.
- */
-async function callLlmWithRateLimitRetry({
+/** One provider call under its own timeout. The caller owns every retry. */
+async function callLlm({
   handler,
   prompt,
   maxOutputTokens,
@@ -152,19 +154,19 @@ async function callLlmWithRateLimitRetry({
   route,
   backendName,
   topicIndex,
-  retryDelaysMs = RATE_LIMIT_RETRY_DELAYS_MS,
-  diagnostics = { failureLevel: 0 },
+  callNumber,
 }) {
+  if (signal.aborted) throw reasonForAbort(signal, 'LLM request cancelled');
   const callController = new AbortController();
   const unlink = linkAbortSignal(signal, callController);
   const timeout = setTimeout(() => {
-    if (!callController.signal.aborted) {
-      callController.abort(new PhrasebookTimeoutError(`LLM request timed out after ${timeoutMs}ms`));
-    }
+    callController.abort(new PhrasebookTimeoutError(`LLM request timed out after ${timeoutMs}ms`));
   }, timeoutMs);
+  const aborted = abortRace(callController.signal);
+  const startedAt = performance.now();
 
-  // One event per provider attempt: the source for per-topic latency and provider reports.
-  const logAttempt = (attempt, startedAt, outcome, reply, error) => {
+  // One event per provider call: the source for per-topic latency and provider reports.
+  const logCall = (outcome, reply, error) => {
     const durationMs = Math.round(performance.now() - startedAt);
     const outputTokens = reply?.usage?.outputTokens;
     (outcome === 'ok' ? log.info : log.warn)({
@@ -172,7 +174,7 @@ async function callLlmWithRateLimitRetry({
       route,
       llm: backendName,
       ...(topicIndex === undefined ? {} : { topicIndex }),
-      attempt: attempt + 1,
+      attempt: callNumber,
       outcome,
       durationMs,
       ...(reply?.model ? { model: reply.model } : {}),
@@ -186,57 +188,85 @@ async function callLlmWithRateLimitRetry({
   };
 
   try {
-    for (let attempt = 0; ; attempt++) {
-      if (callController.signal.aborted) {
-        throw reasonForAbort(callController.signal, 'LLM request cancelled');
-      }
-
-      const aborted = abortRace(callController.signal);
-      const startedAt = performance.now();
-      try {
-        const reply = await Promise.race([
-          Promise.resolve().then(() => handler(prompt, {
-            maxOutputTokens,
-            ...(responseJsonSchema ? { responseJsonSchema } : {}),
-            ...(reasoning ? { reasoning } : {}),
-            signal: callController.signal,
-          })),
-          aborted.promise,
-        ]);
-        usageAccumulator.add(reply);
-        logAttempt(attempt, startedAt, 'ok', reply);
-        return reply;
-      } catch (error) {
-        if (error.reply) usageAccumulator.add(error.reply);
-        else usageAccumulator.unknown();
-        const outcome = callController.signal.aborted
-          ? (callController.signal.reason instanceof PhrasebookTimeoutError ? 'timeout' : 'cancelled')
-          : (isRateLimitError(error) ? 'rate_limited' : (error.incomplete ? 'incomplete' : 'error'));
-        logAttempt(attempt, startedAt, outcome, error.reply, error);
-        if (callController.signal.aborted) {
-          throw reasonForAbort(callController.signal, 'LLM request cancelled');
-        }
-        if (!isRateLimitError(error) || attempt >= retryDelaysMs.length) throw error;
-
-        diagnostics.failureLevel = 1;
-        const delayMs = retryDelaysMs[attempt];
-        log.warn({
-          event: 'llm_rate_limit_retry',
-          failureLevel: 1,
-          route,
-          llm: backendName,
-          attempt: attempt + 1,
-          delayMs,
-        });
-        await sleepWithAbort(delayMs, callController.signal);
-      } finally {
-        aborted.dispose();
-      }
+    const reply = await Promise.race([
+      Promise.resolve().then(() => handler(prompt, {
+        maxOutputTokens,
+        ...(responseJsonSchema ? { responseJsonSchema } : {}),
+        ...(reasoning ? { reasoning } : {}),
+        signal: callController.signal,
+      })),
+      aborted.promise,
+    ]);
+    usageAccumulator.add(reply);
+    logCall('ok', reply);
+    return reply;
+  } catch (error) {
+    if (!isUnbilledRejection(error.status, error.reply?.usage)) {
+      if (error.reply) usageAccumulator.add(error.reply);
+      else usageAccumulator.unknown();
     }
+    const outcome = callController.signal.aborted
+      ? (callController.signal.reason instanceof PhrasebookTimeoutError ? 'timeout' : 'cancelled')
+      : (isRateLimitError(error) ? 'rate_limited' : (error.incomplete ? 'incomplete' : 'error'));
+    logCall(outcome, error.reply, error);
+    if (callController.signal.aborted) throw reasonForAbort(callController.signal, 'LLM request cancelled');
+    throw error;
   } finally {
+    aborted.dispose();
     clearTimeout(timeout);
     unlink();
   }
+}
+
+/** Provider calls and 429 waits one topic has spent in one stage. */
+const createCallBudget = () => ({ calls: 0, waits: 0 });
+
+/**
+ * Makes provider calls for one topic until one returns or fails. A 429 waits out the next delay (jittered,
+ * so parallel topics do not retry in step) and calls again while the topic's budget and `retryDelaysMs`
+ * last; the wait is outside the per-call timeout. The caller checks the budget has a call left.
+ */
+async function callWithinBudget({ budget, retryDelaysMs, diagnostics, ...call }) {
+  for (;;) {
+    budget.calls++;
+    try {
+      return await callLlm({ ...call, callNumber: budget.calls });
+    } catch (error) {
+      if (!isRateLimitError(error) || budget.calls >= TOPIC_STAGE_MAX_CALLS || budget.waits >= retryDelaysMs.length) throw error;
+      diagnostics.failureLevel = Math.max(diagnostics.failureLevel, 1);
+      const delayMs = Math.round(retryDelaysMs[budget.waits++] * (0.75 + Math.random() * 0.5));
+      log.warn({
+        event: 'llm_rate_limit_retry',
+        failureLevel: 1,
+        route: call.route,
+        llm: call.backendName,
+        attempt: budget.calls,
+        delayMs,
+      });
+      await sleepWithAbort(delayMs, call.signal);
+    }
+  }
+}
+
+/**
+ * What one topic can ask of admission in each stage. `calls` is the most provider calls on each backend,
+ * as `generateTopic` and `translateTopic` enforce them. `billableCalls` is how many of those can be
+ * charged: a 429 is not billed and any other failure ends the topic, so only a reply that fails
+ * validation is followed by another paid call. `buildWorkPlan` in `api/src/protection/policy.js`
+ * admits the calls and reserves for the billable ones.
+ */
+function topicWorkLimits({ backendName, generationBackendName, generationFallbackBackendName }) {
+  const generationAttempts = Math.min(GENERATION_VALIDATION_RETRIES + 1, TOPIC_STAGE_MAX_CALLS);
+  const generationCalls = generationFallbackBackendName ? {
+    // The primary is called once per attempt, and each fallback call follows a rate-limited primary call.
+    [generationBackendName]: generationAttempts,
+    [generationFallbackBackendName]: Math.min(generationAttempts, Math.floor(TOPIC_STAGE_MAX_CALLS / 2)),
+  } : { [generationBackendName]: TOPIC_STAGE_MAX_CALLS };
+  return [
+    { calls: generationCalls, billableCalls: generationAttempts },
+    { calls: { [backendName]: TOPIC_STAGE_MAX_CALLS },
+      billableCalls: Math.min(TRANSLATION_VALIDATION_RETRIES + 1, TOPIC_STAGE_MAX_CALLS) },
+  ];
 }
 
 /**
@@ -298,10 +328,11 @@ function buildGenerationResponseJsonSchema() {
 
 /**
  * Generates one topic. A reply that cannot be read at all, or leaves a section unusable, earns one more
- * full-topic attempt; each section then comes from the earliest attempt that could use it. A section no
- * attempt could use leaves the topic without it (`section-missing`) rather than failing the request.
- * `fallback`, when configured, takes over an attempt as soon as the primary backend reports a rate limit,
- * instead of waiting out the primary's backoff; the next attempt starts at the primary again.
+ * full-topic attempt while the topic's call budget lasts; each section then comes from the earliest attempt
+ * that could use it. A section no attempt could use leaves the topic without it (`section-missing`) rather
+ * than failing the request. `fallback`, when configured, takes over an attempt with a single call as soon as
+ * the primary backend reports a rate limit, with no backoff on either backend; the next attempt starts at
+ * the primary again.
  */
 async function generateTopic({
   task,
@@ -317,7 +348,9 @@ async function generateTopic({
 }) {
   const prompt = buildPhrasebookGenerationPrompt(task);
   const responseJsonSchema = buildGenerationResponseJsonSchema();
-  const call = (target, delays) => callLlmWithRateLimitRetry({
+  const budget = createCallBudget();
+  const call = (target, delays) => callWithinBudget({
+    budget,
     handler: target.handler,
     prompt,
     maxOutputTokens: PHRASEBOOK_GENERATION_MAX_TOKENS,
@@ -335,7 +368,7 @@ async function generateTopic({
   const primary = { handler, backendName, callTimeoutMs };
   const attempts = [];
   let lastError;
-  for (let attempt = 0; attempt <= GENERATION_VALIDATION_RETRIES; attempt++) {
+  for (let attempt = 0; attempt <= GENERATION_VALIDATION_RETRIES && budget.calls < TOPIC_STAGE_MAX_CALLS; attempt++) {
     let llm = backendName;
     let reply;
     let problem;
@@ -343,11 +376,11 @@ async function generateTopic({
       try {
         reply = await call(primary, fallback ? [] : retryDelaysMs);
       } catch (error) {
-        if (!fallback || !isRateLimitError(error)) throw error;
+        if (!fallback || !isRateLimitError(error) || budget.calls >= TOPIC_STAGE_MAX_CALLS) throw error;
         llm = fallback.backendName;
         diagnostics.failureLevel = Math.max(diagnostics.failureLevel, 1);
         log.warn({ event: 'phrasebook_generation_fallback', failureLevel: 1, from: backendName, to: llm, reason: 'rate_limit', topicIndex });
-        reply = await call(fallback, retryDelaysMs);
+        reply = await call(fallback, []);
       }
       attempts.push(readGenerationReply(reply.text, task.topic));
       const unusable = unusableSections(attempts);
@@ -359,7 +392,7 @@ async function generateTopic({
       lastError = error;
       problem = error.message;
     }
-    const retrying = attempt < GENERATION_VALIDATION_RETRIES;
+    const retrying = attempt < GENERATION_VALIDATION_RETRIES && budget.calls < TOPIC_STAGE_MAX_CALLS;
     diagnostics.failureLevel = Math.max(diagnostics.failureLevel, 1);
     log.error({
       event: 'validation_error',
@@ -479,8 +512,10 @@ async function translateTopic({
     parsedRequest.language,
   );
 
+  const budget = createCallBudget();
   for (let attempt = 0; ; attempt++) {
-    const reply = await callLlmWithRateLimitRetry({
+    const reply = await callWithinBudget({
+      budget,
       handler,
       prompt,
       maxOutputTokens: PHRASEBOOK_TRANSLATION_MAX_TOKENS,
@@ -499,9 +534,10 @@ async function translateTopic({
       diagnostics.failureLevel = Math.max(diagnostics.failureLevel, translated.failureLevel);
       return translated;
     } catch (error) {
+      const retrying = attempt < TRANSLATION_VALIDATION_RETRIES && budget.calls < TOPIC_STAGE_MAX_CALLS;
       log.error({
         event: 'validation_error',
-        failureLevel: attempt >= TRANSLATION_VALIDATION_RETRIES ? 2 : 1,
+        failureLevel: retrying ? 1 : 2,
         route: 'phrasebook:translate',
         llm: backendName,
         topicIndex,
@@ -509,7 +545,7 @@ async function translateTopic({
         error: error.message,
         raw: reply.text,
       });
-      if (attempt >= TRANSLATION_VALIDATION_RETRIES) {
+      if (!retrying) {
         throw new PhrasebookValidationError('Invalid response from LLM', { cause: error });
       }
       diagnostics.failureLevel = 1;
@@ -663,8 +699,13 @@ async function performPhrasebook(
     } else {
       log.error({ event: 'llm_error', route: 'phrasebook', llm: backendName, error: error.message, stack: error.stack, failureLevel: 2 });
     }
-    const wrapped = new Error('LLM request failed', { cause: error });
+    // Every provider that could take the call refused it: tell the client when to try again.
+    const rateLimited = isRateLimitError(error);
+    const wrapped = new Error(rateLimited ? 'Generation providers are busy' : 'LLM request failed', { cause: error });
     wrapped.status = 502;
+    if (rateLimited) {
+      Object.assign(wrapped, { status: 503, code: 'PROVIDER_BUSY', retryAfterSeconds: PROVIDER_BUSY_RETRY_AFTER_SECONDS });
+    }
     throw wrapped;
   } finally {
     clearTimeout(deadline);
@@ -711,7 +752,9 @@ async function handlePhrasebook(req, res, registry, opts = {}) {
     return res.status(200).json(response);
   } catch (error) {
     log.error({ event: 'request_failed', route: 'phrasebook', failureLevel: 2, status: error.status || 500 });
-    return res.status(error.status || 500).json({ error: error.message });
+    if (!error.retryAfterSeconds) return res.status(error.status || 500).json({ error: error.message });
+    res.setHeader('Retry-After', String(error.retryAfterSeconds));
+    return res.status(error.status).json({ error: error.message, code: error.code, retryAfterSeconds: error.retryAfterSeconds });
   } finally {
     unlink();
     if (typeof req.removeListener === 'function') req.removeListener('aborted', onRequestAborted);
@@ -722,7 +765,7 @@ async function handlePhrasebook(req, res, registry, opts = {}) {
 module.exports = {
   handlePhrasebook,
   performPhrasebook,
-  callLlmWithRateLimitRetry,
+  topicWorkLimits,
   generationTasks,
   buildGenerationResponseJsonSchema,
   buildTranslationResponseJsonSchema,
@@ -733,6 +776,7 @@ module.exports = {
   PHRASEBOOK_DEADLINE_MS,
   GENERATION_VALIDATION_RETRIES,
   TRANSLATION_VALIDATION_RETRIES,
+  TOPIC_STAGE_MAX_CALLS,
   RATE_LIMIT_RETRY_DELAYS_MS,
   PhrasebookTimeoutError,
   PhrasebookCancelledError,

@@ -191,7 +191,7 @@ paths:
               checklist:
                 type: array
                 minItems: 1
-                maxItems: 8
+                maxItems: 6
                 items:
                   type: string
                   maxLength: 120
@@ -274,7 +274,7 @@ definitions:
       checklist:
         type: array
         minItems: 1
-        maxItems: 8
+        maxItems: 6
         items:
           type: object
           required: [label, checked]
@@ -770,7 +770,7 @@ definitions:
       groups:
         type: array
         minItems: 1
-        maxItems: 8
+        maxItems: 6
         items:
           $ref: '#/definitions/PhrasebookGroup'
       flags:

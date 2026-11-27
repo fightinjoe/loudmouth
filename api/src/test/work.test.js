@@ -28,19 +28,30 @@ function environment(t, values) {
   });
 }
 
-test('policy reuses parsers, reserves every bounded stage and requires fresh pricing', t => {
+test('policy reuses parsers, admits every call the retry policy allows, reserves for the billable ones and requires fresh pricing', t => {
   environment(t, { PRICING_VERIFIED_AT: new Date().toISOString(), IMAGE_RESERVE_MICROS: undefined,
     LLM_BACKEND: model, PHRASEBOOK_GENERATION_BACKEND: 'deepseek-v4.1-flash' });
   const parsed = parseRouteInput('/phrasebook', { seed: 'Dinner', language: 'ja', answers: {},
-    checklist: Array.from({ length: 8 }, (_, index) => `Topic ${index}`) });
+    checklist: Array.from({ length: 6 }, (_, index) => `Topic ${index}`) });
   assert.ok(parsed.value);
   const work = buildWorkPlan('/phrasebook', parsed.value);
-  assert.equal(work.weight, 80);
-  assert.equal(work.maxAttempts, 128);
+  assert.equal(work.weight, 60);
+  // Per topic: two DeepSeek generation calls, one Flash Lite fallback call and three Flash Lite translation calls.
+  assert.equal(work.maxAttempts, 36);
+  assert.deepEqual(work.backendLimits, { 'deepseek-v4.1-flash': { maxAttempts: 12, maxOutputTokens: 6000 },
+    [model]: { maxAttempts: 24, maxOutputTokens: 6000 } });
   assert.equal(work.deadlineMs, 245000);
-  const rates = [PRICING[model], PRICING['deepseek/deepseek-v4.1-flash']];
-  assert.equal(work.reserveMicros, Math.ceil(64 * rates.reduce((sum, rate) =>
-    sum + MAX_INPUT_BYTES * rate.inputPer1M + 6000 * rate.outputPer1M, 0) * 1.25));
+  // Per topic at most two calls per stage are billed: one on each generation model, two translations.
+  const callMicros = id => MAX_INPUT_BYTES * PRICING[id].inputPer1M + 6000 * PRICING[id].outputPer1M;
+  const deepSeek = callMicros('deepseek/deepseek-v4.1-flash');
+  assert.equal(work.reserveMicros, Math.ceil(6 * (callMicros(model) + deepSeek + 2 * callMicros(model)) * 1.25));
+  // A translation backend that is not the fallback still admits the fallback's calls.
+  process.env.LLM_BACKEND = 'g-flash';
+  const alternate = buildWorkPlan('/phrasebook', parsed.value);
+  assert.deepEqual(Object.fromEntries(Object.entries(alternate.backendLimits)
+    .map(([name, limit]) => [name, limit.maxAttempts])), { 'deepseek-v4.1-flash': 12, [model]: 6, 'g-flash': 18 });
+  assert.equal(alternate.reserveMicros, Math.ceil(6 * (callMicros(model) + deepSeek + 2 * callMicros('gemini-3.8-flash')) * 1.25));
+  process.env.LLM_BACKEND = model;
   assert.ok(parseRouteInput('/phrasebook-image', {}).error);
   assert.throws(() => buildWorkPlan('/phrasebook-image', { prompt: 'Dinner' }), { code: 'ADMISSION_UNAVAILABLE' });
   assert.equal(buildWorkPlan('/context', { seed: 'Dinner', language: 'ja' }).weight, 10);
@@ -184,15 +195,47 @@ test('SDK HTTP timeout and server errors retain unresolved capacity', async () =
       assert.equal(record.snapshot().unresolved, true, `HTTP ${status}`);
     });
   }
-  const rejected = wrapRegistry({ [model]: async () => {
+});
+
+test('a provider 429 without usage is a known zero charge, so a retried request settles', async t => {
+  environment(t, { OPENROUTER_API_KEY: 'test-only' });
+  let calls = 0;
+  const retried = wrapRegistry({ [model]: async () => {
+    if (++calls > 1) return reply();
     const error = Object.assign(new Error('Rejected'), { status: 429 });
     recordProviderFailure(error);
     throw error;
   } });
-  await runWithWork(plan(), async record => {
-    await assert.rejects(rejected[model](prompt, options));
+  await runWithWork(plan({ maxAttempts: 2, backendLimits: { [model]: { maxAttempts: 2, maxOutputTokens: 256 } } }), async record => {
+    await assert.rejects(retried[model](prompt, options));
+    assert.deepEqual(record.snapshot().items[0], { backend: model, knownCostMicros: 0, usageComplete: true, terminal: true, unresolved: false });
+    await retried[model](prompt, options);
+    assert.equal(record.snapshot().usageComplete, true);
     assert.equal(record.snapshot().terminal, true);
-    assert.equal(record.snapshot().usageComplete, false);
+  });
+
+  const { callDeepSeek } = require('../llms/openrouter');
+  t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify({ error: { code: 429 } }), { status: 429 }));
+  await runWithWork(plan(), async record => {
+    await assert.rejects(wrapRegistry({ [model]: callDeepSeek })[model](prompt, options));
+    assert.equal(record.snapshot().usageComplete, true);
+    assert.equal(record.snapshot().knownCostMicros, 0);
+  });
+
+  // A 429 that reports usage keeps the reported charge.
+  const charged = wrapRegistry({ [model]: async () => {
+    throw Object.assign(new Error('Rejected'), { status: 429, reply: { model, usage: { inputTokens: 1000, outputTokens: 500 } } });
+  } });
+  await runWithWork(plan(), async record => {
+    await assert.rejects(charged[model](prompt, options));
+    assert.ok(record.snapshot().knownCostMicros > 0);
+  });
+
+  const fetchImpl = trackedFetch(async () => new Response(JSON.stringify({ error: { code: 429 } }), { status: 429 }));
+  await runWithWork(plan({ image: true, backendLimits: {} }), async record => {
+    await assert.rejects(performPhrasebookImage({ prompt: 'Dinner', output_format: 'png' }, { fetchImpl }));
+    assert.equal(record.snapshot().usageComplete, true);
+    assert.equal(record.snapshot().terminal, true);
   });
 });
 

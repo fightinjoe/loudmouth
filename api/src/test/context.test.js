@@ -176,7 +176,7 @@ describe('validateContextResponse', () => {
     const { response, warnings } = validateContextResponse(overflow);
     assert.equal(response.questions.length, 5);
     assert.equal(response.questions[0].options.length, 5);
-    assert.equal(response.checklist.length, 8);
+    assert.equal(response.checklist.length, 6);
     assert.ok(warnings.length > 0);
   });
 });

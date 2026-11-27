@@ -49,7 +49,7 @@ QUESTIONS — 2 to 5:
   this seed (e.g., formality of the setting, relationship hierarchy), you may
   spend one question on it.
 
-CHECKLIST — 5 to 8:
+CHECKLIST — 4 to 6:
 - Each item is one conversation the learner could have in this situation:
   a 2-5 word title they instantly recognize, one communicative goal each.
 - Order items along the natural arc of the encounter.

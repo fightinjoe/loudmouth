@@ -56,7 +56,7 @@ Content names describe what a pane renders; they do not create new pane componen
 5. **Choose topics.**
    - **Which topics should be included?** lists short communicative goals returned by `/context`.
    - The endpoint's suggested checked state is preserved initially.
-   - The learner may toggle items while keeping at least one and no more than eight selected.
+   - The learner may toggle items while keeping at least one and no more than six selected.
    - Back returns to the last question without discarding answers or unchanged generation work.
    - Generation finishes in the background without saving or navigating away.
 

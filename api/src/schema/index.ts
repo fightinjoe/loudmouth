@@ -137,6 +137,9 @@ export const PHRASEBOOK_COUNT_LIMITS: Readonly<Record<PhrasebookCountSection, nu
   words: 18,
 });
 
+/** Most topics in one phrasebook: the `/context` checklist, the `/phrasebook` request and its response groups. */
+export const PHRASEBOOK_MAX_TOPICS = 6;
+
 /** `exchangeIndex` locates `exchangeTurns` and `responses`; `lineIndex` locates `responses`. */
 export type PhrasebookCountOverrun = {
   section: PhrasebookCountSection;
@@ -285,7 +288,6 @@ const MAX_GLOSS = 500;
 const MAX_SENSE_KEY = 120;
 const MAX_GROUP_TITLE = 120;
 const MAX_PHRASEBOOK_TITLE = 200;
-const MAX_GROUPS = 8;
 const COUNT_SECTIONS = Object.keys(PHRASEBOOK_COUNT_LIMITS) as PhrasebookCountSection[];
 const PHRASEBOOK_SECTIONS: readonly PhrasebookSection[] = ['thingsToSay', 'likelyExchanges', 'words', 'exampleConversation'];
 const MAX_CHUNKS = 32;
@@ -791,8 +793,8 @@ export function validatePhrasebookResponse(value: unknown): PhrasebookResponse {
     throw new Error(`response.schemaVersion must be ${PHRASEBOOK_SCHEMA_VERSION}`);
   }
   requiredString(response.title, 'response.title', MAX_PHRASEBOOK_TITLE);
-  if (!Array.isArray(response.groups) || response.groups.length < 1 || response.groups.length > MAX_GROUPS) {
-    throw new Error(`response.groups must contain 1 to ${MAX_GROUPS} groups`);
+  if (!Array.isArray(response.groups) || response.groups.length < 1 || response.groups.length > PHRASEBOOK_MAX_TOPICS) {
+    throw new Error(`response.groups must contain 1 to ${PHRASEBOOK_MAX_TOPICS} groups`);
   }
   const missingSourceCandidates = validatePhrasebookGroups(response.groups, 'response.groups');
   if (!Array.isArray(response.flags)) throw new Error('response.flags must be an array');
@@ -892,8 +894,8 @@ export function validateContextResult(value: unknown): ContextResponse {
     }
     question.options.forEach((option, optionIndex) => requiredString(option, `${prefix}.options[${optionIndex}]`, MAX_CONTENT_STRING));
   });
-  if (!Array.isArray(response.checklist) || response.checklist.length < 1 || response.checklist.length > 8) {
-    throw new Error('response.checklist must contain 1 to 8 topics');
+  if (!Array.isArray(response.checklist) || response.checklist.length < 1 || response.checklist.length > PHRASEBOOK_MAX_TOPICS) {
+    throw new Error(`response.checklist must contain 1 to ${PHRASEBOOK_MAX_TOPICS} topics`);
   }
   response.checklist.forEach((entry, index) => {
     const prefix = `response.checklist[${index}]`;

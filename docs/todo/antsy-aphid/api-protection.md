@@ -71,33 +71,32 @@ How the limits work is specified in [API protection](../../api-design.md#api-pro
 | Caller concurrency | Each UID | 4 | Requests in flight |
 | Caller daily allowance | Each UID | 300 per UTC day | Route weight |
 
-Route weights: `/phrasebook` 10 per topic, `/context` 10, `/phrasebook-image` 8, `/phrase-breakdown` 5, `/phrasebook-title` 2. An eight-topic creation with its side calls is about 100 units, so the allowance is roughly three creations per caller per day.
+Route weights: `/phrasebook` 10 per topic, `/context` 10, `/phrasebook-image` 8, `/phrase-breakdown` 5, `/phrasebook-title` 2. A six-topic creation with its side calls is about 80 units, so the allowance is between three and four creations per caller per day.
 
-The reserve for one eight-topic `/phrasebook` request at the default backends:
+The reserve for one six-topic `/phrasebook` request, the largest allowed, at the default backends:
 
-| Stage | Attempts admitted | Reserve per attempt | Subtotal |
-|---|---|---|---|
-| English generation (DeepSeek, at the $0.25/$0.90 routing cap) | 64 | about $0.0382 | about $2.44 |
-| Translation (Flash Lite) | 64 | about $0.0543 | about $3.48 |
-| Total with the 1.25 margin | | | $7.40 (was $4.90 at the earlier $0.0255/$0.60 DeepSeek rate) |
-| Adding the rate-limit fallback (Flash Lite) | 64 | about $0.0543 | about $11.75 in total |
+| Stage | Calls admitted | Calls reserved for | Reserve per call | Subtotal |
+|---|---|---|---|---|
+| English generation (DeepSeek, at the $0.25/$0.90 routing cap) | 12 | 6 | about $0.0382 | about $0.23 |
+| Generation fallback (Flash Lite) | 6 | 6 | about $0.0543 | about $0.33 |
+| Translation (Flash Lite) | 18 | 12 | about $0.0543 | about $0.65 |
+| Total with the 1.25 margin | 36 | 24 | | $1.51 |
 
 Assumptions to revisit:
 
 - **Input size.** Each attempt is priced at 131,072 input tokens: the 128 KiB byte bound with every byte counted as a token. A generation prompt built from maximum-length request fields measured about 13 KB on 2026-11-15, so this term overstates input by roughly ten times or more and is most of the reserve.
 - **Output size.** Each attempt is priced at the full 6,000-token output cap.
-- **Attempts.** Eight per topic per stage assumes both validation tries each use all four rate-limit tries, on every topic at once. No production data on how often retries happen has been compared with this.
-- **Fallback.** The generation fallback is not in the work plan at all ([open question](#open-questions)). With the default translation backend it draws on the translation stage's attempts; with any other `LLM_BACKEND` it is rejected.
+- **Calls.** Three provider calls per topic per stage, shared by rate-limit retries, the generation fallback and the bad-reply retry, is an owner judgment ([decision](../../decisions.md), 2026-11-17). No production data on how often retries happen has been compared with it; every call logs an `llm_call` event.
+- **Billable calls.** The reserve covers the calls that can be billed, two per topic per stage at the dearest admitted backends, not every admitted call ([decision](../../decisions.md), 2026-11-26). It rests on a provider 429 being free, which has not been checked against provider terms; a billed 429 could exceed the reserve, which pauses admission.
 - **Margin.** The 1.25 multiplier is a judgment, not a measurement.
-- **Pool against reserve.** One in-flight eight-topic creation holds about three quarters of the $10 daily ceiling ($7.40), so a second concurrent creation is rejected until the first settles, and one that ends without terminal evidence holds its reserve until an operator reconciles it. With the fallback in the plan, one creation would exceed the daily ceiling.
+- **Pool against reserve.** One in-flight six-topic creation holds about a seventh of the $10 daily ceiling ($1.51), so four concurrent creations, the global concurrency limit, hold about three fifths of it until they settle, and one that ends without terminal evidence holds its reserve until an operator reconciles it.
 - **Concurrency.** Caller and global concurrency are both four and the web flow starts up to four requests for one topic, so one caller can occupy every global slot.
 - **Weights.** Weights are not derived from cost, and a failed request keeps its weight.
-- **Actual cost.** No real eight-topic creation has been costed under admission. The prices were verified by the owner on 2026-11-26 and 2026-11-27 ([pricing row](../antsy-aphid.md#admission-control)).
+- **Actual cost.** No real six-topic creation has been costed under admission. The prices were verified by the owner on 2026-11-26 and 2026-11-27 ([pricing row](../antsy-aphid.md#admission-control)).
 
 ## Open questions
 
 - **Closed beta.** Anonymous identity plus App Check admits acceptable app clients, not an invitation list. An invite-only beta needs a server-enforced enrollment mechanism, which the baseline does not have ([beta delivery plan](../../proposals/beta-delivery-plan.md)).
-- **Fallback allowance.** The admission work plan gives the `/phrasebook` rate-limit fallback no attempt allowance or reserve of its own ([known gap](../../api/phrasebook.md#execution-limits-and-recovery)). Giving it eight attempts per topic raises the reservation for an eight-topic phrasebook from about $4.90 to about $9.25 at the checked-in rates, against the $10 daily ceiling, so the owner decides between a larger reserve, a smaller attempt budget and no fallback under admission. Decide it together with the [reserve review](#reserve-and-limit-assumptions): a tighter input estimate changes which option is affordable.
 
 ## Known gaps in the baseline
 
@@ -106,7 +105,7 @@ Assumptions to revisit:
 
 ## Audit findings on the merged code
 
-A read-only audit of the baseline after it was merged with `main` (2026-11-15, owner request) found the gaps below. Each has a row on the [ledger](../antsy-aphid.md); none is fixed unless its entry says so. Items marked unconfirmed were read from the code or inferred from platform behavior and not reproduced. The capacity lockouts the same audit found (uncertain reservations never released without an operator, and a single failed settlement leaving a reservation active) and the fallback budget are tracked by the reserve and limit rows, not here.
+A read-only audit of the baseline after it was merged with `main` (2026-11-15, owner request) found the gaps below. Each has a row on the [ledger](../antsy-aphid.md); none is fixed unless its entry says so. Items marked unconfirmed were read from the code or inferred from platform behavior and not reproduced. The capacity lockouts the same audit found (uncertain reservations never released without an operator, and a single failed settlement leaving a reservation active) are tracked by the reserve and limit rows, not here.
 
 Web:
 

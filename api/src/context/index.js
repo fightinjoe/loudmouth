@@ -27,6 +27,7 @@ const { callWithTimeout } = require('../llms/timeout');
 const log = require('../log');
 
 const { sanitizeAbility } = require('../ability');
+const { PHRASEBOOK_MAX_TOPICS } = require('../schema');
 
 const LANGUAGES = ['zh', 'ja', 'es', 'cs', 'uk'];
 const MAX_SEED_LENGTH = 200;
@@ -38,11 +39,10 @@ const CONTEXT_MAX_TOKENS = 2000;
 // 1.1-1.6s on the v03 baseline; the shared 15s timeout is a hard backstop.
 const CONTEXT_TIMEOUT_MS = 15000;
 
-// Prompt asks for 2-5 questions (2-5 options each) and 5-8 checklist items;
+// Prompt asks for 2-5 questions (2-5 options each) and 4-6 checklist items;
 // the service clamps overflow rather than failing the call.
 const MAX_QUESTIONS = 5;
 const MAX_OPTIONS = 5;
-const MAX_CHECKLIST = 8;
 
 class ContextTimeoutError extends Error {}
 
@@ -132,9 +132,9 @@ function validateContextResponse(raw) {
     if (typeof item.checked !== 'boolean') throw new Error(`checklist[${i}].checked must be a boolean`);
     return { label: item.label.trim(), checked: item.checked };
   });
-  if (checklist.length > MAX_CHECKLIST) {
-    warnings.push(`clamped ${checklist.length} checklist items to ${MAX_CHECKLIST}`);
-    checklist = checklist.slice(0, MAX_CHECKLIST);
+  if (checklist.length > PHRASEBOOK_MAX_TOPICS) {
+    warnings.push(`clamped ${checklist.length} checklist items to ${PHRASEBOOK_MAX_TOPICS}`);
+    checklist = checklist.slice(0, PHRASEBOOK_MAX_TOPICS);
   }
 
   return { response: { questions, checklist, imagePrompt: data.imagePrompt.trim() }, warnings };

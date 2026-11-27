@@ -4,6 +4,7 @@ import Dexie, {
   type Transaction,
 } from "dexie";
 import {
+  PHRASEBOOK_MAX_TOPICS,
   cardIdentity,
   evidenceIdentity,
   validateCandidate,
@@ -240,8 +241,8 @@ function validateCommitInput(value: unknown): CommitPhrasebookInput {
     : undefined;
   const illustration = Object.hasOwn(input, "illustration")
     ? validateDeckIllustration(input.illustration, "input.illustration") : undefined;
-  if (!Array.isArray(input.groups) || input.groups.length < 1 || input.groups.length > 8) {
-    throw new Error("input.groups must contain 1–8 topics");
+  if (!Array.isArray(input.groups) || input.groups.length < 1 || input.groups.length > PHRASEBOOK_MAX_TOPICS) {
+    throw new Error(`input.groups must contain 1–${PHRASEBOOK_MAX_TOPICS} topics`);
   }
   const groups = input.groups.map((group, index) =>
     validateDraftGroup(group, `input.groups[${index}]`, lang));

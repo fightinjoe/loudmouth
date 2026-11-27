@@ -2,7 +2,7 @@
 kind: ledger
 status: current
 summary: Ledger of evaluation and verification results, newest first, each with a record of scope, evidence and findings.
-verified: 2026-11-13
+verified: 2026-11-26
 statuses: [passed, failed, mixed, informational]
 ---
 
@@ -13,6 +13,7 @@ One row per evaluation, smoke or verification run. Method lives in [evaluation g
 | Date | Status | Description | Details |
 |---|---|---|---|
 | 2026-11-27 | passed | Protected release of `7a1c6af` with `release.js`: API, gateway and web deployed, verified, published and accepted on every route in `daw-loudmouth-staging` and then `daw-loudmouth-production`; production admission paused again afterwards; the old production project and Vercel web shut down | [details](results/2026-11-27-protected-release.md) |
+| 2026-11-26 | passed | `/context` checklist range changed from 5–8 to 4–6 for the six-topic limit, before and after on Gemini 3.5 Flash Lite with 8 inputs and 2 samples each: all 32 replies valid with five or six topics under both prompts, mean 5.9 to 5.4, tokens and latency unchanged within noise | [details](results/2026-11-26-context-checklist-range.md) |
 | 2026-11-15 | mixed | Adversarial eval of the adopted English-generation prompt and contract against the previous ones, DeepSeek and Gemini 3.5 Flash Lite: no leak or override on DeepSeek, invalid replies gone on both, one schema-preserving attack leaks the synthetic canary on Flash Lite in 12 of 24 calls against 3 of 21 before | [details](results/2026-11-15-adversarial-english-contract.md) |
 | 2026-11-14 | passed | Local adoption check for the English-generation contract (prompt R4, enforced schema, 24-Word bound, speaker-order warning, DeepSeek with Flash Lite fallback): API, evals and web suites pass; three live local requests succeed, including Flash Lite on Vertex and a simulated-429 fallback | [details](results/2026-11-14-english-contract-adoption-check.md) |
 | 2026-11-14 | passed | English-generation candidate R4 (usefulness first) on DeepSeek and Gemini 3.5 Flash Lite, 21 topics: preferred over R3 on both models and over the previous prompt on every DeepSeek topic, DeepSeek still ahead of Flash Lite; adopted with its reply contract | [details](results/2026-11-14-english-prompt-candidate-r4.md) |
