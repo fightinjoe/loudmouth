@@ -7,7 +7,7 @@ verified: 2026-11-15
 
 # API protection baseline
 
-Prepared 2026-11-04 as an offline guide: the explanations and pricing snapshots are included so the record is useful without internet access. It records why the baseline was chosen and what was considered. Current behavior is owned by the [API design](../api-design.md#api-protection), operations by [API operations](../api/operations.md#deployment-reference), the remaining release work by the [API protection todo](../todo/antsy-aphid/api-protection.md), and the local verification run by its [results record](../evals/results/2026-11-04-api-protection-local-verification.md). The risk discussion and pricing snapshots are background, not live configuration evidence.
+Prepared 2026-11-04 as an offline guide: the explanations and pricing snapshots are included so the record is useful without internet access. It records why the baseline was chosen and what was considered. Current behavior is owned by the [API design](../api-design.md#api-protection), operations by [API deployment](../api/deployment.md), the remaining release work by the [API protection todo](../todo/antsy-aphid/api-protection.md), and the local verification run by its [results record](../evals/results/2026-11-04-api-protection-local-verification.md). The risk discussion and pricing snapshots are background, not live configuration evidence.
 
 ## Context
 
@@ -21,7 +21,7 @@ The repository baseline when this was prepared, not a live infrastructure audit:
 - Phrasebooks are stored on the client. User accounts and cloud sync are product non-goals.
 - A creation flow can call `/context`, `/phrasebook`, `/phrasebook-title` and `/phrasebook-image`; `/phrase-breakdown` is on demand. A phrasebook request fans out into multiple model calls. Speculative generation can spend money on topics a user does not retain.
 
-The v4 API and web went live on 2026-11-13 without these controls ([production state](../api/operations.md#production)), so the exposure described here applies to the live service.
+The v4 API and web went live on 2026-11-13 without these controls ([production state](../api/deployment.md#production)), so the exposure described here applies to the live service.
 
 Anonymous technical identities and a server-side abuse ledger are an architecture change, even without visible accounts. The ledger remains separate from the local phrasebook library.
 

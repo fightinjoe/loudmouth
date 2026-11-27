@@ -187,6 +187,7 @@ test('DeepSeek routes by provider performance, enforces a supplied schema and ma
   assert.deepEqual(bodies[0].reasoning, { enabled: false });
   assert.deepEqual(bodies[0].provider, {
     allow_fallbacks: true, require_parameters: true, data_collection: 'deny', ignore: ['wafer', 'novita', 'open-inference'], preferred_min_throughput: { p90: 150 },
+    max_price: { prompt: 0.25, completion: 0.9 },
   });
   assert.deepEqual(bodies[0].response_format, { type: 'json_schema', json_schema: { name: 'response', strict: true, schema } });
   finish = 'length';

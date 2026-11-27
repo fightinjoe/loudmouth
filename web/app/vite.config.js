@@ -1,6 +1,27 @@
+import { execFileSync } from 'node:child_process'
 import { defineConfig, loadEnv } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { getApiConfiguration } from './src/js/api-config'
+
+// Emits dist/release.json with the built commit, so api/scripts/release.js can tell when a
+// deployment of that commit is live. The release script passes RELEASE_COMMIT; other builds ask git.
+function releaseMarker() {
+  return {
+    name: 'release-marker',
+    apply: 'build',
+    generateBundle() {
+      let commit = process.env.RELEASE_COMMIT || null
+      if (!commit) {
+        try {
+          commit = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
+        } catch {
+          commit = null
+        }
+      }
+      this.emitFile({ type: 'asset', fileName: 'release.json', source: `${JSON.stringify({ commit })}\n` })
+    },
+  }
+}
 
 function parsePort(value, name, fallback) {
   const candidate = value ?? String(fallback)
@@ -39,6 +60,7 @@ export default defineConfig(({ mode, command }) => {
       strictPort: true,
     },
     plugins: [
+      releaseMarker(),
       VitePWA({
         registerType: 'autoUpdate',
         manifest: {
@@ -49,7 +71,6 @@ export default defineConfig(({ mode, command }) => {
           theme_color: '#f5f1e6',
           start_url: '/',
           handle_links: 'preferred',
-          scope_extensions: [{ origin: 'https://loudmouth-gilt.vercel.app' }],
           icons: [
             {
               src: '/icon.svg',

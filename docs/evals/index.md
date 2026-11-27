@@ -23,7 +23,7 @@ The [endpoint baseline inputs](baseline.md) document the proposed Spanish-first 
 
 Current adapters and authored fixtures use **v4 four-section phrasebooks**: Things to say, Likely exchanges with explicit response options, titled Word families and a linear Example conversation. An English reply is one topic object with no wrapper or title; each exchange turn carries `say` and an optional `or`, and the production parser adds the requested topic title and returns each turn as a line of response options. Translation uses flat phrase/Word arrays; code restores nesting. The [endpoint contract](../api/phrasebook.md) owns bounds, recovery and production behavior.
 
-**No accepted linguistic baseline exists. C is optional and deferred.** Current workflows and fixtures are reusable development tools, not native-speaker gold labels, model rankings or broad reliability certification. Local integration results are in the [results ledger](results.md), not treated as a language-quality acceptance seal; production state is in [API operations](../api/operations.md#production).
+**No accepted linguistic baseline exists. C is optional and deferred.** Current workflows and fixtures are reusable development tools, not native-speaker gold labels, model rankings or broad reliability certification. Local integration results are in the [results ledger](results.md), not treated as a language-quality acceptance seal; production state is in [API deployment](../api/deployment.md#production).
 
 ## Independent workflows
 

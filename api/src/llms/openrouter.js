@@ -12,12 +12,16 @@ const DEEPSEEK_TIMEOUT_MS = 120000;
 // properties in alphabetical order, generating the example conversation first; Wafer then left required
 // sections empty (3 of 8 calls failed) and Novita ran away to the 6,000-token limit. OpenInference wrote the
 // English source in the target language and 14–35-turn exchanges in 3 of 4 replies.
+// max_price caps each call at the rate admission reserves for (`PRICING` in src/pricing.js), so routing
+// can never pick a provider that costs more than was reserved; it leaves out the dearest DeepSeek hosts
+// (owner decision 2026-11-26). USD per million tokens.
 const DEEPSEEK_PROVIDER_ROUTING = Object.freeze({
   allow_fallbacks: true,
   require_parameters: true,
   data_collection: 'deny',
   ignore: ['wafer', 'novita', 'open-inference'],
   preferred_min_throughput: { p90: 150 },
+  max_price: { prompt: 0.25, completion: 0.9 },
 });
 
 /**

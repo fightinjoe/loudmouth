@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -43,18 +44,45 @@ function configuration(env = process.env) {
   if (!['gemini-3.5-flash-lite', 'g-flash', 'claude', 'chatgpt'].includes(runtime.LLM_BACKEND)) throw new Error('Unsupported LLM_BACKEND');
   if (!['gemini-3.5-flash-lite', 'deepseek-v4.1-flash'].includes(runtime.PHRASEBOOK_GENERATION_BACKEND)) throw new Error('Unsupported PHRASEBOOK_GENERATION_BACKEND');
   if (env.IMAGE_RESERVE_MICROS) runtime.IMAGE_RESERVE_MICROS = env.IMAGE_RESERVE_MICROS;
+  if (env.RELEASE_COMMIT) {
+    if (!/^[0-9a-f]{40}(-dirty)?$/.test(env.RELEASE_COMMIT)) throw new Error('RELEASE_COMMIT must be a full commit hash');
+    runtime.RELEASE_COMMIT = env.RELEASE_COMMIT;
+  }
   return runtime;
+}
+// The project's `environment` label must name the PROTECTION_ENV being deployed, so a
+// staging configuration can never be applied to the production project or the reverse.
+function checkProjectEnvironment(project, protectionEnv) {
+  const label = project?.labels?.environment;
+  if (label !== protectionEnv) {
+    throw new Error(`Project ${project?.projectId} is labeled environment=${label ?? '(none)'}, not ${protectionEnv}; label the project before deploying`);
+  }
+}
+function describeProject(projectId) {
+  return JSON.parse(execFileSync('gcloud', ['projects', 'describe', projectId, '--format=json'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }));
+}
+// The web build's registration inputs must belong to this environment: its project, one of its
+// allowlisted app IDs, and a WEB_URL the API accepts as an origin. VITE_API_URL comes from the gateway.
+function webConfiguration(env = process.env) {
+  const config = configuration(env);
+  const web = Object.fromEntries(['VITE_FIREBASE_API_KEY', 'VITE_FIREBASE_AUTH_DOMAIN', 'VITE_FIREBASE_PROJECT_ID', 'VITE_FIREBASE_APP_ID', 'VITE_RECAPTCHA_ENTERPRISE_SITE_KEY', 'WEB_URL'].map(key => [key, required(env, key)]));
+  if (web.VITE_FIREBASE_PROJECT_ID !== config.GCP_PROJECT_ID) throw new Error('VITE_FIREBASE_PROJECT_ID must be this environment\'s project');
+  if (!config.APP_CHECK_APP_IDS.split(',').includes(web.VITE_FIREBASE_APP_ID)) throw new Error('VITE_FIREBASE_APP_ID must be one of APP_CHECK_APP_IDS');
+  if (!config.CORS_ALLOWED_ORIGINS.split(',').includes(web.WEB_URL)) throw new Error('WEB_URL must be one of CORS_ALLOWED_ORIGINS');
+  return web;
 }
 if (require.main === module) {
   try {
     const config = configuration();
     if (process.argv[2] === 'env') fs.writeFileSync(process.argv[3], JSON.stringify(config), { mode: 0o600 });
+    else if (process.argv[2] === 'environment') checkProjectEnvironment(describeProject(config.GCP_PROJECT_ID), config.PROTECTION_ENV);
+    else if (process.argv[2] === 'web') webConfiguration();
     else if (process.argv[2] === 'gateway') {
       const url = new URL(process.argv[3]);
       if (url.protocol !== 'https:' || !url.hostname.endsWith('.run.app') || url.origin !== process.argv[3]) throw new Error('Expected canonical HTTPS Cloud Run URL');
       const template = fs.readFileSync(path.join(__dirname, '../config/api-gateway.yaml'), 'utf8');
       fs.writeFileSync(process.argv[4], template.replaceAll('https://YOUR_CLOUD_RUN_URL', url.origin).replaceAll('YOUR_FIREBASE_PROJECT_ID', config.FIREBASE_PROJECT_ID), { mode: 0o600 });
-    } else if (process.argv[2] !== 'validate') throw new Error('Usage: deployment-config.js validate | env FILE | gateway URL FILE');
+    } else if (process.argv[2] !== 'validate') throw new Error('Usage: deployment-config.js validate | environment | web | env FILE | gateway URL FILE');
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }
-module.exports = { configuration };
+module.exports = { configuration, webConfiguration, checkProjectEnvironment, describeProject };

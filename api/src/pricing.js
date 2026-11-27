@@ -11,8 +11,9 @@
 const PRICING = {
   // model string (from src/llms/*.js) : { inputPer1M, outputPer1M } in USD / 1M tokens
   'gemini-3.5-flash-lite':      { inputPer1M: 0.3, outputPer1M: 2.5 },
-  // Pinned Relace endpoint, OpenRouter catalog, 2026-10-01.
-  'deepseek/deepseek-v4.1-flash': { inputPer1M: 0.0255, outputPer1M: 0.6 },
+  // The routing cap (`max_price` in src/llms/openrouter.js): no provider can charge more. Actual
+  // charges are usually lower and settle from OpenRouter's reported cost.
+  'deepseek/deepseek-v4.1-flash': { inputPer1M: 0.25, outputPer1M: 0.9 },
   // Promotional standard rates through 2026-12-31; update for 2027 pricing.
   'gemini-3.8-flash':           { inputPer1M: 0.75, outputPer1M: 3.75 },
   'gpt-5.6-luna':               { inputPer1M: 0.2, outputPer1M: 1.2 },

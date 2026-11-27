@@ -8,22 +8,22 @@ statuses: [open, in-progress, blocked, done]
 
 # Launch: Antsy Aphid
 
-The first public launch: everything that must be done before Catchphrase is open to the public. Every row gates the launch; work that can ship after it goes to the [backlog](backlog.md). Production deployment state is owned by [API operations](../api/operations.md#production). Naming, sections and the release notes written at the end follow [launch milestones](../wiki.md#launch-milestones).
+The first public launch: everything that must be done before Catchphrase is open to the public. Every row gates the launch; work that can ship after it goes to the [backlog](backlog.md). Production deployment state is owned by [API deployment](../api/deployment.md#production). Naming, sections and the release notes written at the end follow [launch milestones](../wiki.md#launch-milestones).
 
 | Section | Open | In progress | Blocked | Done |
 |---|---|---|---|---|
-| Client › Web | 10 | 0 | 0 | 1 |
+| Client › Web | 9 | 0 | 0 | 2 |
 | Client › iOS | 11 | 0 | 0 | 1 |
-| API + Server › Admission control | 17 | 4 | 0 | 1 |
+| API + Server › Admission control | 14 | 6 | 0 | 2 |
 | API + Server › Robustness | 4 | 3 | 0 | 0 |
-| API + Server › Staging environment | 3 | 0 | 0 | 0 |
+| API + Server › Staging environment | 0 | 1 | 0 | 3 |
 | API + Server › Monitoring | 6 | 0 | 0 | 0 |
 | API + Server › Generation reliability | 1 | 0 | 0 | 4 |
 | Launch | 3 | 0 | 0 | 0 |
 | Product + legal › Business model | 5 | 1 | 0 | 1 |
 | Product + legal › Privacy | 5 | 0 | 0 | 0 |
 | Product + legal › Name | 3 | 0 | 0 | 0 |
-| **Total** | **68** | **8** | **0** | **8** |
+| **Total** | **61** | **11** | **0** | **13** |
 
 ## Client
 
@@ -31,7 +31,6 @@ The first public launch: everything that must be done before Catchphrase is open
 
 | Date | Status | Description | Details |
 |---|---|---|---|
-| 2026-11-17 | open | Set the six online-generation build inputs in the Vercel project before the protected build reaches `prod` | [details](antsy-aphid/api-protection.md) |
 | 2026-11-17 | open | Load the Firebase SDK on the first generation request instead of bundling it in the entry chunk | [details](antsy-aphid/api-protection.md) |
 | 2026-11-17 | open | Fix web failure handling: gateway-generated 401, 403 and 504 read as connection loss, silent title and image failures, no allowance warning on 5xx, Try again enabled during Retry-After | [details](antsy-aphid/api-protection.md) |
 | 2026-11-17 | open | Harden the web request layer: refuse redirects on API POSTs and reject trailing-dot local hostnames in production configuration | [details](antsy-aphid/api-protection.md) |
@@ -41,6 +40,7 @@ The first public launch: everything that must be done before Catchphrase is open
 | 2026-11-12 | open | Check library eviction on iOS Safari on a device and state the durability guarantees | [details](antsy-aphid/library-durability.md) |
 | 2026-11-12 | open | VoiceOver, enlarged-text and thumb-reach checks on physical phones | [details](antsy-aphid/accessibility-pass.md) |
 | 2026-11-12 | open | Check iOS Safari gesture conflicts with long press and swipes | [details](antsy-aphid/accessibility-pass.md) |
+| 2026-11-26 | done | ~~Give each environment's web build its six online-generation inputs (operator settings files plus the gateway; Vercel retired)~~ | [details](antsy-aphid/api-protection.md) |
 | 2026-11-17 | done | ~~Make web CI pass with the build gate: synthetic online-generation inputs for the e2e build and stubbed identity in the Storybook journeys~~ | [details](antsy-aphid/api-protection.md) |
 
 ### iOS
@@ -74,9 +74,8 @@ The first public launch: everything that must be done before Catchphrase is open
 | 2026-11-17 | open | Review the pilot limits against the creation flow: shared dollar ceilings, global and per-caller concurrency, route weights and the per-caller daily allowance | [details](antsy-aphid/api-protection.md) |
 | 2026-11-17 | open | Review the attempts admitted per topic (validation retries times rate-limit retries) against observed retry rates, and reconcile them with the rate-limit fallback | [details](antsy-aphid/api-protection.md) |
 | 2026-11-17 | open | Measure the real cost of an eight-topic creation and replace the worst-case reserve estimate (bytes counted as tokens, full output cap, 1.25 margin) with a bound based on it | [details](antsy-aphid/api-protection.md) |
-| 2026-11-15 | open | Provision separate nonproduction and production Firebase projects: app registrations, anonymous Auth, reCAPTCHA Enterprise keys, App Attest and the Firestore ledger database | [details](antsy-aphid/api-protection.md) |
-| 2026-11-15 | open | Verify provider prices and the image reserve, then record the pricing verification date | [details](antsy-aphid/api-protection.md) |
-| 2026-11-15 | open | Deploy the private runtime and JWT gateway to protected staging and re-audit every hostname, revision and IAM grant | [details](antsy-aphid/api-protection.md) |
+| 2026-11-27 | in-progress | Provision separate nonproduction and production Firebase projects: app registrations, anonymous Auth, reCAPTCHA Enterprise keys, App Attest and the Firestore ledger database | [details](antsy-aphid/api-protection.md) |
+| 2026-11-27 | in-progress | Deploy the private runtime and JWT gateway to protected staging and re-audit every hostname, revision and IAM grant | [details](antsy-aphid/api-protection.md) |
 | 2026-11-15 | open | Protected staging acceptance on every route with real SDK tokens: rejected evidence causes no provider work | [details](antsy-aphid/api-protection.md) |
 | 2026-11-15 | open | 48 hours of protected staging observation, including 20 simultaneous requests decided within five seconds | [details](antsy-aphid/api-protection.md) |
 | 2026-11-15 | open | Pause or retire the unauthenticated production path and the old service identity's privileges | [details](antsy-aphid/api-protection.md) |
@@ -87,6 +86,7 @@ The first public launch: everything that must be done before Catchphrase is open
 | 2026-11-15 | in-progress | Global concurrency and spend limits | [details](antsy-aphid/api-protection.md) |
 | 2026-11-15 | in-progress | App attestation | [details](antsy-aphid/api-protection.md) |
 | 2026-11-12 | open | Verify what the deployed gateway and Cloud Run service expose | [details](antsy-aphid/api-protection.md) |
+| 2026-11-27 | done | ~~Verify provider prices and the image reserve, then record the pricing verification date~~ | [details](antsy-aphid/api-protection.md) |
 | 2026-11-17 | done | ~~Give local development a working path under admission: without a Firebase project every request, including OPTIONS, returns 503~~ | [details](antsy-aphid/api-protection.md) |
 
 ### Robustness
@@ -105,9 +105,10 @@ The first public launch: everything that must be done before Catchphrase is open
 
 | Date | Status | Description | Details |
 |---|---|---|---|
-| 2026-11-13 | open | Staging Cloud Run service and API Gateway, deployable with `api/deploy.sh` | [details](antsy-aphid/staging-environment.md) |
-| 2026-11-13 | open | Staging web build pointed at the staging gateway | [details](antsy-aphid/staging-environment.md) |
-| 2026-11-13 | open | Release procedure that deploys and checks staging before production | [details](antsy-aphid/staging-environment.md) |
+| 2026-11-27 | in-progress | Provision `daw-loudmouth-production` and shut down `fightinjoe-loudmouth` after the protected release | [details](antsy-aphid/production-project.md) |
+| 2026-11-27 | done | ~~Staging Cloud Run service and API Gateway, deployable with `api/deploy.sh`~~ | [details](antsy-aphid/staging-environment.md) |
+| 2026-11-27 | done | ~~Staging web build pointed at the staging gateway~~ | [details](antsy-aphid/staging-environment.md) |
+| 2026-11-19 | done | ~~Release procedure that deploys and checks staging before production~~ | [details](antsy-aphid/staging-environment.md) |
 
 ### Monitoring
 

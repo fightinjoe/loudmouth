@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Wiki health check. Run from anywhere: `node scripts/check-docs.mjs [--fix]`.
-// Errors fail the run; warnings (stale `verified` dates) do not. `--fix` regenerates docs/index.md and repairs what it can: hard wraps, header quoting and generated parts of docs/todo pages.
+// Errors fail the run; warnings (stale `verified` dates, pages over the word limit) do not. `--fix` regenerates docs/index.md and repairs what it can: hard wraps, header quoting and generated parts of docs/todo pages.
 // Conventions checked here are documented in docs/wiki.md.
 import { execFileSync } from 'node:child_process';
 import { existsSync, lstatSync, readFileSync, readdirSync, readlinkSync, statSync, writeFileSync } from 'node:fs';
@@ -347,6 +347,18 @@ for (const [f, d] of meta) {
     const changed = changedOn(s);
     if (changed && changed > d.verified) warn(f, `source ${s} changed ${changed}, after verified ${d.verified}; re-check the page and update verified`);
   }
+}
+
+// ---------- 8b. page size (warning) ----------
+// Paragraphs are single lines, so pages are measured in words: tokens with a letter or digit,
+// outside the header block and code blocks. Records and proposals are read once and stay whole.
+const WORD_LIMIT = 3000;
+const SIZE_EXEMPT_KINDS = new Set(['record', 'proposal', 'index']);
+const words = text => stripFences(text.replace(/^---\n[\s\S]*?\n---\n/, '')).split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)).length;
+for (const [f, d] of meta) {
+  if (SIZE_EXEMPT_KINDS.has(d.kind)) continue;
+  const n = words(read(f));
+  if (n > WORD_LIMIT) warn(f, `${n} words, over the ${WORD_LIMIT}-word page limit; split it by task or audience (docs/wiki.md#page-size)`);
 }
 
 // ---------- 9. index ----------

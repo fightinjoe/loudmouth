@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: Catchphrase API architecture, endpoint table, shared contract conventions, failure levels, trust boundaries and API protection.
 sources: [api/src/index.js, api/src/llm-config.js, api/src/pricing.js, api/src/schema/index.ts, api/config/api-gateway.yaml, api/src/protection/identity.js, api/src/protection/policy.js, api/src/protection/ledger.js, api/src/protection/work.js, api/src/llms/bounds.js]
-verified: 2026-11-17
+verified: 2026-11-27
 ---
 
 # Catchphrase API design
@@ -63,7 +63,7 @@ Adversarial evaluations distinguish synthetic-canary leakage, invalid output and
 
 ## API protection
 
-Every generation POST passes admission before any provider work: a Firebase anonymous identity, App Check app evidence, and an atomic reservation in a backend-only Firestore ledger, followed by per-request provider-attempt accounting. This is in the repository and not deployed; [production state](api/operations.md#production) and the [deployment procedure](api/operations.md#deployment-reference) are in API operations, and the remaining release work is in [API protection](todo/antsy-aphid/api-protection.md). The reasoning behind the design is in the [decision record](decisions/2026-11-04-api-protection.md).
+Every generation POST passes admission before any provider work: a Firebase anonymous identity, App Check app evidence, and an atomic reservation in a backend-only Firestore ledger, followed by per-request provider-attempt accounting. This is in the repository and not deployed; [production state](api/deployment.md#production) and the [release procedure](api/deployment.md#releasing) are in API deployment, and the remaining release work is in [API protection](todo/antsy-aphid/api-protection.md). The reasoning behind the design is in the [decision record](decisions/2026-11-04-api-protection.md).
 
 - **Identity.** The gateway configuration (`api/config/api-gateway.yaml`) validates the Firebase ID token on all five POST routes and exempts only `OPTIONS`. With `PROTECTION_ENV` `staging` or `production` the router trusts the claims the gateway forwards in `X-Apigateway-Api-Userinfo`, which is sound only behind audited Cloud Run invoker IAM: an identity that can invoke the service directly can forge that header. With `development` the router verifies the `Authorization: Bearer` ID token itself (`verifyIdentity` in `api/src/protection/identity.js`). The router accepts no other value; `local`, which skips admission, exists only in the development launcher and cannot run on a deployed service ([local mode](api/operations.md#local-mode)).
 - **App evidence.** The API verifies `X-Firebase-AppCheck` with the Firebase Admin SDK and accepts only the app IDs listed in `APP_CHECK_APP_IDS`; project membership alone is not enough.
@@ -79,7 +79,7 @@ Every generation POST passes admission before any provider work: a Firebase anon
 
 - **Reserve and weight.** `buildWorkPlan` in `api/src/protection/policy.js` sets each request's weight, attempt limits and dollar reserve. There is no per-caller dollar budget: dollars are tracked only in the shared pool, and per-caller fairness uses weights. A weight is charged at admission and is not refunded when the request fails. The reserve is a worst case, not an expected cost: every admitted attempt is priced at the maximum input (`MAX_INPUT_BYTES`, with each byte counted as a token) plus the route's full output-token cap, then multiplied by a 1.25 margin. `/phrasebook` admits eight attempts per topic on each of the generation and translation backends, which is every validation retry times every rate-limit retry ([limits](api/phrasebook.md#execution-limits-and-recovery)). A request holds its whole reserve against the shared ceilings while it runs, so the reserve, not the real cost, decides how many creations fit at once. The assumptions behind these numbers are under review ([reserve and limit assumptions](todo/antsy-aphid/api-protection.md#reserve-and-limit-assumptions)).
 - **Settlement.** A terminal request with complete usage replaces its reserve with the actual cost in the daily and monthly totals. Unknown cost retains the full reserved liability. Unresolved remote work retains capacity even after its lease (`LEASE_MS`); only terminal evidence releases it. A known overshoot records the full charge and pauses admission.
-- **Administration** is CLI-only with operator credentials, never a public route ([control and recovery](api/operations.md#control-and-recovery)).
+- **Administration** is CLI-only with operator credentials, never a public route ([control and recovery](api/deployment.md#control-and-recovery)).
 - **Stored data.** The ledger holds quota, reservation and budget state. It stores no prompts, images, tokens or library content, and client Firestore access is denied (`api/firestore.rules`).
 
 ### Provider work bounds
@@ -88,7 +88,7 @@ Provider SDK transport retries are disabled; the bounded `/phrasebook` applicati
 
 ## References
 
-Production deployment state is in [API operations](api/operations.md#production). Endpoint limitations, including known quality warnings, live on their endpoint page.
+Production deployment state is in [API deployment](api/deployment.md#production). Endpoint limitations, including known quality warnings, live on their endpoint page.
 
 - [API operations](api/operations.md): configuration, implementation map, local development, tests and deployment.
 - [Evaluation guidance](evals/index.md) and [rubric](evals/rubric.md): current workflows, scoped reporting and quality assessment.

@@ -1,0 +1,95 @@
+---
+kind: guide
+status: current
+summary: "API and web deployment: production and staging state, operator settings, the release script and procedure, verification, rollback, and admission control."
+sources: [api/deploy.sh, api/.env.deploy.example, api/scripts/deploy-env.sh, api/scripts/deployment-config.js, api/scripts/release.js, api/scripts/verify-deployment.js, api/scripts/protection-admin.js, api/src/protection/ledger.js, web/app/vite.config.js, web/app/firebase.json]
+verified: 2026-11-27
+---
+
+# API and web deployment
+
+This page owns deployment state and the recurring release: what runs in each environment, the operator settings, how a commit is released to staging and then production, how a deployment is verified and rolled back, and admission control. Provisioning a new environment once is [environment setup](environment-setup.md); configuration, local development and tests are [API operations](operations.md). Agents release with the [release skill](../skills/ajw_release.md).
+
+Deployment is an explicit operator action and requires explicit owner authorization. Nothing on this page authorizes changing a live project. Staging and production are separate projects with separate explicit project IDs; the service, gateway and identity names are the same in each.
+
+## Production
+
+This section owns production deployment state. v4 has been live since 2026-11-13 ([release record](../evals/results/2026-11-13-v4-live-release.md)). The API was redeployed the same day with generation reliability (revision `translation-api-00018-2js`); its gateway config, rollback targets and live checks are in the [deployment record](../evals/results/2026-11-13-generation-reliability-deploy.md). The live web still runs the v4 build and rejects most of the new responses until it is redeployed (owner decision 2026-11-13). The 2026-11-14 English-generation changes (prompt R4 with its per-topic reply contract and enforced schema caps, and the Gemini 3.5 Flash Lite fallback for rate-limited topics) are in the repository but not deployed.
+
+| Component | Production | Deployed by |
+|---|---|---|
+| API | Cloud Run service `translation-api` (`us-central1`, Node.js 24 base image) in the project named by `GCP_PROJECT_ID` | `api/scripts/release.js production` |
+| Gateway | `translation-api-gateway`, `https://translation-api-gateway-2qqw247r.uc.gateway.dev`, the URL the live web build calls | `api/scripts/release.js production` |
+| Web | Vercel, `https://loudmouth-gilt.vercel.app`, from the `prod` branch | Vercel's Git integration, retired: the next production release publishes the web to Firebase Hosting in `daw-loudmouth-production` |
+| iOS | Not released from this repository's current code; its online generation is disabled until the port ([iOS architecture](../ios/architecture.md)) | — |
+
+An API/web contract change makes the live web and API incompatible until both are deployed, so a [release](#releasing) is checked in [staging](#staging) first and then deploys the production API and publishes the web immediately after it. Production is moving to `daw-loudmouth-production` in the LLC's `double-aw` organization, with its web on that project's Firebase Hosting site, `https://daw-loudmouth-production.web.app`. `fightinjoe-loudmouth`, in a personal account, carries no `environment` label, so the release tooling refuses to deploy to it. The app has no users yet, so the web's address can change: after the first production release, the Vercel project is deleted and `fightinjoe-loudmouth` shut down (owner decision 2026-11-26, [move production](../todo/antsy-aphid/production-project.md)).
+
+`daw-loudmouth-production` was provisioned on 2026-11-26 and 2026-11-27 ([setup steps](environment-setup.md#setup-sequence) 1 to 9): Firebase with the web app `Loudmouth web (production)` and anonymous sign-in, the Hosting site, Firestore `(default)` in `us-central1`, a score-based reCAPTCHA Enterprise key for the production web domain as that app's App Check provider, the production OpenRouter key, the approved access review and prices, and the admission control document, paused. Only `aaron@doubleaw.llc`, the API's own service accounts and Firebase's service agents hold roles on it. The one-time gateway deployment ran on 2026-11-27 from commit `806dd7a` (revision `translation-api-00001-qzv`, config `translation-api-config-20261127-141312`) and passed `verify-deployment.js`; its gateway is `https://translation-api-gateway-7iogzca6.uc.gateway.dev`. Nothing calls it yet: the live web above still calls `fightinjoe-loudmouth`.
+
+The [API protection](../api-design.md#api-protection) baseline is in the repository but not released: the live gateway and service above still serve unauthenticated generation. Its Firebase projects, app registrations, ledgers, price verification and access reviews exist in the two LLC projects (above and [Staging](#staging)), but neither has had a release or acceptance, and no monitoring resource exists yet. Deploying this code changes the contract for every client: the API rejects requests without identity and App Check tokens, and a web build needs its Firebase inputs ([web deployment](../web/development.md#deployment)). The remaining release work is tracked in [API protection](../todo/antsy-aphid/api-protection.md).
+
+## Staging
+
+This section owns staging deployment state. Staging is a separate nonproduction Google Cloud and Firebase project labeled `environment=staging`, set up by the same [setup sequence](environment-setup.md#setup-sequence) and released by the same script. Its ledger, debug App Check tokens and experimental allowances belong to that project and cannot unlock production.
+
+| Component | Staging | Deployed by |
+|---|---|---|
+| API | Cloud Run service `translation-api` in the staging project | `api/scripts/release.js staging` |
+| Gateway | `translation-api-gateway`, `https://translation-api-gateway-2i140hr4.uc.gateway.dev` | `api/scripts/release.js staging` |
+| Web | Firebase Hosting, `https://daw-loudmouth-staging.web.app` | `api/scripts/release.js staging` ([web deployment](../web/development.md#deployment)) |
+| iOS | Debug builds select `staging` ([iOS development](../ios/development.md#build-configurations-and-inputs)); no iOS app is registered in the staging project yet | — |
+
+The project is `daw-loudmouth-staging` in the LLC's `double-aw` organization, labeled `environment=staging`, billed to the LLC and operated as `aaron@doubleaw.llc`. Provisioned 2026-11-26 by `api/scripts/provision-environment.js` (Firebase with the web app `Loudmouth web (staging)`, the Hosting site, Firestore `(default)` in `us-central1`, a score-based reCAPTCHA Enterprise key for the staging web domain as that app's App Check provider) with anonymous sign-in, the staging OpenRouter key, the approved access and price review, and the admission control document, paused. The one-time gateway deployment ([setup step 9](environment-setup.md#setup-sequence)) and a test publish of the web ran on 2026-11-26 from an uncommitted feature-branch tree, with commits marked `-dirty`; the first release replaces both. Not yet done: monitoring and the first release. A first staging project, `loudmouth-staging` in a personal account, was deleted unused on 2026-11-26 ([decisions](../decisions.md)). Progress is tracked in the [staging todo](../todo/antsy-aphid/staging-environment.md).
+
+## Operator settings
+
+Each environment's settings live in a gitignored operator file, `api/.env.staging` or `api/.env.production`, copied from `api/.env.deploy.example`. It holds public registration values, including the web build's five Firebase inputs, the web origin (`WEB_URL`), operator approvals and `CLOUDSDK_CONFIG`, the gcloud configuration directory that holds the operator's login for the environment's account (for the LLC projects, `aaron@doubleaw.llc`), so deployments never run as a personal login. Provider keys live in Secret Manager.
+
+Every operator command runs through `api/scripts/deploy-env.sh <environment> COMMAND…`, for example `scripts/deploy-env.sh staging node scripts/protection-admin.js status` from `api/`. The wrapper replaces the shell's environment with that file (keeping only shell basics and gcloud's `CLOUDSDK_*` settings), so a development shell's project, backend selectors or emulator hosts cannot leak into a deployment, and it refuses a file whose `PROTECTION_ENV` names another environment. It also points Node client libraries at the application-default credentials inside `CLOUDSDK_CONFIG` (`GOOGLE_APPLICATION_CREDENTIALS`) and bills their quota to the environment's project (`GOOGLE_CLOUD_QUOTA_PROJECT`). Commands that expand variables run inside it: `scripts/deploy-env.sh staging bash -c '…'`. The release script calls the wrapper itself. `deploy.sh`, `verify-deployment.js` and the monitoring provisioner also refuse a project whose `environment` label differs from `PROTECTION_ENV`, so one environment's settings cannot be applied to the other's project.
+
+## Releasing
+
+Every release that changes the API or the web goes to staging before production is touched, from the same commit. Both environments must have completed [environment setup](environment-setup.md). Release from `api/` in a clean checkout of a commit on `origin/main`, at a terminal: the script asks the operator to type the environment's name before it changes anything.
+
+1. **Staging.** `scripts/release.js staging`. It checks that the checkout is clean and installed (`node_modules` in `api/src` and `web/app`), the commit is on `origin/main`, the project label, settings and web inputs are valid and the gateway exists. After the typed confirmation it builds the web against the gateway, pauses admission, runs `deploy.sh`, verifies the deployment against this commit, resumes admission, publishes the web to the project's Firebase Hosting site (`web/app/firebase.json`) and checks that the web's `release.json` reports this commit.
+2. **Staging acceptance.** On the staging web, create a phrasebook (`/context`, `/phrasebook`, `/phrasebook-title`, `/phrasebook-image`) and open a phrase breakdown (`/phrase-breakdown`). Every route must succeed with real tokens. Then `scripts/release.js accept staging --notes "…"` with what was checked. A failure stops the release: fix it on `main` and start again at step 1.
+3. **Production.** `scripts/release.js production`. Besides the staging checks it refuses unless staging was deployed, verified, served on the web and accepted at this exact commit, the staging web still serves it, and staging still passes verification at it. It then runs the same steps against production, publishing the web immediately after the API, so the live web and API are mismatched for as short a time as possible.
+4. **Production acceptance and record.** Repeat step 2 on the production web and record it with `scripts/release.js accept production --notes "…"`. Add the release to the [results ledger](../evals/results.md) with the commit, the revisions, gateway configs and timestamps from `scripts/release.js status`, and the outcome of both acceptances, then update [Production](#production).
+
+Until the protected API is first live in production, step 3 is that coordinated release ([API protection](../todo/antsy-aphid/api-protection.md)).
+
+`deploy.sh` records the deployed commit as the runtime variable `RELEASE_COMMIT`, marked `-dirty` when `api/` has uncommitted changes, and the release script passes the commit to the web build, which writes it to `release.json` (`releaseMarker` in `web/app/vite.config.js`; other builds ask `git`). These are how the script knows which commit each environment is running.
+
+The script keeps each commit's progress in `api/tmp/releases/<commit>.json`: per environment the project, the revision and gateway config it replaced, the new revision and config, and when it was paused, verified, resumed, live on the web and accepted; plus the last run's step, outcome and message. `scripts/release.js status` prints it. With `--signal CHANNEL` the script runs `tmux wait-for -S CHANNEL` when it exits, however it exits, so a waiting agent learns that it finished without polling.
+
+Each step is an ordinary command that can be run by hand through `deploy-env.sh` if the script cannot be used: `bash -c 'cd ../web/app && VITE_API_URL=GATEWAY RELEASE_COMMIT=SHA npm run build'`, `node scripts/protection-admin.js pause`, `./deploy.sh`, `node scripts/verify-deployment.js --commit SHA`, `node scripts/protection-admin.js resume`, then `bash -c 'cd src && npx --no-install firebase deploy --only hosting --config ../../web/app/firebase.json --project "$GCP_PROJECT_ID"'`.
+
+### Rollback
+
+When a step after the pause fails, the script stops, leaves admission paused if it had not resumed, and prints the rollback commands for the revision and gateway config it replaced. Rollback is: `pause`, which stops new work at once; then return traffic to the last verified revision with `gcloud run services update-traffic translation-api --to-revisions=REVISION=100` and the gateway to its config with `gcloud api-gateway gateways update translation-api-gateway --api=translation-api --api-config=CONFIG` (each with `--project` and the region); roll the web back to its previous release in the Firebase console (Hosting, release history); and `resume`. Never roll back by weakening checks.
+
+## Verifying a deployment
+
+`scripts/deploy-env.sh <environment> node scripts/verify-deployment.js [--commit SHA] [--json]`, from `api/`, checks a deployed environment without tokens, generation or ledger changes, and exits nonzero when any check fails. The release script runs it with `--commit`.
+
+- the project carries the matching `environment` label, and the runtime's `PROTECTION_ENV` matches;
+- the service and gateway exist, the newest Cloud Run revision is ready and serves all traffic, and the gateway serves the newest config;
+- with `--commit`, the revision's `RELEASE_COMMIT` is that commit;
+- the admission ledger is readable; the output says whether admission is enabled or paused;
+- on all five routes through the gateway, a preflight from each `CORS_ALLOWED_ORIGINS` origin returns 204 allowing that origin, which also shows the revision accepted its protection configuration; a preflight from an unapproved origin returns 403; and a POST without a session returns 401;
+- a POST straight to the Cloud Run URL with a forged gateway identity header is refused by invoker IAM.
+
+It prints the gateway URL, revision, config ID and commit. `--describe` prints the live state as JSON without judging it. It does not replace the [inventory](environment-setup.md#inventory-and-prerequisites) audits or the authenticated acceptance in a [release](#releasing).
+
+## Control and recovery
+
+`node api/scripts/protection-admin.js <command>`, run through `api/scripts/deploy-env.sh <environment>`, uses that file's explicit `GCP_PROJECT_ID` and operator application-default credentials:
+
+- `init` creates the control document, paused, only if it is absent, with the pilot limits in `DEFAULT_CONTROL` (`api/src/protection/ledger.js`). Rerunning never overwrites the control document or counters.
+- `pause` rejects new work. It does not cancel calls that have already started.
+- `status` and `status --monitor` read liability and capacity without changing anything.
+- `reconcile --reservation ID --terminal-evidence TEXT [--known-cost-micros N]` needs real evidence that the remote work ended. Without a complete cost the full reserved liability stays. Evidence must not contain tokens or user text. Lease age alone never proves completion or permits a refund.
+- `resume` needs current verified pricing and no unsafe budget, overshoot or stale unresolved state. It adopts the verified pricing version; it never raises budgets or clears an overshoot.
+
+A known overshoot records the full charge, pauses admission and notifies the owner. After evidence-based recovery, an explicit reviewed control update may clear the overshoot flag; accounting history is never erased. A failed settlement leaves liability and capacity retained. Completed work with unknown billing may release capacity but keeps its financial liability; active and uncertain reservations are never deleted by TTL, and inactive records are kept 35 days after their accounting window closes (`RETENTION_MS`). Rollback is `pause` or the last verified secure release, never weakened checks.

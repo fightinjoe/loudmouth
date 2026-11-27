@@ -3,12 +3,12 @@ kind: spec
 status: current
 summary: GitHub Actions CI — the docs check and web-app CI workflows, what each trigger and step does and why, shared conventions, and what CI does not cover.
 sources: [.github/workflows/web-app-ci.yml, .github/workflows/docs-check.yml, web/app/playwright.config.js, web/app/playwright.storybook.config.js, scripts/check-docs.mjs]
-verified: 2026-11-20
+verified: 2026-11-27
 ---
 
 # Continuous integration
 
-Two GitHub Actions workflows in `.github/workflows/` check every change that reaches `main` or a pull request. They verify; they deploy nothing and gate no deployment. Vercel builds the web app from the `prod` branch on its own, and the API is deployed by hand ([web deployment](../web/development.md#deployment), [API production](../api/operations.md#production)). A push to `prod` runs no workflow, so CI gives evidence about a release only if its commit was already pushed to `main`.
+Two GitHub Actions workflows in `.github/workflows/` check every change that reaches `main` or a pull request. They verify; they deploy nothing and gate no deployment. Releases are run by an operator with `api/scripts/release.js`, which deploys the API and publishes the web to Firebase Hosting ([releasing](../api/deployment.md#releasing)). It releases only commits already on `origin/main`, so CI has run, or is running, on every released commit, but the script does not wait for or read its result.
 
 | Workflow | File | Runs on | Fails when |
 |---|---|---|---|
@@ -29,7 +29,7 @@ Runs `node scripts/check-docs.mjs` on the checked-out tree. The script and what 
 - **Why it exists.** Before the wiki, nothing checked documentation links or paths and CI ignored documentation changes, so pages drifted from the code ([wiki decision](../decisions/2026-11-12-docs-wiki.md)). The same script runs before every commit in the worktree skills; CI catches changes that skipped it.
 - **No path filter.** Pages cite code by backticked path and by `sources`, so a code-only change, such as renaming a file, can break the wiki. The check therefore runs on every change, not only on `docs/` edits.
 - **Full history (`fetch-depth: 0`).** Staleness warnings compare each source's last commit date with the page's `verified` date. The default one-commit clone would date every source at the head commit and make most pages look stale.
-- **Errors fail, warnings do not.** The script exits nonzero only on errors. Stale `verified` dates are warnings: they ask for a reading pass, which a machine cannot do.
+- **Errors fail, warnings do not.** The script exits nonzero only on errors. Stale `verified` dates and pages over the word limit are warnings: they ask for a reading pass or a split, which a machine cannot decide.
 
 ## web-app CI
 

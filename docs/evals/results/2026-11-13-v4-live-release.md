@@ -7,7 +7,7 @@ verified: 2026-11-13
 
 # v4 live release verification
 
-The v4 API and gateway were deployed to project `fightinjoe-loudmouth` on 2026-11-13 with `api/deploy.sh` (selectors `LLM_BACKEND=gemini-3.5-flash-lite`, `PHRASEBOOK_GENERATION_BACKEND=deepseek-v4.1-flash`), followed by the web. Production state is owned by [API operations](../../api/operations.md#production), deployment mechanics by its [deployment reference](../../api/operations.md#deployment-reference). Raw responses were inspected and then deleted; they are not retained.
+The v4 API and gateway were deployed to project `fightinjoe-loudmouth` on 2026-11-13 with `api/deploy.sh` (selectors `LLM_BACKEND=gemini-3.5-flash-lite`, `PHRASEBOOK_GENERATION_BACKEND=deepseek-v4.1-flash`), followed by the web. Production state is owned by [API deployment](../../api/deployment.md#production), deployment mechanics by its [deployment reference](../../api/deployment.md). Raw responses were inspected and then deleted; they are not retained.
 
 ## API and prompt
 

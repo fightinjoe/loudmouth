@@ -2,7 +2,7 @@
 'use strict';
 // Explicit operator command; no invocation occurs during deployment or startup.
 const { execFileSync } = require('node:child_process');
-const { configuration } = require('./deployment-config');
+const { configuration, checkProjectEnvironment, describeProject } = require('./deployment-config');
 const env = process.env;
 const requireValue = key => { if (!env[key]?.trim()) throw new Error(`${key} must be explicitly configured`); return env[key]; };
 function gcloud(...args) { return execFileSync('gcloud', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim(); }
@@ -24,6 +24,7 @@ async function list(host, resource, field) {
 async function main() {
   const config = configuration();
   const project = config.GCP_PROJECT_ID, region = config.GCP_LOCATION;
+  checkProjectEnvironment(describeProject(project), config.PROTECTION_ENV);
   const channel = requireValue('MONITOR_NOTIFICATION_CHANNEL');
   if (!channel.startsWith(`projects/${project}/notificationChannels/`)) throw new Error('Notification channel must belong to the explicit project');
   if (requireValue('MONITOR_CHANNEL_CONFIRMED') !== 'true') throw new Error('Confirm a received test notification before provisioning');

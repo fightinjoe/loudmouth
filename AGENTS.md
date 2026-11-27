@@ -19,7 +19,8 @@ Frequently needed pages:
 | [`docs/design.md`](docs/design.md), [`docs/journeys.md`](docs/journeys.md) | UI structure, interaction states, user flows |
 | [`docs/api-design.md`](docs/api-design.md) | Shared API rules and the endpoint directory; then only the relevant `docs/api/<endpoint>.md` |
 | [`docs/card-schema.md`](docs/card-schema.md) | Card, phrasebook and storage contracts |
-| [`docs/api/operations.md`](docs/api/operations.md) | API configuration, local development, tests, deployment |
+| [`docs/api/operations.md`](docs/api/operations.md) | API configuration, local development, tests |
+| [`docs/api/deployment.md`](docs/api/deployment.md), [`docs/api/environment-setup.md`](docs/api/environment-setup.md) | Environment state, releases and admission control; one-time environment provisioning |
 | [`docs/evals/index.md`](docs/evals/index.md) | Evaluation tooling, rubric, results |
 | [`docs/todo/index.md`](docs/todo/index.md) | Milestones, open work, release state |
 

@@ -3,7 +3,7 @@ kind: rules
 status: current
 summary: How the wiki is organized, page header fields, ledgers, todo lifecycle, launch milestones and release notes, and maintenance operations.
 sources: [scripts/check-docs.mjs, scripts/todo.mjs, scripts/lib/frontmatter.mjs]
-verified: 2026-11-20
+verified: 2026-11-27
 ---
 
 # Wiki conventions
@@ -61,6 +61,12 @@ statuses: [open, in-progress, blocked, done]                # ledgers only
 - Paths in backticks are repository-relative, page-relative, or relative to a package root (`api/src`, `web/app`, `web/app/src`, `evals`). The checker verifies they exist.
 - **No hard wraps.** Write each paragraph, list item and quote on one line and let the viewer wrap it. Break lines only inside code blocks and tables. `node scripts/check-docs.mjs --fix` joins wrapped lines.
 
+## Page size
+
+Measure a page in words, not lines: paragraphs are single lines, so a line count says nothing about reading time. `node scripts/check-docs.mjs` counts words outside the header block and code blocks and warns when a page passes 3,000 words, about 12 minutes of reading. Aim for under 2,000. Records and proposals are exempt: they are read once and kept whole.
+
+Split a page that passes the limit by task or audience, so each new page holds what one reader needs at one time, not by size alone. For example, API work is split into [API operations](api/operations.md) for development, [deployment](api/deployment.md) for releases and environment state, and [environment setup](api/environment-setup.md) for one-time provisioning. Give every moved fact one new owner, repoint inbound links to it, and run `--fix` to regenerate the index.
+
 ## Ledgers
 
 Decisions, todos, evaluation results and exploration status are ledgers: one table row per entry, readable at a glance, with an optional link to a record holding context, evidence and findings.
@@ -100,6 +106,6 @@ Each public launch is a milestone. Other milestones and the backlog keep topic n
 
 - **Ingest.** After a change lands, update every page that owns an affected fact, its `verified` date, and the relevant ledgers. A change usually touches a few pages, not one.
 - **Query.** Read the [index](index.md) first, then the owning pages. An answer worth keeping becomes a page or a ledger row rather than staying in chat.
-- **Lint.** `node scripts/check-docs.mjs` checks headers, hard wraps, links, anchors, backticked paths, ledgers, the index, skill shells, and Markdown outside `docs/`; it warns on stale `verified` dates. Contradictions between pages still need a reading pass.
+- **Lint.** `node scripts/check-docs.mjs` checks headers, hard wraps, links, anchors, backticked paths, ledgers, the index, skill shells, and Markdown outside `docs/`; it warns on stale `verified` dates and on [pages over the word limit](#page-size). Contradictions between pages still need a reading pass.
 
 There is no separate change log: git history, ledgers and each worktree's gitignored `worktree.md` changelog cover it, and a shared append-only file would conflict across parallel worktrees.

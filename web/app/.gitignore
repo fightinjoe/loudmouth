@@ -9,6 +9,8 @@ lerna-debug.log*
 
 node_modules
 dist
+# Firebase Hosting deploy cache (written by the release script's publish step)
+.firebase
 dist-ssr
 storybook-static
 *.local

@@ -1,5 +1,7 @@
 .env
 .env.local
+.env.staging
+.env.production
 src/node_modules
 src/schema/dist
 /tmp/

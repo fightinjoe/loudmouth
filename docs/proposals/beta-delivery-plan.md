@@ -9,7 +9,7 @@ verified: 2026-11-15
 
 Prepared 2026-11-04 as a proposed delivery plan. It is not a release approval, and the owner has not adopted it: decided launch work is the rows of [Launch: Antsy Aphid](../todo/antsy-aphid.md), and the [launch plan](../todo/antsy-aphid/launch-plan.md) todo decides which clients ship, in what order and to whom. Current behavior is owned by the [design](../design.md), the [API design](../api-design.md), [API operations](../api/operations.md) and the [iOS architecture](../ios/architecture.md).
 
-Two things changed after it was prepared. The v4 web and API went live on 2026-11-13 ([production state](../api/operations.md#production)), so production generation is not paused as the plan assumes. And the protection baseline it schedules is now in the repository, undeployed ([API protection](../todo/antsy-aphid/api-protection.md)); the reasoning for that baseline is in its [decision record](../decisions/2026-11-04-api-protection.md).
+Two things changed after it was prepared. The v4 web and API went live on 2026-11-13 ([production state](../api/deployment.md#production)), so production generation is not paused as the plan assumes. And the protection baseline it schedules is now in the repository, undeployed ([API protection](../todo/antsy-aphid/api-protection.md)); the reasoning for that baseline is in its [decision record](../decisions/2026-11-04-api-protection.md).
 
 ## Recommended order
 

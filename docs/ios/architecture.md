@@ -10,7 +10,7 @@ verified: 2026-11-15
 
 ## Current state
 
-The native iOS app (`ios/Loudmouth/`) is a deck-and-card client from before the phrasebook redesign. It has none of the web client's guided creation, phrasebook view, phrase breakdown, or starred Review; the web [design](../design.md) does not describe it. Its former Translation and Generate cards actions called retired API routes; those implementations and their unauthenticated transports are removed, and both entry points now show an update-required notice ([behavior](#behavior)). Saved-card reading, review and import are local and do not depend on Firebase credentials. Production state is in [API operations](../api/operations.md#production); the port to the web experience is tracked in [iOS port](../todo/antsy-aphid/ios-port.md).
+The native iOS app (`ios/Loudmouth/`) is a deck-and-card client from before the phrasebook redesign. It has none of the web client's guided creation, phrasebook view, phrase breakdown, or starred Review; the web [design](../design.md) does not describe it. Its former Translation and Generate cards actions called retired API routes; those implementations and their unauthenticated transports are removed, and both entry points now show an update-required notice ([behavior](#behavior)). Saved-card reading, review and import are local and do not depend on Firebase credentials. Production state is in [API deployment](../api/deployment.md#production); the port to the web experience is tracked in [iOS port](../todo/antsy-aphid/ios-port.md).
 
 ## Protected requests
 

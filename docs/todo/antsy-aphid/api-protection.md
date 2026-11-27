@@ -2,7 +2,7 @@
 kind: record
 status: current
 summary: "Protect the public API for anonymous callers: the baseline is in the repository; provisioning, protected staging acceptance, native acceptance and the coordinated release remain."
-verified: 2026-11-19
+verified: 2026-11-27
 ---
 
 # Protect the API for anonymous users
@@ -10,14 +10,14 @@ verified: 2026-11-19
 Part of [Launch: Antsy Aphid](../antsy-aphid.md).
 
 - **What:** make the API safe to serve anonymous users. Admission control: caller authentication at the gateway, anonymous per-caller quotas, global concurrency and spend limits, and app attestation. Robustness under hostile or careless traffic: request size and rate bounds on every route, bounded fan-out per request, behavior when provider capacity or the spend limit is exhausted, and abuse of free-text inputs such as image prompts. The baseline that does this is in the repository ([API protection](../../api-design.md#api-protection)); what remains is provisioning, deployment to a protected staging environment, acceptance there and on devices, and the release.
-- **Why:** the live gateway and Cloud Run service still serve unauthenticated generation ([production state](../../api/operations.md#production)). Every phrasebook request fans out into several paid model calls, so an open endpoint exposes provider spend. An iOS-only launch does not make the API private. The owner asked for robustness work for anonymous users on 2026-11-12; the design and its reasoning are in the [decision record](../../decisions/2026-11-04-api-protection.md).
-- **Done when:** the deployed gateway and backend exposure is verified with no unknown bypass path; missing, forged, expired, wrong-project and wrong-app tokens cannot trigger paid work through any public path; the [pre-release evidence](#pre-release-evidence) below is recorded in the [results ledger](../../evals/results.md); a load or abuse test against protected staging shows quotas and spend limits holding; and [API operations](../../api/operations.md#production) describes the protected deployment as live.
+- **Why:** the live gateway and Cloud Run service still serve unauthenticated generation ([production state](../../api/deployment.md#production)). Every phrasebook request fans out into several paid model calls, so an open endpoint exposes provider spend. An iOS-only launch does not make the API private. The owner asked for robustness work for anonymous users on 2026-11-12; the design and its reasoning are in the [decision record](../../decisions/2026-11-04-api-protection.md).
+- **Done when:** the deployed gateway and backend exposure is verified with no unknown bypass path; missing, forged, expired, wrong-project and wrong-app tokens cannot trigger paid work through any public path; the [pre-release evidence](#pre-release-evidence) below is recorded in the [results ledger](../../evals/results.md); a load or abuse test against protected staging shows quotas and spend limits holding; and [API deployment](../../api/deployment.md#production) describes the protected deployment as live.
 
 ## State
 
 In the repository and locally verified on 2026-11-04 ([record](../../evals/results/2026-11-04-api-protection-local-verification.md)): backend identity and App Check verification, atomic Firestore reservations, provider work bounds, operator recovery, web credentials and error handling, the native Firebase request layer with retired actions gated, deployment hardening and monitoring provisioning.
 
-Not done: nothing is deployed. No production or nonproduction project ID, authenticated cloud access, verified rates or image allowance, owner or notification-channel confirmation, real app registration, full Xcode or signing, or real browser and device run has been available. The ordered operator procedure, including the console steps no script performs, is the [setup sequence](../../api/operations.md#setup-sequence).
+Done since 2026-11-26: the LLC projects `daw-loudmouth-staging` and `daw-loudmouth-production` have Firebase web app registrations, anonymous Auth, score-based reCAPTCHA Enterprise keys, the Firestore ledger and paused control documents, approved access reviews and verified prices; the protected runtime and JWT gateway are deployed in staging and pass `verify-deployment.js` ([API deployment](../../api/deployment.md)). Not done: no release from `main`, so no authenticated browser run and no acceptance; no post-deployment re-audit of hostnames, revisions and grants; no iOS app registration, App Attest, full Xcode or signing; no monitoring, owner or notification-channel confirmation; no production gateway. The ordered operator procedure, including the console steps no script performs, is the [setup sequence](../../api/environment-setup.md#setup-sequence).
 
 ## Phases and gates
 
@@ -61,7 +61,7 @@ With full Xcode installed and selected, resolve dependencies and build once. The
 
 ## Reserve and limit assumptions
 
-How the limits work is specified in [API protection](../../api-design.md#api-protection): the dollar ceilings and global concurrency are shared by all callers, and each caller has only a concurrency limit and a daily allowance in weight units. The values below are the checked-in ones on 2026-11-17 (`DEFAULT_CONTROL` in `api/src/protection/ledger.js`, `buildWorkPlan` in `api/src/protection/policy.js`, `PRICING` in `api/src/pricing.js`). None has been checked against a measured creation, and together they decide how many learners can create at once. They are to be reviewed before protected staging (owner request, 2026-11-17).
+How the limits work is specified in [API protection](../../api-design.md#api-protection): the dollar ceilings and global concurrency are shared by all callers, and each caller has only a concurrency limit and a daily allowance in weight units. The values below are the checked-in ones on 2026-11-27 (`DEFAULT_CONTROL` in `api/src/protection/ledger.js`, `buildWorkPlan` in `api/src/protection/policy.js`, `PRICING` in `api/src/pricing.js`, where DeepSeek is now reserved at its routing cap, [decisions](../../decisions.md)). None has been checked against a measured creation, and together they decide how many learners can create at once. They are to be reviewed before protected staging (owner request, 2026-11-17).
 
 | Limit | Scope | Value | Unit |
 |---|---|---|---|
@@ -77,10 +77,10 @@ The reserve for one eight-topic `/phrasebook` request at the default backends:
 
 | Stage | Attempts admitted | Reserve per attempt | Subtotal |
 |---|---|---|---|
-| English generation (DeepSeek) | 64 | about $0.0069 | about $0.44 |
+| English generation (DeepSeek, at the $0.25/$0.90 routing cap) | 64 | about $0.0382 | about $2.44 |
 | Translation (Flash Lite) | 64 | about $0.0543 | about $3.48 |
-| Total with the 1.25 margin | | | $4.90 |
-| Adding the rate-limit fallback (Flash Lite) | 64 | about $0.0543 | about $9.25 in total |
+| Total with the 1.25 margin | | | $7.40 (was $4.90 at the earlier $0.0255/$0.60 DeepSeek rate) |
+| Adding the rate-limit fallback (Flash Lite) | 64 | about $0.0543 | about $11.75 in total |
 
 Assumptions to revisit:
 
@@ -89,10 +89,10 @@ Assumptions to revisit:
 - **Attempts.** Eight per topic per stage assumes both validation tries each use all four rate-limit tries, on every topic at once. No production data on how often retries happen has been compared with this.
 - **Fallback.** The generation fallback is not in the work plan at all ([open question](#open-questions)). With the default translation backend it draws on the translation stage's attempts; with any other `LLM_BACKEND` it is rejected.
 - **Margin.** The 1.25 multiplier is a judgment, not a measurement.
-- **Pool against reserve.** One in-flight eight-topic creation holds about half the daily ceiling, so two concurrent creations can exhaust it until they settle, and one that ends without terminal evidence holds its reserve until an operator reconciles it.
+- **Pool against reserve.** One in-flight eight-topic creation holds about three quarters of the $10 daily ceiling ($7.40), so a second concurrent creation is rejected until the first settles, and one that ends without terminal evidence holds its reserve until an operator reconciles it. With the fallback in the plan, one creation would exceed the daily ceiling.
 - **Concurrency.** Caller and global concurrency are both four and the web flow starts up to four requests for one topic, so one caller can occupy every global slot.
 - **Weights.** Weights are not derived from cost, and a failed request keeps its weight.
-- **Actual cost.** No real eight-topic creation has been costed under admission; the prices themselves are unverified ([pricing row](../antsy-aphid.md#admission-control)).
+- **Actual cost.** No real eight-topic creation has been costed under admission. The prices were verified by the owner on 2026-11-26 and 2026-11-27 ([pricing row](../antsy-aphid.md#admission-control)).
 
 ## Open questions
 
@@ -112,7 +112,7 @@ A read-only audit of the baseline after it was merged with `main` (2026-11-15, o
 Web:
 
 - **CI.** Fixed. The production build still rejects missing online-generation inputs, which made `npm run test:e2e` fail to build and 8 of the 28 Storybook journeys fail with "Online generation is not configured". The end-to-end build now gets synthetic inputs from `web/app/playwright.config.js` ([build](../../web/development.md#build)), and the journeys use stand-ins for API configuration and identity ([workbench](../../web/development.md#component-workbench-storybook)). `.github/workflows/web-app-ci.yml` needed no change. The first `web-app CI` run with the fix ([44540220004](https://github.com/fightinjoe/loudmouth/actions/runs/44540220004), 2026-11-19, commit `73f7689`) passed every step, including 18 end-to-end tests and 28 Storybook journeys.
-- **Hosting.** No hosting configuration is in the repository, so the six inputs must exist in the Vercel project before the protected build reaches `prod`, or that build fails. The old gateway fallback for `VITE_API_URL` is gone.
+- **Hosting.** The web is built and published by `api/scripts/release.js` to each environment's Firebase Hosting site, with its six inputs from the environment's operator settings file and gateway ([API deployment](../../api/deployment.md#releasing)); a build without them fails. The old gateway fallback for `VITE_API_URL` is gone.
 - **SDK loading.** `web/app/src/js/api-identity.ts` imports Firebase statically; only initialization is lazy, so the SDK and the reCAPTCHA loader ship in the entry bundle (about 493 KB on 2026-11-15). Done when Firebase loads on the first generation request and local library use downloads none of it.
 - **Failure handling.**
   - Responses the gateway generates itself (JWT 401, 504) and a forbidden origin's 403 carry no `Access-Control-Allow-Origin`, so the browser reports a network error, the client shows "connection was lost" and never refreshes credentials (unconfirmed against a real gateway).

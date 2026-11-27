@@ -7,7 +7,7 @@ verified: 2026-11-13
 
 # Generation reliability: API deployment
 
-The API from commit `2ccd2ef` (branch `feat/438-generation-reliability`) was deployed to project `fightinjoe-loudmouth` on 2026-11-13 with `api/deploy.sh` (selectors `LLM_BACKEND=gemini-3.5-flash-lite`, `PHRASEBOOK_GENERATION_BACKEND=deepseek-v4.1-flash`). The web was not deployed. Production state is owned by [API operations](../../api/operations.md#production). Raw responses were inspected and then deleted.
+The API from commit `2ccd2ef` (branch `feat/438-generation-reliability`) was deployed to project `fightinjoe-loudmouth` on 2026-11-13 with `api/deploy.sh` (selectors `LLM_BACKEND=gemini-3.5-flash-lite`, `PHRASEBOOK_GENERATION_BACKEND=deepseek-v4.1-flash`). The web was not deployed. Production state is owned by [API deployment](../../api/deployment.md#production). Raw responses were inspected and then deleted.
 
 | Item | Result |
 |---|---|
