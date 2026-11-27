@@ -10,6 +10,7 @@
 		A10000000000000000000001 /* FirebaseCore in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000011 /* FirebaseCore */; };
 		A10000000000000000000002 /* FirebaseAuth in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000012 /* FirebaseAuth */; };
 		A10000000000000000000003 /* FirebaseAppCheck in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000013 /* FirebaseAppCheck */; };
+		A10000000000000000000004 /* LoudmouthCore in Frameworks */ = {isa = PBXBuildFile; productRef = A10000000000000000000014 /* LoudmouthCore */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -32,6 +33,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A10000000000000000000001 /* FirebaseCore in Frameworks */,
+				A10000000000000000000004 /* LoudmouthCore in Frameworks */,
 				A10000000000000000000002 /* FirebaseAuth in Frameworks */,
 				A10000000000000000000003 /* FirebaseAppCheck in Frameworks */,
 			);
@@ -81,6 +83,7 @@
 				A10000000000000000000011 /* FirebaseCore */,
 				A10000000000000000000012 /* FirebaseAuth */,
 				A10000000000000000000013 /* FirebaseAppCheck */,
+				A10000000000000000000014 /* LoudmouthCore */,
 			);
 			productName = Loudmouth;
 			productReference = 035B95712F994CC800003B54 /* Loudmouth.app */;
@@ -112,6 +115,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				A10000000000000000000010 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */,
+				A10000000000000000000015 /* XCLocalSwiftPackageReference "LoudmouthCore" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 035B95722F994CC800003B54 /* Products */;
@@ -348,6 +352,13 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		A10000000000000000000015 /* XCLocalSwiftPackageReference "LoudmouthCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = LoudmouthCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCRemoteSwiftPackageReference section */
 		A10000000000000000000010 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -371,6 +382,10 @@
 			isa = XCSwiftPackageProductDependency;
 			package = A10000000000000000000010 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
 			productName = FirebaseAppCheck;
+		};
+		A10000000000000000000014 /* LoudmouthCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = LoudmouthCore;
 		};
 /* End XCSwiftPackageProductDependency section */
 	};

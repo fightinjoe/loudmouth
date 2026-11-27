@@ -47,7 +47,7 @@ Source inspection found a substantial SwiftUI/SwiftData local-card app with libr
 | Backup | Unversioned card/deck backup; import UI exists but no normal entry trigger was found | Reachable versioned export/restore, full graph validation, and preservation of existing data on failed restore |
 | Security/diagnostics | The request layer exists with no migrated creation caller ([protected requests](../ios/architecture.md#protected-requests)). | Supply verified registrations/signing, wire all migrated requests through the client, and complete physical acceptance before enabling generation. |
 
-These are source findings from `ios/Loudmouth/LoudmouthApp.swift`, `ios/Loudmouth/Screens/CardList/CardListView.swift` and `ios/Loudmouth/Services/BackupService.swift`, not observed native runtime acceptance.
+These are source findings from the pre-port app (commit 36a5731: `LoudmouthApp.swift`, `CardListView.swift` and `BackupService.swift`), not observed native runtime acceptance. The port has since been written to the web feature set, with backup removed ([iOS architecture](../ios/architecture.md)).
 
 **Native execution sequence:** (1) define full typed contract and legacy-store policy; (2) implement one guided-create → atomic-save → four-section-read vertical slice; (3) add phrasebook stars/review, speech, breakdown and optional image/title behavior with intentional native UX; (4) finish backup/data safety and remove obsolete actions/editing assumptions; (5) integrate protected requests and error states; (6) verify on physical devices and prepare TestFlight.
 

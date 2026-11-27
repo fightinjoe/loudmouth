@@ -55,7 +55,7 @@ Scenarios to cover while gathering it:
 
 ## Native acceptance
 
-The native request layer exists but no screen uses it ([protected requests](../../ios/architecture.md#protected-requests)); connecting it is part of the [iOS port](ios-port.md), and already-installed clients must update rather than receive a public legacy exception. Acceptance is blocked on a verified Firebase project and app registration with anonymous Auth and App Check configured, a separately registered staging bundle, Apple team and provisioning access, the port itself, a physical supported device and TestFlight distribution ([build inputs](../../ios/development.md)).
+The ported app sends all five routes through the native request layer ([protected requests](../../ios/architecture.md#protected-requests)), but it has not been built with full Xcode or run ([iOS port](ios-port.md)); already-installed clients must update rather than receive a public legacy exception. Acceptance is blocked on a verified Firebase project and app registration with anonymous Auth and App Check configured, a separately registered staging bundle, Apple team and provisioning access, a build of the port, a physical supported device and TestFlight distribution ([build inputs](../../ios/development.md)).
 
 With full Xcode installed and selected, resolve dependencies and build once. Then verify on a physical device: fresh and persisted anonymous identity, App Attest and token refresh, unsupported-device denial, no debug bypass in a release build, all five migrated route flows, cancellation and error UX, and saved-content availability while verification is unavailable.
 

@@ -1,14 +1,26 @@
 ---
 kind: guide
 status: current
-summary: iOS development — build configurations, protected-request build inputs, bundle identifiers, App Attest and the Firebase SDK pin.
-sources: [ios/Config/Protection.xcconfig, ios/Config/Debug.xcconfig, ios/Config/Release.xcconfig, ios/Loudmouth/Loudmouth.entitlements, ios/Loudmouth/Services/APIIdentity.swift, ios/Loudmouth.xcodeproj/project.pbxproj]
-verified: 2026-11-15
+summary: iOS development — Xcode project, the LoudmouthCore package and its conformance tests, build configurations, protected-request build inputs, bundle identifiers, App Attest and the Firebase SDK pin.
+sources: [ios/Config/Protection.xcconfig, ios/Config/Debug.xcconfig, ios/Config/Release.xcconfig, ios/Loudmouth/Loudmouth.entitlements, ios/Loudmouth/Services/APIIdentity.swift, ios/Loudmouth.xcodeproj/project.pbxproj, ios/LoudmouthCore/Package.swift, scripts/ios-conformance-fixtures.mjs]
+verified: 2026-11-27
 ---
 
 # iOS development
 
-How the native app in `ios/` is configured to make [protected requests](architecture.md#protected-requests). The architecture is in [iOS architecture](architecture.md). What remains before the app can generate, including device acceptance, is tracked in [API protection](../todo/antsy-aphid/api-protection.md#native-acceptance) and the [iOS port](../todo/antsy-aphid/ios-port.md).
+How the native app in `ios/` is built, tested and configured to make [protected requests](architecture.md#protected-requests). The architecture is in [iOS architecture](architecture.md). What remains before the app can generate, including device acceptance, is tracked in [API protection](../todo/antsy-aphid/api-protection.md#native-acceptance) and the [iOS port](../todo/antsy-aphid/ios-port.md).
+
+## Projects and tests
+
+`ios/Loudmouth.xcodeproj` builds the app. Its `Loudmouth` folder is a file-system synchronized group, so new Swift files under `ios/Loudmouth/` join the target without project edits. The app links Firebase and the local Swift package `ios/LoudmouthCore` (`XCLocalSwiftPackageReference`). Building the app requires full Xcode; the Command Line Tools cannot build it.
+
+`ios/LoudmouthCore` holds the contract types, strict validators, identity keys, library graph operations, chapter grouping and breakdown request helpers. It imports only Foundation, so its tests run without Xcode:
+
+```sh
+cd ios/LoudmouthCore && swift test
+```
+
+The tests use Swift Testing. `ios/LoudmouthCore/Tests/LoudmouthCoreTests/Fixtures/schema-conformance.json` records how the TypeScript validators in `api/src/schema/index.ts` judge a set of valid and adversarial inputs (outcome, error path and message, identity keys); the Swift validators must agree case for case. After changing the shared schema, regenerate it with `node scripts/ios-conformance-fixtures.mjs` and rerun the tests. The app target has no test target.
 
 ## Build configurations and inputs
 
@@ -41,5 +53,5 @@ The transitive pins are in `ios/Loudmouth.xcodeproj/project.xcworkspace/xcshared
 
 ## Known gaps
 
-- The pins were resolved with the Swift command-line resolver, not Xcode, and the app has not been compiled with full Xcode since the SDK was added ([local verification record](../evals/results/2026-11-04-api-protection-local-verification.md)).
-- There is no native test target.
+- The pins were resolved with the Swift command-line resolver, not Xcode, and the app target has not been compiled with full Xcode since the SDK was added or since the port to the v4 experience ([local verification record](../evals/results/2026-11-04-api-protection-local-verification.md)).
+- Only `ios/LoudmouthCore` has tests; SwiftUI views, SwiftData persistence and `PhrasebookAPI` are verified only by running the app.
