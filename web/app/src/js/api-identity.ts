@@ -1,11 +1,8 @@
-import { getApps, initializeApp } from 'firebase/app';
-import { getAuth, signInAnonymously } from 'firebase/auth';
 import type { Auth } from 'firebase/auth';
-import { getToken, initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 import type { AppCheck } from 'firebase/app-check';
 import { getApiConfiguration } from './api-config';
 
-type Identity = { auth: Auth; appCheck: AppCheck };
+type Identity = { auth: Auth; appCheckToken: (forceRefresh: boolean) => Promise<string> };
 type Credentials = { identityToken: string; appCheckToken: string };
 let initialization: Promise<Identity> | undefined;
 let acquisition: Promise<Credentials> | undefined;
@@ -19,17 +16,20 @@ async function initializeIdentity(): Promise<Identity> {
   if (import.meta.env.PROD && 'FIREBASE_APPCHECK_DEBUG_TOKEN' in runtime && runtime.FIREBASE_APPCHECK_DEBUG_TOKEN) {
     throw new Error('Debug app verification is disabled in production. Saved content is still available.');
   }
+  // The SDK and the reCAPTCHA loader stay out of the entry bundle: reading the library needs neither.
+  const [{ getApps, initializeApp }, { getAuth, signInAnonymously }, { getToken, initializeAppCheck, ReCaptchaEnterpriseProvider }] =
+    await Promise.all([import('firebase/app'), import('firebase/auth'), import('firebase/app-check')]);
   const app = getApps().find(candidate => candidate.name === 'protected-api') ??
     initializeApp(identity.firebase, 'protected-api');
   // Retry auth initialization without creating a second App Check instance.
-  appCheckInstance ??= initializeAppCheck(app, {
+  const appCheck = appCheckInstance ??= initializeAppCheck(app, {
     provider: new ReCaptchaEnterpriseProvider(identity.siteKey),
     isTokenAutoRefreshEnabled: true,
   });
   const auth = getAuth(app);
   await auth.authStateReady();
   if (!auth.currentUser) await signInAnonymously(auth);
-  return { auth, appCheck: appCheckInstance };
+  return { auth, appCheckToken: async forceRefresh => (await getToken(appCheck, forceRefresh)).token };
 }
 
 function credentials(): Promise<Credentials> {
@@ -42,12 +42,12 @@ function credentials(): Promise<Credentials> {
   }
   const forceRefresh = refreshNext;
   refreshNext = false;
-  const pending = initialization.then(async ({auth, appCheck}) => {
+  const pending = initialization.then(async ({auth, appCheckToken}) => {
     if (!auth.currentUser) throw new Error('Anonymous session is unavailable.');
-    const [identityToken, appCheckResult] = await Promise.all([
-      auth.currentUser.getIdToken(forceRefresh), getToken(appCheck, forceRefresh),
+    const [identityToken, appCheck] = await Promise.all([
+      auth.currentUser.getIdToken(forceRefresh), appCheckToken(forceRefresh),
     ]);
-    return { identityToken, appCheckToken: appCheckResult.token };
+    return { identityToken, appCheckToken: appCheck };
   });
   acquisition = pending;
   // Clearing only our own promise prevents late completion from overwriting newer state.

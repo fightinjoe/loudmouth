@@ -10,6 +10,8 @@ import { commitPhrasebook as persistPhrasebook, getDecks } from "../js/db";
 import type { Deck, DeckIllustration, Generation } from "../js/library-types";
 import { createIllustrationTask } from "../js/phrasebook-illustration";
 import type { IllustrationTask } from "../js/phrasebook-illustration";
+import { onRetryAllowed, retryAllowedAt, retryHeld } from "../js/retry-after";
+import { requestPersistentStorage } from "../js/storage-persistence";
 import { CONTENT_LANGUAGES, LANG_FLAGS, LANG_NAMES } from "../js/lang";
 import { icon } from "./icon";
 import { renderPaneHeader, headerIconButton, headerSpacer } from "./pane-header";
@@ -80,6 +82,8 @@ interface CreationState {
   checklist: ChecklistItem[];
   answers: Record<string, string>;
   error: string | null;
+  /** Epoch milliseconds before which the server asked not to retry, from Retry-After. */
+  retryAllowedAt: number | null;
   resumeStep: ResumeStep;
   contextRequest: ContextRequest | null;
   titleRequest: TitleRequest | null;
@@ -122,6 +126,7 @@ export function openCreationPanel(
     checklist: [],
     answers: Object.create(null),
     error: null,
+    retryAllowedAt: null,
     resumeStep: "topic",
     contextRequest: null,
     titleRequest: null,
@@ -135,6 +140,7 @@ export function openCreationPanel(
   let committingText = false;
   let ownerDisposed = false;
   let disposeTextArea: (() => void) | undefined;
+  let cancelRetryRelease: (() => void) | undefined;
   let disposePanelListeners: (() => void) | undefined;
   // Assigned in onMount, which runs before openBottomSheet returns `sheet`.
   let inner!: HTMLElement;
@@ -192,6 +198,7 @@ export function openCreationPanel(
     } catch (error) {
       if (dismissed) return;
       state.error = errorMessage(error);
+      state.retryAllowedAt = null;
       state.step = "error";
     }
     rerender({ focusInput: state.step === "topic" });
@@ -246,6 +253,8 @@ export function openCreationPanel(
   function dispose(): void {
     disposeTextArea?.();
     disposeTextArea = undefined;
+    cancelRetryRelease?.();
+    cancelRetryRelease = undefined;
     disposePanelListeners?.();
     disposePanelListeners = undefined;
     focusObserver?.disconnect();
@@ -317,6 +326,8 @@ export function openCreationPanel(
     if (dismissed || !stepElement) return;
     disposeTextArea?.();
     disposeTextArea = undefined;
+    cancelRetryRelease?.();
+    cancelRetryRelease = undefined;
     stepElement.innerHTML = renderStep(state, lang);
     afterRender({ focusInput });
   }
@@ -437,6 +448,7 @@ export function openCreationPanel(
       state.contextRequest = null;
       state.contextSeed = null;
       state.error = errorMessage(error);
+      state.retryAllowedAt = retryAllowedAt(error);
       state.step = "error";
     }
     rerender();
@@ -564,6 +576,8 @@ export function openCreationPanel(
     // after it never deletes the committed phrasebook.
     setLastAbility(request.language, request.generation.ability);
     completed = true;
+    // The library now holds something worth keeping; a refusal leaves it best-effort.
+    void requestPersistentStorage();
     if (dismissed || ownerDisposed) return;
     sheet.close();
     onCreated(deck);
@@ -572,6 +586,7 @@ export function openCreationPanel(
   function showPhrasebookError(error: unknown): void {
     state.resumeStep = "checklist";
     state.error = errorMessage(error);
+    state.retryAllowedAt = retryAllowedAt(error);
     state.step = "error";
     rerender();
   }
@@ -738,20 +753,28 @@ export function openCreationPanel(
   }
 
   function bindErrorStep(): void {
-    stepElement.querySelector<HTMLButtonElement>('[data-action="creation/retry"]')
-      ?.addEventListener("click", () => {
-        if (state.resumeStep === "initializing") {
-          void initializeLanguage();
-          return;
-        }
-        state.step = state.questions.length > 0 ? state.resumeStep : "topic";
-        state.error = null;
-        if (state.step === "checklist") {
-          invalidatePhrasebook();
-          ensurePhrasebookRequest();
-        }
-        rerender({ focusInput: state.step === "topic" });
-      });
+    const retry = stepElement.querySelector<HTMLButtonElement>('[data-action="creation/retry"]');
+    if (!retry) return;
+    // The server's Retry-After wait keeps Try again disabled; Cancel stays available.
+    const holdRetry = (): void => {
+      retry.disabled = retryHeld(state.retryAllowedAt);
+      cancelRetryRelease = onRetryAllowed(state.retryAllowedAt, holdRetry);
+    };
+    holdRetry();
+    retry.addEventListener("click", () => {
+      if (state.resumeStep === "initializing") {
+        void initializeLanguage();
+        return;
+      }
+      state.step = state.questions.length > 0 ? state.resumeStep : "topic";
+      state.error = null;
+      state.retryAllowedAt = null;
+      if (state.step === "checklist") {
+        invalidatePhrasebook();
+        ensurePhrasebookRequest();
+      }
+      rerender({ focusInput: state.step === "topic" });
+    });
   }
 }
 

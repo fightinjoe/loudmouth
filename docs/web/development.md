@@ -3,7 +3,7 @@ kind: guide
 status: current
 summary: Web app development — setup, local API, build, Storybook, deployment, and the module map.
 sources: [.nvmrc, web/app/package.json, web/app/vite.config.js, web/app/firebase.json, web/app/.env.local.example, web/app/src/js/api-config.ts, web/app/src/panes, web/app/src/components, web/app/src/stories/support]
-verified: 2026-11-27
+verified: 2026-11-29
 ---
 
 # Web app development
@@ -167,7 +167,7 @@ Cross-pane communication uses named state transitions. Stable pane roots use del
 
 Standalone Storybook entries also expose **Phrasebook**, **Language**, **Textarea**, **BreakdownPhrase**, and **BreakdownCard**, rather than requiring a full library or dialog scene. `book.ts` and `language.ts` supply the actual navigation tiles; `creation-text-area.ts` owns the shared situation-field markup, auto-growth, the submit and clear controls, Enter-to-submit and disposable input listeners. The creation controller retains request invalidation and submission. Breakdown specimens reuse `renderSource` and `renderExplanations` directly; their standalone save controls log actions, while `PhraseBreakdown` and interaction stories exercise actual persistence. **Components/ChapterCard**, **Components/ChapterSheet**, and **PhrasebookTitle** render the phrasebook view's landing cards, sheet states, and title layer from the production renderers.
 
-`src/js/phrasebook-api.ts` validates creation responses against `@catchphrase/card-schema` and attaches the credentials that `api-identity.ts` obtains; `api-config.ts` validates the build inputs ([service boundary](architecture.md#service-boundary-and-local-library)). `phrasebook-illustration.ts` manages independent cover work; `phrase-breakdown.ts` validates and caches disposable analysis. `ability.ts` and `lang.ts` define the client enums reused by storage validation. Preferences remain separate from durable library content.
+`src/js/phrasebook-api.ts` validates creation responses against `@catchphrase/card-schema` and attaches the credentials that `api-identity.ts` obtains; `api-config.ts` validates the build inputs and `retry-after.ts` holds retries for a server wait ([service boundary](architecture.md#service-boundary-and-local-library)). `phrasebook-illustration.ts` manages independent cover work; `phrase-breakdown.ts` validates and caches disposable analysis; `storage-persistence.ts` requests persistent storage. `ability.ts` and `lang.ts` define the client enums reused by storage validation. Preferences remain separate from durable library content.
 
 ### Phrasebook view
 

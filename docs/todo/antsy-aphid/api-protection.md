@@ -2,7 +2,7 @@
 kind: record
 status: current
 summary: "Protect the public API for anonymous callers: the baseline is in the repository; provisioning, protected staging acceptance, native acceptance and the coordinated release remain."
-verified: 2026-11-27
+verified: 2026-11-29
 ---
 
 # Protect the API for anonymous users
@@ -111,13 +111,13 @@ Web:
 
 - **CI.** Fixed. The production build still rejects missing online-generation inputs, which made `npm run test:e2e` fail to build and 8 of the 28 Storybook journeys fail with "Online generation is not configured". The end-to-end build now gets synthetic inputs from `web/app/playwright.config.js` ([build](../../web/development.md#build)), and the journeys use stand-ins for API configuration and identity ([workbench](../../web/development.md#component-workbench-storybook)). `.github/workflows/web-app-ci.yml` needed no change. The first `web-app CI` run with the fix ([44540220004](https://github.com/fightinjoe/loudmouth/actions/runs/44540220004), 2026-11-19, commit `73f7689`) passed every step, including 18 end-to-end tests and 28 Storybook journeys.
 - **Hosting.** The web is built and published by `api/scripts/release.js` to each environment's Firebase Hosting site, with its six inputs from the environment's operator settings file and gateway ([API deployment](../../api/deployment.md#releasing)); a build without them fails. The old gateway fallback for `VITE_API_URL` is gone.
-- **SDK loading.** `web/app/src/js/api-identity.ts` imports Firebase statically; only initialization is lazy, so the SDK and the reCAPTCHA loader ship in the entry bundle (about 493 KB on 2026-11-15). Done when Firebase loads on the first generation request and local library use downloads none of it.
+- **SDK loading.** Fixed 2026-11-27, not yet released: `web/app/src/js/api-identity.ts` imports Firebase dynamically on the first generation request, so the SDK and the reCAPTCHA loader are no longer in the entry bundle (about 493 KB on 2026-11-15).
 - **Failure handling.**
-  - Responses the gateway generates itself (JWT 401, 504) and a forbidden origin's 403 carry no `Access-Control-Allow-Origin`, so the browser reports a network error, the client shows "connection was lost" and never refreshes credentials (unconfirmed against a real gateway).
-  - `/phrasebook-title` and `/phrasebook-image` failures of every class are silent (`web/app/src/components/creation-panel.ts`, `web/app/src/js/phrasebook-illustration.ts`).
-  - Readable 500, 502 and 504 responses show no warning that allowance may have been consumed; the native client does warn.
-  - "Try again" after a 429 is not disabled for the Retry-After period.
-- **Request hardening.** The API `fetch` follows redirects, so a 307 or 308 would re-send the POST with its App Check header; the native client refuses redirects. The production configuration check accepts trailing-dot local hostnames such as `localhost.`.
+  - Responses the gateway generates itself carry no `Access-Control-Allow-Origin`: confirmed on the staging gateway on 2026-11-27 for the JWT 401 (missing and malformed token), so the browser reports a network error and the client shows "connection was lost". Mitigated 2026-11-27, not yet released: a network failure now invalidates token acquisition, so the next explicit attempt refreshes credentials. The message stays the ambiguous-connection warning, because the browser cannot tell a gateway rejection from a lost connection. API Gateway has no setting that adds headers to its own responses (its CORS options only pass preflight to the backend, [OpenAPI extensions](https://docs.cloud.google.com/api-gateway/docs/oasv2-extensions)). Kept by owner decision, 2026-11-27: readable gateway errors are not worth moving token verification out of the gateway; how errors are shown, logged and diagnosed is [backlog work](../backlog/error-messages.md).
+  - `/phrasebook-title` and `/phrasebook-image` failures of every class are silent (`web/app/src/components/creation-panel.ts`, `web/app/src/js/phrasebook-illustration.ts`). Kept by owner decision, 2026-11-27: a failed title falls back to the seed, clamped to two lines wherever it shows, and a failed cover shows no error; a designed fallback cover is [backlog work](../backlog/fallback-cover-image.md).
+  - Fixed 2026-11-27, not yet released: readable 500, 502 and 504 responses warn that allowance may have been consumed, as the native client does.
+  - Fixed 2026-11-27, not yet released: after a 429 or 503 with Retry-After, creation's **Try again** and the breakdown's **Retry** and **Regenerate** stay disabled for the wait (`web/app/src/js/retry-after.ts`).
+- **Request hardening.** Fixed 2026-11-27, not yet released: the API `fetch` uses `redirect: 'manual'` and fails a redirect with `REDIRECT_REFUSED` instead of re-sending the POST and its App Check header, and the production configuration check strips trailing dots, so `localhost.` is rejected.
 
 iOS:
 

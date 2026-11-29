@@ -202,7 +202,7 @@
 }
 
 .nav-book-meta { flex: 1; min-width: 0; }
-.nav-book-meta strong { display: block; font-size: 18px; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; }
+.nav-book-meta strong { font-size: 18px; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .nav-book-meta small { display: block; margin-top: 6px; color: var(--fg-secondary); font-size: 13px; line-height: 1.4; }
 
 .nav-book-thumbnail {
@@ -253,10 +253,17 @@
 .nav-error { margin: 20px 24px; padding: 16px; border: 1px solid currentColor; border-radius: 12px; background: white; color: var(--fg-body); overflow-wrap: anywhere; }
 .nav-error p { margin: 0 0 12px; }
 .nav-error button { min-height: 44px; color: var(--textbook-blue); text-decoration: underline; }
+.nav-install { margin: 0 24px 20px; padding: 16px; border-radius: 12px; background: white; color: var(--fg-body); overflow-wrap: anywhere; }
+.nav-install h2 { margin: 0 0 8px; color: var(--textbook-blue); font-size: 17px; font-weight: 600; line-height: 1.3; }
+.nav-install p { margin: 0; font-size: 14px; line-height: 1.5; }
+.nav-install .nav-install-steps { margin-top: 8px; color: var(--fg-secondary); }
 
 .nav-pane[data-state="empty"] .nav-library,
 .nav-pane[data-state="populated"] .nav-welcome,
-.nav-pane[data-error="false"] .nav-error { display: none; }
+.nav-pane[data-error="false"] .nav-error,
+.nav-pane[data-display-mode="standalone"] .nav-install,
+.nav-pane:not([data-install-platform="ios"]) .nav-install-ios,
+.nav-pane[data-install-platform="ios"] .nav-install-other { display: none; }
 
 .nav-pane[data-state="populated"] .nav-title {
   min-height: 100px;

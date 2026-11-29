@@ -30,10 +30,18 @@ async function post(path: string, body: unknown, signal?: AbortSignal): Promise<
         }),
       },
       body: JSON.stringify(body), signal,
+      // A followed 307 or 308 would re-send the POST and its tokens to another URL.
+      redirect: 'manual',
     });
   } catch (error) {
     if (signal?.aborted || (error instanceof Error && error.name === 'AbortError')) throw error;
+    // Responses the gateway generates itself, such as a JWT 401, carry no CORS headers, so the
+    // browser reports them as network errors. Refresh tokens on the next attempt in case of that.
+    if (credentials) invalidateApiCredentials();
     throw new ApiError('The connection was lost. Generation may already have consumed your allowance. Check your library before choosing to try again.', 0, 'NETWORK_UNCERTAIN');
+  }
+  if (res.type === 'opaqueredirect') {
+    throw new ApiError('Online generation was redirected to another address, so the request was stopped. Saved content is still available.', 0, 'REDIRECT_REFUSED');
   }
   if (!res.ok) {
     let message = `${path} failed (${res.status})`;
@@ -59,6 +67,7 @@ async function post(path: string, body: unknown, signal?: AbortSignal): Promise<
     if (res.status === 403) message = 'This browser could not be verified or is not supported. Allow verification scripts, then try again. Saved content is still available.';
     if (res.status === 429) message = `Your generation allowance or active-request limit has been reached. ${retryGuidance}`;
     if (res.status === 503) message = `${code === 'GENERATION_PAUSED' ? 'Online generation is paused.' : 'Online generation is temporarily unavailable.'} ${retryGuidance} Saved content is still available.`;
+    else if (res.status >= 500) message = `${/[.!?]$/.test(message) ? message : `${message}.`} Generation may already have consumed your allowance. Check your library before choosing to try again.`;
     throw new ApiError(message, res.status, code, retryAfterSeconds);
   }
   try {

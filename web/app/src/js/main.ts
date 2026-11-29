@@ -1,6 +1,8 @@
 import "../styles/app.css";
 import { initRouter } from "./router";
 import { initializeLibrary } from "./db";
+import { isInstalledApp } from "./display-mode";
+import { requestPersistentStorage } from "./storage-persistence";
 
 async function start(): Promise<void> {
   const app = document.getElementById("app");
@@ -9,6 +11,8 @@ async function start(): Promise<void> {
   try {
     await initializeLibrary();
     initRouter();
+    // An installed app is granted persistence silently (Safari grants it mainly there), so ask on every launch.
+    if (isInstalledApp()) void requestPersistentStorage();
   } catch (error) {
     const message = document.createElement("p");
     message.setAttribute("role", "alert");

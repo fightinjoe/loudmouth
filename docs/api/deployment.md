@@ -3,7 +3,7 @@ kind: guide
 status: current
 summary: "API and web deployment: production and staging state, operator settings, the release script and procedure, verification, rollback, and admission control."
 sources: [api/deploy.sh, api/.env.deploy.example, api/scripts/deploy-env.sh, api/scripts/deployment-config.js, api/scripts/release.js, api/scripts/verify-deployment.js, api/scripts/protection-admin.js, api/src/protection/ledger.js, web/app/vite.config.js, web/app/firebase.json]
-verified: 2026-11-27
+verified: 2026-11-29
 ---
 
 # API and web deployment

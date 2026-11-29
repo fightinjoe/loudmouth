@@ -12,7 +12,7 @@ The first public launch: everything that must be done before HatchPhrase is open
 
 | Section | Open | In progress | Blocked | Done |
 |---|---|---|---|---|
-| Client › Web | 10 | 0 | 0 | 2 |
+| Client › Web | 4 | 0 | 0 | 8 |
 | Client › iOS | 12 | 0 | 0 | 1 |
 | API + Server › Admission control | 11 | 7 | 0 | 4 |
 | API + Server › Robustness | 4 | 3 | 0 | 0 |
@@ -24,7 +24,7 @@ The first public launch: everything that must be done before HatchPhrase is open
 | Product + legal › Privacy | 5 | 0 | 0 | 0 |
 | Product + legal › Name | 1 | 0 | 0 | 2 |
 | Product + legal › Sensitive contexts | 1 | 0 | 0 | 0 |
-| **Total** | **64** | **11** | **0** | **19** |
+| **Total** | **58** | **11** | **0** | **25** |
 
 ## Client
 
@@ -32,16 +32,16 @@ The first public launch: everything that must be done before HatchPhrase is open
 
 | Date | Status | Description | Details |
 |---|---|---|---|
-| 2026-11-27 | open | Rename the web app to HatchPhrase: page title, PWA manifest name and short name, navigation heading | [details](antsy-aphid/name-trademark.md) |
-| 2026-11-17 | open | Load the Firebase SDK on the first generation request instead of bundling it in the entry chunk | [details](antsy-aphid/api-protection.md) |
-| 2026-11-17 | open | Fix web failure handling: gateway-generated 401, 403 and 504 read as connection loss, silent title and image failures, no allowance warning on 5xx, Try again enabled during Retry-After | [details](antsy-aphid/api-protection.md) |
-| 2026-11-17 | open | Harden the web request layer: refuse redirects on API POSTs and reject trailing-dot local hostnames in production configuration | [details](antsy-aphid/api-protection.md) |
 | 2026-11-15 | open | Protected generation with real reCAPTCHA Enterprise on desktop, physical iPhone Safari and the installed PWA | [details](antsy-aphid/api-protection.md) |
-| 2026-11-12 | open | Request persistent storage and handle a refusal | [details](antsy-aphid/library-durability.md) |
-| 2026-11-12 | open | Decide and ship the install-to-home-screen and backup-reminder prompts | [details](antsy-aphid/library-durability.md) |
 | 2026-11-12 | open | Check library eviction on iOS Safari on a device and state the durability guarantees | [details](antsy-aphid/library-durability.md) |
 | 2026-11-12 | open | VoiceOver, enlarged-text and thumb-reach checks on physical phones | [details](antsy-aphid/accessibility-pass.md) |
 | 2026-11-12 | open | Check iOS Safari gesture conflicts with long press and swipes | [details](antsy-aphid/accessibility-pass.md) |
+| 2026-11-29 | done | ~~Rename the web app to HatchPhrase: page title, PWA manifest name and short name, navigation heading~~ | [details](antsy-aphid/name-trademark.md) |
+| 2026-11-29 | done | ~~Load the Firebase SDK on the first generation request instead of bundling it in the entry chunk~~ | [details](antsy-aphid/api-protection.md) |
+| 2026-11-29 | done | ~~Fix web failure handling: gateway-generated 401, 403 and 504 read as connection loss, silent title and image failures, no allowance warning on 5xx, Try again enabled during Retry-After~~ | [details](antsy-aphid/api-protection.md) |
+| 2026-11-29 | done | ~~Harden the web request layer: refuse redirects on API POSTs and reject trailing-dot local hostnames in production configuration~~ | [details](antsy-aphid/api-protection.md) |
+| 2026-11-29 | done | ~~Request persistent storage and handle a refusal~~ | [details](antsy-aphid/library-durability.md) |
+| 2026-11-29 | done | ~~Decide and ship the install-to-home-screen and backup-reminder prompts~~ | [details](antsy-aphid/library-durability.md) |
 | 2026-11-26 | done | ~~Give each environment's web build its six online-generation inputs (operator settings files plus the gateway; Vercel retired)~~ | [details](antsy-aphid/api-protection.md) |
 | 2026-11-17 | done | ~~Make web CI pass with the build gate: synthetic online-generation inputs for the e2e build and stubbed identity in the Storybook journeys~~ | [details](antsy-aphid/api-protection.md) |
 

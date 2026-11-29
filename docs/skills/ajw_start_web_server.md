@@ -3,7 +3,7 @@ kind: skill
 status: current
 summary: Start the web app dev server for the current checkout or a worktree in a placed tmux pane, verify it and report its URLs.
 sources: [scripts/dev-server.py, scripts/tmux-server.sh, web/app/vite.config.js]
-verified: 2026-11-27
+verified: 2026-11-29
 ---
 
 # Start the web server

@@ -6,7 +6,9 @@ const identityInputs = [
 ] as const;
 const required = ['VITE_API_URL', ...identityInputs] as const;
 
-function localHost(host: string): boolean {
+function localHost(rawHost: string): boolean {
+  // A fully qualified name such as `localhost.` resolves like `localhost`.
+  const host = rawHost.toLowerCase().replace(/\.+$/, '');
   return !host.includes('.') || host === 'localhost' || host.endsWith('.localhost') ||
     host.endsWith('.local') || host.endsWith('.internal') || host.includes(':') ||
     /^\d+\.\d+\.\d+\.\d+$/.test(host);

@@ -100,7 +100,9 @@ describe('content response trust boundary',()=>{
   });
   it('preserves HTTP failures when response bodies are malformed',async()=>{
     vi.stubGlobal('fetch',vi.fn(async()=>({ok:false,status:502,json:async()=>{throw new Error('not JSON');}})));
-    await expect(getContext({seed:'dinner',language:'es'})).rejects.toEqual(new ApiError('/context failed (502)',502));
+    await expect(getContext({seed:'dinner',language:'es'})).rejects.toMatchObject({
+      status:502,message:expect.stringMatching(/^\/context failed \(502\)\. Generation may already have consumed/),
+    });
   });
 });
 
@@ -171,6 +173,23 @@ describe('protected request behavior', () => {
       code:'NETWORK_UNCERTAIN',message:expect.stringContaining('may already have consumed'),
     });
     expect(fetch).toHaveBeenCalledOnce();
+    // A gateway 401 without CORS headers looks like this, so the next attempt refreshes tokens.
+    expect(invalidateApiCredentials).toHaveBeenCalledOnce();
+  });
+  it('refuses to follow a redirect with the POST and its tokens', async () => {
+    vi.stubGlobal('fetch',vi.fn(async () => ({ok:false,status:0,type:'opaqueredirect'})));
+    await expect(getContext({seed:'dinner',language:'es'})).rejects.toMatchObject({code:'REDIRECT_REFUSED'});
+    expect(fetch.mock.calls[0][1].redirect).toBe('manual');
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+  it.each([500,504])('warns that a readable %s may have consumed allowance', async status => {
+    vi.stubGlobal('fetch',vi.fn(async () => ({
+      ok:false,status,json:async () => ({error:'Phrasebook generation failed.'}),
+    })));
+    await expect(getContext({seed:'dinner',language:'es'})).rejects.toMatchObject({
+      status,message:'Phrasebook generation failed. Generation may already have consumed your allowance. Check your library before choosing to try again.',
+    });
+    expect(invalidateApiCredentials).not.toHaveBeenCalled();
   });
   it('warns about allowance if the successful response stream fails without replay', async () => {
     vi.stubGlobal('fetch',vi.fn(async () => ({

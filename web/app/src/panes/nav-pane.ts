@@ -3,6 +3,7 @@ import { LANG_FLAGS, LANG_NAMES, isContentLanguage } from '../js/lang';
 import { setAttrSafe, setListHTMLSafe } from '../js/uiState';
 import { escapeHTML } from '../js/utils';
 import { renderPhrasebookRow } from '../components/phrasebook-row';
+import { installPlatform, isInstalledApp } from '../js/display-mode';
 import { renderBook, handleBookImageError } from '../components/book';
 import { renderLanguage } from '../components/language';
 import type { Lang } from '@catchphrase/card-schema';
@@ -69,11 +70,17 @@ const navPane = {
     'nav/refresh':(slice,{items})=>({...slice,items}),
   } satisfies AppTransitions,
   render(initial:NavSlice):string {
-    return `<div id="nav-pane" class="nav-pane" data-state="${initial.items.length?'populated':'empty'}" data-error="false">
+    return `<div id="nav-pane" class="nav-pane" data-state="${initial.items.length?'populated':'empty'}" data-error="false" data-display-mode="browser" data-install-platform="other">
       <div class="nav-paper" aria-hidden="true"></div>
-      <header class="nav-title"><div class="nav-title-copy"><h1>Catchphrase</h1><p>Collect the language you need,<br>avoid the rest!</p></div></header>
+      <header class="nav-title"><div class="nav-title-copy"><h1>HatchPhrase</h1><p>Collect the language you need,<br>avoid the rest!</p></div></header>
       <div class="nav-scroll" data-region="nav-list" tabindex="0" aria-label="Your phrasebook library">
         <div class="nav-error"><p role="alert" data-region="nav-error"></p><button type="button" data-action="nav/retry">Reload library</button></div>
+        <aside class="nav-install" aria-labelledby="nav-install-title">
+          <h2 id="nav-install-title">Add HatchPhrase to your home screen</h2>
+          <p>Your phrasebooks are saved only on this device, and browsers can clear website data. Adding HatchPhrase to your home screen helps keep them.</p>
+          <p class="nav-install-steps nav-install-ios">Tap Share, then Add to Home Screen.</p>
+          <p class="nav-install-steps nav-install-other">Open your browser’s menu and choose Install app or Add to Home screen.</p>
+        </aside>
         <section class="nav-welcome" aria-labelledby="nav-welcome-title">
           <h2 id="nav-welcome-title">Make your first phrasebook</h2>
           <p>Tell us the situation. You get the phrases you’d actually say, and none you wouldn’t.</p>
@@ -104,6 +111,11 @@ const navPane = {
     const languages = rootEl.querySelector<HTMLElement>('[data-region="nav-languages"]');
     const errorMessage = rootEl.querySelector<HTMLElement>('[data-region="nav-error"]');
     const examples = rootEl.querySelector<HTMLElement>('.nav-examples');
+    // The install message shows only in a browser tab, with the steps for this platform.
+    if (pane) {
+      setAttrSafe(pane,'displayMode',isInstalledApp()?'standalone':'browser');
+      setAttrSafe(pane,'installPlatform',installPlatform());
+    }
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     let disposed = false;
     let inflight = 0;

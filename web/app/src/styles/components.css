@@ -271,6 +271,17 @@ ruby {
   gap: 2px;
 }
 
+.deck-picker-row-text {
+  min-width: 0;
+}
+
+.deck-picker-row-title {
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
 
 .deck-picker-leading {
   flex-shrink: 0;
@@ -450,6 +461,13 @@ ruby {
   font-weight: 400;
   line-height: 28px;
   letter-spacing: 0;
+  /* Phrasebook names can be a long situation seed; never show more than two lines. */
+  min-width: 0;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .pane-header-spacer {

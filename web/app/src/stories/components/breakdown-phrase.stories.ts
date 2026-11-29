@@ -27,7 +27,7 @@ function specimen(args: Args): HTMLElement {
       entry, opener: host, readingDisplay: args.readingDisplay,
       showReadings: args.showReadings, showEnglish: args.showEnglish,
       selectedIndex: args.selection === 'chunk' ? 1 : 0, all: args.selection === 'all',
-      requestId: 1, targets: {}, regenerating: false as const,
+      requestId: 1, targets: {}, retryAllowedAt: null, regenerating: false as const,
     };
     let state: DetailsState = args.status === 'ready'
       ? { ...common, status: 'ready', breakdown, error: null }

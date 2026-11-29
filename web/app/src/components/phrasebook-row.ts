@@ -39,7 +39,7 @@ export function renderPhrasebookRow({
     <div class="${classes}"${selected ? " data-selected" : ""} ${actionAttribute} ${renderDataAttributes(rowData)}>
       ${leading ? `<span class="deck-picker-leading" aria-hidden="true">${escapeHTML(leading)}</span>` : ""}
       <div class="deck-picker-row-text flex-col gap-sm">
-        <span class="text-body-lg fg-body">${escapeHTML(title)}</span>
+        <span class="deck-picker-row-title text-body-lg fg-body">${escapeHTML(title)}</span>
         ${subtitle ? `<span class="text-body2 fg-caption">${escapeHTML(subtitle)}</span>` : ""}
       </div>
       ${trailing}

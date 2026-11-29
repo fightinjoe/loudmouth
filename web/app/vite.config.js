@@ -64,8 +64,8 @@ export default defineConfig(({ mode, command }) => {
       VitePWA({
         registerType: 'autoUpdate',
         manifest: {
-          name: 'Catchphrase',
-          short_name: 'Catchphrase',
+          name: 'HatchPhrase',
+          short_name: 'HatchPhrase',
           display: 'standalone',
           background_color: '#f5f1e6',
           theme_color: '#f5f1e6',

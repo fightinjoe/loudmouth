@@ -16,6 +16,7 @@ Decided work not yet assigned to a milestone.
 
 | Date       | Status | Description                                                                                                      | Details                                          |
 | ---------- | ------ | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| 2026-11-27 | open | **Errors: inventory and diagnosis**<br>Document every error the clients can show, how each appears, how it is logged and diagnosed, and what is deliberately hidden | [details](backlog/error-messages.md) |
 | 2026-11-27 | open | **Deploy: gateway rollout**<br>Skip creating and rolling out a new API Gateway config when the generated spec matches the one the gateway serves | [details](backlog/gateway-skip-unchanged.md) |
 | 2026-11-19 | open | Classify situation seeds in /context as safety-critical, vulgar or sensitive, and handle each class in the clients | [details](backlog/context-classification.md) |
 | 2026-11-15 | open | **Security: injection leak on Flash Lite**<br>Stop Flash Lite English generation from copying instruction content into a chapter when the seed asks for it | [details](backlog/flash-lite-injection-leak.md) |
@@ -50,3 +51,11 @@ Decided work not yet assigned to a milestone.
 | 2026-11-14 | open | **Tooling: Issue tracker**<br>Move todo tracking from the wiki to an issue tracker after the launch | [details](backlog/issue-tracker.md) |
 | 2026-11-13 | open | **API: partial retry**<br>Regenerate only a failed section of an English reply, compared with the merging approach | [details](backlog/partial-retry.md) |
 | 2026-11-13 | open   | **UX: Personalized suggestions**<br>Tailor suggested situations and phrasebooks to the learner's use | [details](backlog/usage-based-suggestions.md) |
+
+## Vis-d
+
+### UI
+
+| Date | Status | Description | Details |
+|---|---|---|---|
+| 2026-11-27 | open | Create a fallback background image for phrasebooks whose generated cover failed | [details](backlog/fallback-cover-image.md) |

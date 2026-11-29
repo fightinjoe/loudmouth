@@ -352,6 +352,24 @@ describe("openCreationPanel — language selection", () => {
     sheet.close();
   });
 
+  it("keeps Try again disabled for the server's Retry-After wait while Cancel stays available", async () => {
+    getContext.mockRejectedValueOnce(Object.assign(new Error("Please wait 30 seconds before trying again."), { retryAfterSeconds: 30 }));
+    const sheet = openCreationPanel(appElement, { lang: "es", ability: "none" }, () => {});
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    try {
+      typeAndSubmitTopic("salsa dancing");
+      await vi.waitFor(() => expect(appElement.querySelector(".creation-error")).not.toBeNull());
+      const retry = appElement.querySelector('[data-action="creation/retry"]');
+      expect(retry.disabled).toBe(true);
+      expect(appElement.querySelector('[data-action="creation/cancel"]').disabled).toBe(false);
+      vi.advanceTimersByTime(30_000);
+      expect(retry.disabled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+      sheet.close();
+    }
+  });
+
   it("dismisses the picker with an outside tap that does not also activate its target", () => {
     const sheet = openCreationPanel(appElement, { lang: "es", ability: "none" }, () => {});
     languageToggle().click();

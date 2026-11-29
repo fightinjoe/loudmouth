@@ -18,6 +18,7 @@ import {
 } from "../js/phrase-breakdown";
 import { db, getCards, toggleCardStar } from "../js/db";
 import { getPhraseBreakdown } from "../js/phrasebook-api";
+import { onRetryAllowed, retryAllowedAt, retryHeld } from "../js/retry-after";
 import { speak, ttsText } from "../js/tts";
 import { escapeHTML } from "../js/utils";
 import type { AppHost, AppSlices, AppTransitions } from "../js/app-types";
@@ -61,6 +62,8 @@ interface DetailsBaseState {
   all: boolean;
   requestId: number;
   targets: Record<string, TargetState>;
+  /** Epoch milliseconds before which the server asked not to retry, from Retry-After. */
+  retryAllowedAt: number | null;
 }
 
 export interface DetailsLoadingState extends DetailsBaseState {
@@ -142,6 +145,7 @@ function readyState(
     breakdown,
     regenerating: false,
     error: null,
+    retryAllowedAt: null,
     selectedIndex: replacing
       ? Math.min(slice.selectedIndex, breakdown.chunks.length - 1)
       : 0,
@@ -163,6 +167,7 @@ const transitions: AppTransitions = {
     breakdown: null,
     regenerating: false,
     error: null,
+    retryAllowedAt: null,
     selectedIndex: 0,
     all: false,
     requestId: nextRequestId(),
@@ -170,12 +175,13 @@ const transitions: AppTransitions = {
   }),
   "details/close": () => null,
   "details/retry": (slice) => {
-    if (!slice) return slice;
+    if (!slice || retryHeld(slice.retryAllowedAt)) return slice;
     if (slice.status === "error") {
       return {
         ...slice,
         status: "loading",
         error: null,
+        retryAllowedAt: null,
         requestId: nextRequestId(),
       };
     }
@@ -184,16 +190,19 @@ const transitions: AppTransitions = {
         ...slice,
         regenerating: true,
         error: null,
+        retryAllowedAt: null,
         requestId: nextRequestId(),
       };
     }
     return slice;
   },
   "details/regenerate": (slice) => slice?.status === "ready" && !slice.regenerating
+    && !retryHeld(slice.retryAllowedAt)
     ? {
         ...slice,
         regenerating: true,
         error: null,
+        retryAllowedAt: null,
         requestId: nextRequestId(),
       }
     : slice,
@@ -207,6 +216,7 @@ const transitions: AppTransitions = {
         ...slice,
         regenerating: false,
         error: payload.error,
+        retryAllowedAt: payload.retryAllowedAt ?? null,
       };
     }
     return {
@@ -215,6 +225,7 @@ const transitions: AppTransitions = {
       breakdown: null,
       regenerating: false,
       error: payload.error,
+      retryAllowedAt: payload.retryAllowedAt ?? null,
     };
   },
   "details/select-part": (slice, payload) => {
@@ -514,7 +525,6 @@ const detailsPane = {
         '[data-action="details/regenerate"]',
       );
       if (regenerate) {
-        regenerate.disabled = slice.regenerating;
         regenerate.textContent = slice.regenerating ? "REGENERATING…" : "REGENERATE";
         if (slice.regenerating) regenerate.setAttribute("aria-busy", "true");
         else regenerate.removeAttribute("aria-busy");
@@ -525,6 +535,22 @@ const detailsPane = {
         if (text) text.textContent = slice.error ?? "";
         error.hidden = !slice.error;
       }
+    }
+
+    // Retry and Regenerate stay disabled while the server's Retry-After wait runs.
+    let cancelRetryRelease: (() => void) | undefined;
+    function syncRetryHold(slice: DetailsState): void {
+      cancelRetryRelease?.();
+      const held = retryHeld(slice.retryAllowedAt);
+      rootEl.querySelectorAll<HTMLButtonElement>('[data-action="details/retry"]').forEach((button) => {
+        button.disabled = held;
+      });
+      const regenerate = rootEl.querySelector<HTMLButtonElement>('[data-action="details/regenerate"]');
+      if (regenerate) regenerate.disabled = held || (slice.status === "ready" && slice.regenerating);
+      cancelRetryRelease = onRetryAllowed(slice.retryAllowedAt, () => {
+        const current = ui.get("details");
+        if (current) syncRetryHold(current);
+      });
     }
 
     function syncReady(slice: DetailsReadyState, renderTeaching: boolean): void {
@@ -592,6 +618,8 @@ const detailsPane = {
 
     const unsubRender = ui.subscribe("details", (next, prev) => {
       if (!next) {
+        cancelRetryRelease?.();
+        cancelRetryRelease = undefined;
         if (prev) beginClose(prev);
         return;
       }
@@ -627,6 +655,7 @@ const detailsPane = {
         syncReady(next, selectionChanged);
         if (newBreakdown) void resolveTargets(next);
       }
+      syncRetryHold(next);
       if (focused instanceof HTMLElement
         && (!focused.isConnected || focused.closest("[hidden], [inert]"))) {
         closeEl.focus({ preventScroll: true });
@@ -688,6 +717,7 @@ const detailsPane = {
         ui.transition("details/failed", {
           requestId,
           error: messageFrom(error, "The phrase breakdown could not be generated."),
+          retryAllowedAt: retryAllowedAt(error),
         });
       });
     });
@@ -846,6 +876,7 @@ const detailsPane = {
       ++targetResolution;
       requestController?.abort();
       cancelMotion();
+      cancelRetryRelease?.();
       unsubRender();
       unsubRequest();
       unsubAction();

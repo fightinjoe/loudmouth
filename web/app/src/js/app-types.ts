@@ -44,7 +44,7 @@ export interface AppPayloads {
   'details/retry': undefined;
   'details/regenerate': undefined;
   'details/loaded': {requestId: number; breakdown: BreakdownResponse};
-  'details/failed': {requestId: number; error: string};
+  'details/failed': {requestId: number; error: string; retryAllowedAt?: number | null};
   'details/select-part': {index: number};
   'details/toggle-all': undefined;
   'details/targets-resolved': {requestId: number; targets: Record<string, TargetState>};

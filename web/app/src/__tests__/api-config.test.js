@@ -18,6 +18,9 @@ describe('protected web configuration', () => {
     {VITE_FIREBASE_AUTH_DOMAIN:'localhost'},
     {VITE_FIREBASE_PROJECT_ID:'demo-protection'},
     {FIREBASE_AUTH_EMULATOR_HOST:'localhost:9099'},
+    {VITE_API_URL:'https://localhost.:8080'},
+    {VITE_FIREBASE_AUTH_DOMAIN:'localhost.'},
+    {VITE_FIREBASE_AUTH_DOMAIN:'auth.example.local.'},
     {VITE_FIREBASE_APPCHECK_DEBUG_TOKEN:'not-a-real-secret'},
   ])('rejects unsafe release settings %j', unsafe => {
     expect(() => getApiConfiguration({...env,...unsafe},true)).toThrow(/Production/);
