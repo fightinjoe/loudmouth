@@ -2,14 +2,14 @@
 kind: record
 status: current
 summary: "Choose a usable public product name (HatchPhrase, decided 2026-11-27) and align web, iOS and store naming before launch."
-verified: 2026-11-27
+verified: 2026-11-30
 ---
 
 # Product name and trademark check
 
 Part of [Launch: Antsy Aphid](../antsy-aphid.md).
 
-- **What:** check that the public name can be used (trademark search in launch markets, App Store and domain availability), pick the final name, and align the web manifest, iOS app and store listing on it. The name is **HatchPhrase** ([decision](../../decisions/2026-11-27-product-name.md), 2026-11-27); hatchphrase.app is registered. Remaining, one row each (owner request, 2026-11-27, to rename the app itself): the web app's page title, PWA manifest name and short name, and navigation heading (`web/app/index.html`, `web/app/vite.config.js`, `web/app/src/panes/nav-pane.ts`) in [Client › Web](../antsy-aphid.md#web); the iOS display name, which comes from the target name Loudmouth (`PRODUCT_NAME = "$(TARGET_NAME)"` in `ios/Loudmouth.xcodeproj/project.pbxproj`), in [Client › iOS](../antsy-aphid.md#ios); and the store listings. Code identifiers, bundle identifiers and infrastructure names stay as they are ([decision](../../decisions/2026-11-27-product-name.md#decision)).
+- **What:** check that the public name can be used (trademark search in launch markets, App Store and domain availability), pick the final name, and align the web manifest, iOS app and store listing on it. The name is **HatchPhrase** ([decision](../../decisions/2026-11-27-product-name.md), 2026-11-27); hatchphrase.app is registered. Remaining, one row each (owner request, 2026-11-27, to rename the app itself): the web app's page title, PWA manifest name and short name, and navigation heading (`web/app/index.html`, `web/app/vite.config.js`, `web/app/src/panes/nav-pane.ts`) in [Client › Web](../antsy-aphid.md#web); the iOS display name, set to HatchPhrase through `INFOPLIST_KEY_CFBundleDisplayName` in `ios/Loudmouth.xcodeproj/project.pbxproj` (the target and product name stay Loudmouth; unconfirmed until a full-Xcode build shows the name on a device or simulator), in [Client › iOS](../antsy-aphid.md#ios); and the store listings. Code identifiers, bundle identifiers and infrastructure names stay as they are ([decision](../../decisions/2026-11-27-product-name.md#decision)).
 - **Why:** owner accepted the suggestion, 2026-11-12. The product was Catchphrase in the wiki and the web manifest (`web/app/vite.config.js`), Catchphrase is also the name of a long-running TV game show, and the iOS app is still named Loudmouth (`ios/Loudmouth.xcodeproj/project.pbxproj`, bundle identifier `com.fightinjoe.Loudmouth`). A rename after a store listing is costly.
 - **Done when:** the web manifest, iOS display name and store listings say HatchPhrase.
 

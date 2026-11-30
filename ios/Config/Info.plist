@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!--
+		Partial Info.plist merged with the keys Xcode generates (GENERATE_INFOPLIST_FILE = YES).
+		Xcode drops custom INFOPLIST_KEY_* build settings it does not know, so every
+		runtime configuration key lives here and takes its value from Config/Protection.xcconfig.
+		It sits outside the synchronized Loudmouth group so it is not copied as a resource.
+	-->
+	<key>LoudmouthAPIURL</key>
+	<string>$(LOUDMOUTH_API_URL)</string>
+	<key>LoudmouthFirebaseAPIKey</key>
+	<string>$(LOUDMOUTH_FIREBASE_API_KEY)</string>
+	<key>LoudmouthFirebaseProjectID</key>
+	<string>$(LOUDMOUTH_FIREBASE_PROJECT_ID)</string>
+	<key>LoudmouthFirebaseAppID</key>
+	<string>$(LOUDMOUTH_FIREBASE_APP_ID)</string>
+	<key>LoudmouthFirebaseSenderID</key>
+	<string>$(LOUDMOUTH_FIREBASE_SENDER_ID)</string>
+	<key>LoudmouthFirebaseBundleID</key>
+	<string>$(LOUDMOUTH_FIREBASE_BUNDLE_ID)</string>
+	<key>LoudmouthProtectionEnvironment</key>
+	<string>$(LOUDMOUTH_PROTECTION_ENV)</string>
+	<key>LoudmouthAppCheckDebug</key>
+	<string>$(LOUDMOUTH_APP_CHECK_DEBUG)</string>
+	<key>FirebaseAppCheckTokenAutoRefreshEnabled</key>
+	<false/>
+	<key>FirebaseDataCollectionDefaultEnabled</key>
+	<false/>
+</dict>
+</plist>

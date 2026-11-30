@@ -133,7 +133,6 @@ actor APIIdentity {
                     }
                     let identity = try await user.getIDToken(forcingRefresh: refresh)
                     let appCheck = AppCheck.appCheck()
-                    appCheck.isTokenAutoRefreshEnabled = true
                     let evidence = try await appCheck.token(forcingRefresh: refresh)
                     return APICredentials(identityToken: identity, appCheckToken: evidence.token)
                 } catch {

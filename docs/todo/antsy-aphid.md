@@ -2,7 +2,7 @@
 kind: ledger
 status: current
 summary: "Launch: Antsy Aphid, the first public launch: web and iOS client work, API protection, staging, monitoring and generation reliability, the launch plan, and business model and positioning, sensitive contexts, privacy and naming; plus dated notes on changes of direction."
-verified: 2026-11-19
+verified: 2026-11-30
 statuses: [open, in-progress, blocked, done]
 ---
 
@@ -13,7 +13,7 @@ The first public launch: everything that must be done before HatchPhrase is open
 | Section | Open | In progress | Blocked | Done |
 |---|---|---|---|---|
 | Client › Web | 10 | 0 | 0 | 2 |
-| Client › iOS | 6 | 5 | 0 | 2 |
+| Client › iOS | 4 | 7 | 0 | 2 |
 | API + Server › Admission control | 11 | 7 | 0 | 4 |
 | API + Server › Robustness | 4 | 3 | 0 | 0 |
 | API + Server › Staging environment | 0 | 0 | 0 | 4 |
@@ -24,7 +24,7 @@ The first public launch: everything that must be done before HatchPhrase is open
 | Product + legal › Privacy | 5 | 0 | 0 | 0 |
 | Product + legal › Name | 1 | 0 | 0 | 2 |
 | Product + legal › Sensitive contexts | 1 | 0 | 0 | 0 |
-| **Total** | **58** | **16** | **0** | **20** |
+| **Total** | **56** | **18** | **0** | **20** |
 
 ## Client
 
@@ -49,8 +49,8 @@ The first public launch: everything that must be done before HatchPhrase is open
 
 | Date | Status | Description | Details |
 |---|---|---|---|
-| 2026-11-27 | open | Set the iOS app's display name to HatchPhrase (it shows Loudmouth) | [details](antsy-aphid/name-trademark.md) |
-| 2026-11-17 | open | Confirm the protection build inputs reach the built Info.plist (custom `INFOPLIST_KEY_*` settings are probably dropped) and settle the App Check auto-refresh setting | [details](antsy-aphid/api-protection.md) |
+| 2026-11-27 | in-progress | Set the iOS app's display name to HatchPhrase (it shows Loudmouth) | [details](antsy-aphid/name-trademark.md) |
+| 2026-11-17 | in-progress | Confirm in a full-Xcode build that the protection build inputs reach the built Info.plist (they moved to `ios/Config/Info.plist`) | [details](antsy-aphid/api-protection.md) |
 | 2026-11-15 | open | Register the staging bundle and Firebase iOS apps, and supply the protection build inputs | [details](antsy-aphid/api-protection.md) |
 | 2026-11-15 | open | Build with full Xcode and verify App Attest, token refresh and unsupported-device denial on a physical device and TestFlight | [details](antsy-aphid/api-protection.md) |
 | 2026-11-27 | in-progress | Guided creation through `/context` and `/phrasebook`, with title and cover requests | [details](antsy-aphid/ios-port.md) |
