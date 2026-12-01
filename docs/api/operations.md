@@ -2,8 +2,8 @@
 kind: guide
 status: current
 summary: "HatchPhrase API operations: diagnostics, model selection, implementation map, local development, tests and evals, and adding a provider."
-sources: [api/src/index.js, api/src/log.js, api/src/llm-config.js, api/src/llms/openrouter.js, api/src/dev.js, api/dev/local-protection.js, api/src/package.json, api/.env.example, api/evals/scripts/eval-adversarial.js, scripts/generation-report.mjs, scripts/cost-report.mjs, scripts/lib/log-events.mjs, api/src/protection/identity.js, api/scripts/deployment-config.js]
-verified: 2026-11-27
+sources: [api/src/index.js, api/src/server.js, api/src/protection/ledger.js, api/src/log.js, api/src/test/log-hygiene.test.js, api/src/llm-config.js, api/src/llms/openrouter.js, api/src/dev.js, api/dev/local-protection.js, api/src/package.json, api/.env.example, api/evals/scripts/eval-adversarial.js, scripts/generation-report.mjs, scripts/cost-report.mjs, scripts/lib/log-events.mjs, api/src/protection/identity.js, api/scripts/deployment-config.js]
+verified: 2026-11-30
 ---
 
 # HatchPhrase API operations
@@ -16,11 +16,13 @@ API diagnostics use [runtime failure levels](../api-design.md#runtime-failure-le
 
 Every structured event goes through `api/src/log.js` as one JSON line with a Cloud Logging `severity`, so Cloud Run stores it as a queryable `jsonPayload` (for example `jsonPayload.event="llm_call"`). Events also carry the request's `requestId`: Cloud Run's trace ID, or a fresh UUID locally. Production logs are kept 30 days. `/phrasebook` logs one `llm_call` per provider call (`route` `phrasebook:generate` or `phrasebook:translate`, `topicIndex`, `attempt` as the call's number within its topic and stage, `outcome` `ok`/`incomplete`/`rate_limited`/`timeout`/`cancelled`/`error`, `durationMs`, `provider`, `outputTokens`, `outputTokensPerSecond`), `validation_error` and retry events, and one `phrasebook_flag` event per response flag (count overruns, English repairs, missing sections, unresolved word sources).
 
-The router logs one `admission_outcome` per request: `accepted` with the caller's platform, `rejected` with its `code` and status, or `provider_failed`, each with the route and duration. Rejections with 401 or 403 are logged for 1% of requests and marked `sampled`, so counts built on them are estimates. A settlement that fails logs `reservation_outcome` with `settlement_failed`. The monitor job logs `protection_monitor` ([monitoring](environment-setup.md#monitoring-alerts-and-invoice-budget)).
+Events carry no content: no learner text (seeds, answers, phrases), no provider output, no error messages or stacks, and no tokens. Messages from parsers and provider SDKs can quote the reply or the request, so they are never logged ([decision](../decisions/2026-11-30-content-free-api-logs.md)). Events carry sizes and fixed fields instead: `seedLength` on `context_ok`, `context_clamped` and `phrasebook_ok`; `rawBytes` on `validation_error`; `sections` (the unusable section names) on a `/phrasebook` English `validation_error`; and, from `errorFields` in `api/src/log.js`, `errorKind` (`invalid_json`, `schema`, `incomplete`, `unusable_sections`, `timeout`, `cancelled`, `rate_limited` or `provider_error`), `errorName` (the error class), `status` and `providerCode`. A name or code that does not look like an identifier is dropped. `request_invalid` carries only the route and failure level; the router logs the same rejection as `admission_outcome` before the handler runs. No setting turns content logging on. `api/src/test/log-hygiene.test.js` puts a canary in the seed, the replies and the provider errors of every route and fails when a log line contains it or an event has a content field.
 
-`node scripts/generation-report.mjs [--since 7d] [--project <id>]` summarizes production logs as Markdown: request outcomes and failure levels, per-topic English latency (p50/p90/p95, share under 3/6/10 s), attempts by provider, invalid replies by kind, retries and response flags by code and section. `--file <log>` reads local dev-server output instead (one JSON event per line; other lines are skipped).
+The router logs one `admission_outcome` per request: `accepted` with the caller's platform, `rejected` with its `code` and status, or `provider_failed`, each with the route and duration. Rejections with 401 or 403 are logged for 1% of requests and marked `sampled`, so counts built on them are estimates. The ledger logs `ledger_outcome` for each admission decision and `reservation_outcome` for each settlement, both with the `reservationId`; every `ADMISSION_UNAVAILABLE` rejection carries the ID. A reservation that can still have committed (a timeout or client failure) is then abandoned: `reservation_outcome` with `abandoned` and `admission` `released` (it had committed) or `prevented` (a late commit now fails), or `abandon_failed` with code `ADMISSION_UNAVAILABLE`. The `durationMs` of `ledger_outcome` ends at the admission decision; the `durationMs` of `admission_outcome` also includes the abandon step. A settlement that fails logs `reservation_outcome` with `settlement_failed` and the `reservationId`. The operator uses these IDs to [recover a stuck reservation](deployment.md#recovering-a-stuck-reservation). The monitor job logs `protection_monitor` ([monitoring](environment-setup.md#monitoring-alerts-and-invoice-budget)).
 
-`node scripts/cost-report.mjs [--since 30d] [--project <id>]` reads the same events. It reports mean, p50, p90 and maximum cost per call by route; `/phrasebook` cost by language with cost per topic and mean card count; and the per-phrasebook and per-user cost model. The model's assumption flags and their current values are on the [business model](../todo/antsy-aphid/business-model.md#cost-to-serve) page. It accepts `--file` like the generation report.
+`node scripts/generation-report.mjs [--since 7d] [--project <id>]` summarizes production logs as Markdown: request outcomes and failure levels, per-topic English latency (p50/p90/p95, share under 3/6/10 s), attempts by provider, invalid replies by `errorKind`, retries and response flags by code and section. `--file <log>` reads local dev-server output instead (one JSON event per line; other lines are skipped).
+
+`node scripts/cost-report.mjs [--since 30d] [--project <id>]` reads the same events. It reports mean, p50, p90 and maximum cost per call by route; `/phrasebook` cost by language with cost per topic and mean card count; and the per-phrasebook and per-user cost model. The model's assumption flags and their current values are on the [business model](../todo/busy-beetle/business-model.md#cost-to-serve) page. It accepts `--file` like the generation report.
 
 ## Server-owned model selection
 
@@ -52,7 +54,7 @@ api/
 │   ├── deploy-env.sh               # runs an operator command with exactly one environment's settings file
 │   ├── deployment-config.js        # validates deployment environment and project label, renders runtime env and gateway config
 │   ├── inventory-protection.js     # read-only exposure inventory
-│   ├── protection-admin.js         # operator CLI: init, pause, resume, status, reconcile
+│   ├── protection-admin.js         # operator CLI: init, pause, resume, status, reconcile, clear-overshoot
 │   ├── provision-environment.js    # creates a new environment's project, Firebase app, Firestore, reCAPTCHA key and App Check
 │   ├── provision-protection-monitoring.js
 │   ├── release.js                  # releases the checked-out commit: staging, then production
@@ -67,8 +69,10 @@ api/
 │       ├── eval-adversarial.js
 │       └── eval-phrase-breakdown.js
 └── src/
-    ├── index.js                    # Cloud Function `translate`: CORS, methods, route dispatch
+    ├── server.js                   # HTTP entry point (`npm start`): plain Node server that parses no body
+    ├── index.js                    # router `translate`: CORS, methods, body limits, admission, route dispatch
     ├── dev.js                      # `npm run dev` launcher: env files, protection mode, response capture
+    ├── protection/                 # identity, policy, ledger, work bounds, request body limits
     ├── ability.js                  # shared ability enum and sanitizer
     ├── reading.js                  # shared pure reading/romanization helpers
     ├── llm-config.js               # backend selectors and registry
@@ -135,7 +139,7 @@ export PROTECTION_ENV=development
 # Also set exact APP_CHECK_APP_IDS, CORS_ALLOWED_ORIGINS and a verified PRICING_VERIFIED_AT.
 # IMAGE_RESERVE_MICROS is optional; without it image admission is disabled.
 npm run schema:build
-npx functions-framework --target=translate --port=8080
+PORT=8080 npm start
 ```
 
 Alternatively, put the same variables in `api/.env` and use `npm run dev`. The web client then needs its five Firebase inputs as well ([web development](../web/development.md#online-generation-configuration)).
@@ -148,7 +152,7 @@ Google adapters use Vertex AI and require application-default credentials. `GCP_
 
 Supply `OPENROUTER_API_KEY` privately in `api/.env` for English generation and cover images. Do not put keys in Vite variables, prompts, committed files, command history, or chat. Missing image credentials fail cover work nonfatally; they must not prevent saving valid text.
 
-The runtime-dependency-free card contract is compiled from `src/schema/index.ts`. `predev` and `pretest` build it locally; direct Node tests/evals or raw Functions Framework startup require `npm run schema:build` first. Deployment keeps `api/src` as the source root and uses `gcp-build` to emit `schema/dist` while TypeScript is available as a dev dependency. `start` deliberately does not invoke the compiler: runtime dev dependencies may have been pruned. Google documents custom build hooks and their dependency installation behavior in [Node.js buildpacks](https://docs.cloud.google.com/docs/buildpacks/nodejs). Do not override the build hook with an empty `GOOGLE_NODE_RUN_SCRIPTS`.
+The runtime-dependency-free card contract is compiled from `src/schema/index.ts`. `predev` and `pretest` build it locally; direct Node tests/evals or `npm start` require `npm run schema:build` first. Deployment keeps `api/src` as the source root and uses `gcp-build` to emit `schema/dist` while TypeScript is available as a dev dependency. `start` deliberately does not invoke the compiler: runtime dev dependencies may have been pruned. Google documents custom build hooks and their dependency installation behavior in [Node.js buildpacks](https://docs.cloud.google.com/docs/buildpacks/nodejs). Do not override the build hook with an empty `GOOGLE_NODE_RUN_SCRIPTS`.
 
 The API development launcher does not watch source or prompt files: restart `npm run dev` after changing them. After a shared response-contract change, also restart the web app with `npm run dev`: Vite forces dependency rebundling on startup so the freshly compiled local schema cannot be hidden by a stale optimized dependency. Reload the browser and start a fresh creation flow; an in-progress flow can still hold a response fetched from the old server. For example, a v3 response cannot be committed by the v4 phrasebook validator. Do not synthesize empty sections or translate old data into a compatibility shape: restart stale processes and begin a fresh request using the new contract.
 
@@ -158,13 +162,13 @@ For alternate providers, configure `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` and r
 
 Point the web client at the local service with `VITE_API_URL` ([web development](../web/development.md#testing-against-a-local-api)).
 
-When started with `npm run dev`, every POST response sent by the API router is saved as a pretty-printed JSON file in `api/tmp/` (git-ignored and created on demand, independent of the working directory). Capture exists only in the development launcher; the production entrypoint and direct Functions Framework launches do not capture responses. Filenames contain a UTC timestamp followed by the endpoint name, for example `2026-09-17T14-32-08.123Z-phrasebook-title.json`. Same-millisecond responses use incrementing filename timestamps to avoid collisions within the process; the recorded timestamp remains the actual capture time. Each file records `timestamp`, `method`, `path`, `status`, and `body`, including successful responses and errors. Other methods, including CORS preflight `OPTIONS`, are not captured. These are final HTTP response bodies, not raw intermediate model outputs. Requests and headers are not saved. Responses rejected by the Functions Framework before reaching the router are not captured.
+When started with `npm run dev`, every POST response sent by the API router is saved as a pretty-printed JSON file in `api/tmp/` (git-ignored and created on demand, independent of the working directory). Capture exists only in the development launcher; the production entry point (`npm start`) does not capture responses. Filenames contain a UTC timestamp followed by the endpoint name, for example `2026-09-17T14-32-08.123Z-phrasebook-title.json`. Same-millisecond responses use incrementing filename timestamps to avoid collisions within the process; the recorded timestamp remains the actual capture time. Each file records `timestamp`, `method`, `path`, `status`, and `body`, including successful responses and errors. Other methods, including CORS preflight `OPTIONS`, are not captured. These are final HTTP response bodies, not raw intermediate model outputs. Requests and headers are not saved.
 
 Capture writes synchronously before sending the response; a filesystem failure is logged without failing the API call. Files may contain sensitive generated content and accumulate until manually deleted; clear `api/tmp/` when no longer needed.
 
 ## Tests and model evals
 
-Deterministic API tests run from `api/src`. The Firestore ledger integration suite (`api/src/test/protection-ledger.integration.js`) is excluded from `npm test`; it runs under `firebase emulators:exec` against the emulator configured in `api/firebase.json`.
+Deterministic API tests run from `api/src`. `npm test` covers the ledger logic against an in-memory stand-in for Firestore (`api/src/test/fake-firestore.js`), which can delay or fail a commit to put two transactions in a known order. It proves the ledger's decisions, not how real Firestore locks and retries. The Firestore ledger integration suite (`api/src/test/protection-ledger.integration.js`) is excluded from `npm test`; it runs under `firebase emulators:exec` against the emulator configured in `api/firebase.json`.
 
 ```bash
 npm test

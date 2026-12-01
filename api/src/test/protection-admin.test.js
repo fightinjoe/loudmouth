@@ -1,0 +1,22 @@
+'use strict';
+
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { parseArguments } = require('../../scripts/protection-admin');
+
+test('clear-overshoot requires exactly one evidence argument', () => {
+  assert.deepEqual(parseArguments(['clear-overshoot', '--evidence', 'Provider bill reviewed by the owner.']),
+    { command: 'clear-overshoot', options: { '--evidence': 'Provider bill reviewed by the owner.' } });
+  assert.throws(() => parseArguments(['clear-overshoot']), /requires explicit evidence/);
+  assert.throws(() => parseArguments(['clear-overshoot', '--evidence']), /Missing or repeated/);
+  assert.throws(() => parseArguments(['clear-overshoot', '--evidence', 'a', '--evidence', 'b']), /Missing or repeated/);
+  assert.throws(() => parseArguments(['clear-overshoot', '--terminal-evidence', 'text']), /Unsupported/);
+});
+
+test('reconcile and status keep their arguments', () => {
+  assert.deepEqual(parseArguments(['reconcile', '--reservation', 'id-1', '--terminal-evidence', 'Provider log shows the end.']).options,
+    { '--reservation': 'id-1', '--terminal-evidence': 'Provider log shows the end.' });
+  assert.throws(() => parseArguments(['reconcile', '--reservation', 'id-1', '--evidence', 'text']), /Unsupported/);
+  assert.deepEqual(parseArguments(['status', '--monitor']), { command: 'status', options: { monitor: true } });
+  assert.throws(() => parseArguments(['reset']), /Use init/);
+});

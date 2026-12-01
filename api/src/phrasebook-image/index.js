@@ -157,7 +157,7 @@ async function handlePhrasebookImage(req, res, opts = {}) {
   } catch (error) {
     const status = error.status || 502;
     if (status === 400) {
-      log.warn({ event: 'request_invalid', route: 'phrasebook-image', failureLevel: 2, status, error: error.message });
+      log.warn({ event: 'request_invalid', route: 'phrasebook-image', failureLevel: 2, status });
     } else {
       log.error({ event: 'request_failed', route: 'phrasebook-image', failureLevel: 2, status });
     }

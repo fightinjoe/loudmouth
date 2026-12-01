@@ -7,7 +7,7 @@ verified: 2026-11-19
 
 # Target user: people preparing for a specific encounter
 
-Decided by the owner on 2026-11-19, as step 1 of the [business model and positioning plan](../todo/antsy-aphid/business-model.md#plan). The result is owned by [business model and positioning](../business.md#target-user).
+Decided by the owner on 2026-11-19, as step 1 of the [business model and positioning plan](../todo/busy-beetle/business-model.md#plan). The result is owned by [business model and positioning](../business.md#target-user).
 
 ## Context
 

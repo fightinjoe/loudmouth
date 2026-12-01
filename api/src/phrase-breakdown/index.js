@@ -394,7 +394,7 @@ async function performPhraseBreakdown(
 async function handlePhraseBreakdown(req, res, registry, opts = {}) {
   const parsed = parsePhraseBreakdownRequest(req.body || {});
   if (parsed.error) {
-    log.warn({ event: 'request_invalid', route: 'phrase-breakdown', failureLevel: 2, error: parsed.error });
+    log.warn({ event: 'request_invalid', route: 'phrase-breakdown', failureLevel: 2 });
     return res.status(400).json({ error: parsed.error });
   }
 

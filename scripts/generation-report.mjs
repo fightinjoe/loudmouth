@@ -67,9 +67,8 @@ lines.push('## English generation attempts by provider', '', table(['Provider', 
 
 // Invalid replies and retries.
 const invalid = of('validation_error').filter(event => event.route === 'phrasebook:generate');
-const category = event => (/^JSON parse failed/.test(event.error) ? 'invalid JSON'
-  : /incomplete completion/.test(event.error) ? 'incomplete (truncated or empty)'
-    : /^unusable sections/.test(event.error) ? 'unusable sections (retried)' : 'unreadable topic or envelope');
+const KINDS = { invalid_json: 'invalid JSON', incomplete: 'incomplete (truncated or empty)', unusable_sections: 'unusable sections (retried)' };
+const category = event => KINDS[event.errorKind] ?? 'unreadable topic or envelope';
 lines.push('## Invalid English replies and retries', '', table(['Kind', 'Count'], [
   ...[...countBy(invalid, category)].map(([kind, n]) => [kind, `${n} of ${calls.length} attempts`]),
   ['Generation retries', of('phrasebook_generation_retry').length],

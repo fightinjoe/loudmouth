@@ -28,7 +28,7 @@ import time
 from urllib.parse import urlparse
 
 WEB_DEFAULT_PORT = 8000  # vite.config.js parsePort fallback
-API_DEFAULT_PORT = 8080  # Functions Framework default
+API_DEFAULT_PORT = 8080  # api/src/server.js default
 WEB_COMMAND = ["env", "__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS=tiny", "npm", "run", "dev"]
 API_COMMAND = ["npm", "run", "dev"]
 

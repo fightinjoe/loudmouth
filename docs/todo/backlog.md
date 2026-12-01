@@ -1,7 +1,7 @@
 ---
 kind: ledger
 status: current
-summary: "Backlog of decided work without a milestone: creation-flow redesign, Spanish variants, phrasebook artwork, breakdown improvements, preset packs, /context checklist topics, sensitive-context classification of seeds, exchange titles, placeholders, diagnostics mode, changing a remembered ability, dependency upkeep, DeepSeek load testing, translation thinking level, the Flash Lite injection leak, prompt follow-ups, deck card headings, category markers, chapter-sheet swipe, Review entry point, Japanese romaji cards and skipping unchanged gateway rollouts; future work holds usage-based suggestions, partial retry of English sections, lessons from the Anki community and moving todos to an issue tracker after the launch."
+summary: "Backlog of decided work without a milestone: creation-flow redesign, Spanish variants, phrasebook artwork, breakdown improvements, preset packs, /context checklist topics, sensitive-context classification of seeds, exchange titles, placeholders, diagnostics mode, changing a remembered ability, dependency upkeep, DeepSeek load testing, translation thinking level, the Flash Lite injection leak, prompt follow-ups, deck card headings, category markers, chapter-sheet swipe, Review entry point, Japanese romaji cards and skipping unchanged gateway rollouts; future work holds usage-based suggestions, a learner insight store, partial retry of English sections, lessons from the Anki community and moving todos to an issue tracker after the launch."
 verified: 2026-11-14
 statuses:
   - open
@@ -47,6 +47,7 @@ Decided work not yet assigned to a milestone.
 
 | Date       | Status | Description                                                                                          | Details                                       |
 | ---------- | ------ | ---------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| 2026-11-30 | open | **Product: learner insight**<br>A purpose-built store for learners' situation seeds, separate from API logs, designed with the privacy policy | [details](backlog/learner-insight-store.md) |
 | 2026-11-19 | open | Learn from the Anki community how decks are shared, authored and reviewed, for use if early users want easier review or customization | [details](backlog/anki-community.md) |
 | 2026-11-14 | open | **Tooling: Issue tracker**<br>Move todo tracking from the wiki to an issue tracker after the launch | [details](backlog/issue-tracker.md) |
 | 2026-11-13 | open | **API: partial retry**<br>Regenerate only a failed section of an English reply, compared with the merging approach | [details](backlog/partial-retry.md) |

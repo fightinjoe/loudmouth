@@ -55,7 +55,7 @@ Use shared versioned conformance fixtures to check web/native semantics, not ide
 
 External TestFlight distribution also requires signing/provisioning, tester enrollment, current App Store Connect metadata/privacy declarations, and any applicable beta review. Those are calendar dependencies, not engineering completion. There is no native test target; add focused contract/data-safety coverage during migration, then prove the actual device loop. Re-estimate the provisional native allowance after the first vertical slice.
 
-The native protection build inputs are in [iOS development](../ios/development.md), and the native acceptance blockers are in the [API protection todo](../todo/antsy-aphid/api-protection.md#native-acceptance).
+The native protection build inputs are in [iOS development](../ios/development.md), and the native acceptance blockers are in the [API protection todo](../todo/busy-beetle/ios-protection-acceptance.md).
 
 ### Shared API and quality
 
@@ -165,7 +165,7 @@ Collect lightweight feedback tied to a release/request reference. Request actual
 
 Start in week 1, before research and API tuning. Prefer the existing Cloud Run structured logs and a small release dashboard over a new analytics platform ([structured diagnostics](../api/operations.md#structured-diagnostics)).
 
-**Existing logging needs cleanup, not merely expansion.** Events are structured and carry a request ID, but `/context` and `/phrasebook` success logs include the learner's seed, and validation failures log the raw provider output and error text (`api/src/context/index.js`, `api/src/phrasebook/index.js`, `api/src/phrasebook-title/index.js`). Remove sensitive default fields before real-user research.
+**Existing logging is structured and content-free.** Events carry a request ID and no learner text, provider output or error text ([decision](../decisions/2026-11-30-content-free-api-logs.md)). Seeds for research need their own channel, not the logs.
 
 ### Minimum useful operational record
 

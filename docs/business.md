@@ -7,7 +7,7 @@ verified: 2026-11-27
 
 # Business model and positioning
 
-Who HatchPhrase is for and how it stands against other products. What the product does is in the [brief](brief.md). Client roles, reach, growth and the business model are still being settled, in order, in the [business model and positioning plan](todo/antsy-aphid/business-model.md#plan); each joins this page when it is decided. The reasoning behind the target user is in its [decision record](decisions/2026-11-19-target-user.md).
+Who HatchPhrase is for and how it stands against other products. What the product does is in the [brief](brief.md). Client roles, reach, growth and the business model are still being settled, in order, in the [business model and positioning plan](todo/busy-beetle/business-model.md#plan); each joins this page when it is decided. The reasoning behind the target user is in its [decision record](decisions/2026-11-19-target-user.md).
 
 ## Target user
 
@@ -45,7 +45,7 @@ Read from vendor sites and search results on 2026-11-19; prices and claims are t
 | Native-verified safety cards | [Equal Eats](https://equaleats.com/products/digital-sesame-allergy-translation-card) | Professionally translated allergy and diet cards in 58 languages | $9.99 PDF, about $27 plastic card; claims 50,000 customers |
 | Media immersion | Language Reactor, Migaku | Learn from subtitled video | Not checked |
 
-Travelwolf is the closest competitor. Only Coupling's page among the partner-and-family apps was read. A hands-on comparison with Travelwolf is open in the [plan](todo/antsy-aphid/business-model.md#step-1-target-user-and-competitive-position).
+Travelwolf is the closest competitor. Only Coupling's page among the partner-and-family apps was read. A hands-on comparison with Travelwolf is open in the [plan](todo/busy-beetle/business-model.md#step-1-target-user-and-competitive-position).
 
 ## Contexts that need care
 

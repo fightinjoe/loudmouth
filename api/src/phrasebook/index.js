@@ -183,7 +183,7 @@ async function callLlm({
         outputTokens,
         outputTokensPerSecond: durationMs > 0 ? Math.round(outputTokens * 1000 / durationMs) : null,
       } : {}),
-      ...(error ? { status: error.status, error: error.message } : {}),
+      ...(error ? log.errorFields(error) : {}),
     });
   };
 
@@ -372,6 +372,7 @@ async function generateTopic({
     let llm = backendName;
     let reply;
     let problem;
+    let unusable = [];
     try {
       try {
         reply = await call(primary, fallback ? [] : retryDelaysMs);
@@ -383,14 +384,14 @@ async function generateTopic({
         reply = await call(fallback, []);
       }
       attempts.push(readGenerationReply(reply.text, task.topic));
-      const unusable = unusableSections(attempts);
+      unusable = unusableSections(attempts);
       if (unusable.length === 0) break;
-      problem = `unusable sections: ${unusable.join(', ')}`;
+      problem = { errorKind: 'unusable_sections' };
     } catch (error) {
       // A completed but unusable reply (for example cut off at max_tokens) spends the retry like invalid content.
       if (reply === undefined && !error.incomplete) throw error;
       lastError = error;
-      problem = error.message;
+      problem = log.errorFields(error, 'schema');
     }
     const retrying = attempt < GENERATION_VALIDATION_RETRIES && budget.calls < TOPIC_STAGE_MAX_CALLS;
     diagnostics.failureLevel = Math.max(diagnostics.failureLevel, 1);
@@ -401,11 +402,12 @@ async function generateTopic({
       llm,
       topicIndex,
       attempt: attempt + 1,
-      error: problem,
-      ...(reply === undefined ? {} : { raw: reply.text }),
+      ...problem,
+      ...(unusable.length > 0 ? { sections: unusable } : {}),
+      ...(reply === undefined ? {} : { rawBytes: log.byteLength(reply.text) }),
     });
     if (retrying) {
-      log.warn({ event: 'phrasebook_generation_retry', failureLevel: 1, llm, topicIndex, attempt: attempt + 1, error: problem });
+      log.warn({ event: 'phrasebook_generation_retry', failureLevel: 1, llm, topicIndex, attempt: attempt + 1, errorKind: problem.errorKind });
     }
   }
   if (attempts.length === 0) throw new PhrasebookValidationError('Invalid response from LLM', { cause: lastError });
@@ -542,8 +544,8 @@ async function translateTopic({
         llm: backendName,
         topicIndex,
         attempt: attempt + 1,
-        error: error.message,
-        raw: reply.text,
+        ...log.errorFields(error, 'schema'),
+        rawBytes: log.byteLength(reply.text),
       });
       if (!retrying) {
         throw new PhrasebookValidationError('Invalid response from LLM', { cause: error });
@@ -555,7 +557,7 @@ async function translateTopic({
         llm: backendName,
         topicIndex,
         attempt: attempt + 1,
-        error: error.message,
+        errorKind: log.errorFields(error, 'schema').errorKind,
       });
     }
   }
@@ -681,7 +683,7 @@ async function performPhrasebook(
       language: parsedRequest.language,
       groups: response.groups.length,
       cards: cardCount,
-      seed: parsedRequest.seed,
+      seedLength: parsedRequest.seed.length,
     });
     log.info({ event: 'usage', route: 'phrasebook', llm: backendName, ...usage, failureLevel: diagnostics.failureLevel });
     return validatedResponse;
@@ -695,9 +697,9 @@ async function performPhrasebook(
       throw error;
     }
     if (error instanceof PhrasebookTimeoutError || error instanceof PhrasebookCancelledError) {
-      log.error({ event: 'llm_timeout', route: 'phrasebook', llm: backendName, error: error.message, failureLevel: 2 });
+      log.error({ event: 'llm_timeout', route: 'phrasebook', llm: backendName, ...log.errorFields(error, error instanceof PhrasebookTimeoutError ? 'timeout' : 'cancelled'), failureLevel: 2 });
     } else {
-      log.error({ event: 'llm_error', route: 'phrasebook', llm: backendName, error: error.message, stack: error.stack, failureLevel: 2 });
+      log.error({ event: 'llm_error', route: 'phrasebook', llm: backendName, ...log.errorFields(error, isRateLimitError(error) ? 'rate_limited' : 'provider_error'), failureLevel: 2 });
     }
     // Every provider that could take the call refused it: tell the client when to try again.
     const rateLimited = isRateLimitError(error);
@@ -722,7 +724,7 @@ async function performPhrasebook(
 async function handlePhrasebook(req, res, registry, opts = {}) {
   const parsed = parsePhrasebookRequest(req.body || {});
   if (parsed.error) {
-    log.warn({ event: 'request_invalid', route: 'phrasebook', failureLevel: 2, error: parsed.error });
+    log.warn({ event: 'request_invalid', route: 'phrasebook', failureLevel: 2 });
     return res.status(400).json({
       error: parsed.error,
       ...(parsed.supported ? { supported: parsed.supported } : {}),

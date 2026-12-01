@@ -3,7 +3,7 @@ kind: guide
 status: current
 summary: "API and web deployment: production and staging state, operator settings, the release script and procedure, verification, rollback, and admission control."
 sources: [api/deploy.sh, api/.env.deploy.example, api/scripts/deploy-env.sh, api/scripts/deployment-config.js, api/scripts/release.js, api/scripts/verify-deployment.js, api/scripts/protection-admin.js, api/src/protection/ledger.js, web/app/vite.config.js, web/app/firebase.json]
-verified: 2026-11-29
+verified: 2026-11-30
 ---
 
 # API and web deployment
@@ -88,8 +88,24 @@ It prints the gateway URL, revision, config ID and commit. `--describe` prints t
 
 - `init` creates the control document, paused, only if it is absent, with the pilot limits in `DEFAULT_CONTROL` (`api/src/protection/ledger.js`). Rerunning never overwrites the control document or counters.
 - `pause` rejects new work. It does not cancel calls that have already started.
-- `status` and `status --monitor` read liability and capacity without changing anything.
-- `reconcile --reservation ID --terminal-evidence TEXT [--known-cost-micros N]` needs real evidence that the remote work ended. Without a complete cost the full reserved liability stays. Evidence must not contain tokens or user text. Lease age alone never proves completion or permits a refund.
+- `status` reads liability and capacity without changing anything. It also lists up to 50 open reservations, oldest first: ID, route, state, whether the slot is released, reserve, known cost, age, whether the lease expired and whether it was reconciled. `missing: true` marks an ID in the control document with no reservation record. It never shows the caller key. `status --monitor` logs only the counts.
+- `reconcile --reservation ID --terminal-evidence TEXT [--known-cost-micros N]` needs real evidence that the remote work ended. It is refused with `RESERVATION_RUNNING` until the lease ends (`LEASE_MS`, 330 seconds after admission), because until then the request can still run. Without a complete cost the full reserved liability stays. The evidence must have at least 20 characters and 3 different words and must not look like a credential (`evidenceAccepted` in `api/src/protection/ledger.js`). Only its hash is stored, but the text stays in shell history, so it must not contain tokens or user text. An expired lease shows only that the local request ended; it never proves that the provider stopped or permits a refund.
+- `clear-overshoot --evidence TEXT` clears the overshoot flag that blocks `resume`. It works only while admission is paused, needs evidence under the same rule, stores the time and the evidence hash, keeps all accounting and does not enable admission.
 - `resume` needs current verified pricing and no unsafe budget, overshoot or stale unresolved state. It adopts the verified pricing version; it never raises budgets or clears an overshoot.
 
-A known overshoot records the full charge, pauses admission and notifies the owner. After evidence-based recovery, an explicit reviewed control update may clear the overshoot flag; accounting history is never erased. A failed settlement leaves liability and capacity retained. Completed work with unknown billing may release capacity but keeps its financial liability; active and uncertain reservations are never deleted by TTL, and inactive records are kept 35 days after their accounting window closes (`RETENTION_MS`). Rollback is `pause` or the last verified secure release, never weakened checks.
+A refused command prints its code and a fixed message, never the evidence. A known overshoot records the full charge, pauses admission and notifies the owner. After evidence-based recovery, `clear-overshoot` clears the flag; accounting history is never erased. A failed settlement leaves liability and capacity retained. Completed work with unknown billing may release capacity but keeps its financial liability; active and uncertain reservations are never deleted by TTL, and inactive records are kept 35 days after their accounting window closes (`RETENTION_MS`). Rollback is `pause` or the last verified secure release, never weakened checks.
+
+### Recovering a stuck reservation
+
+Run each command from `api/` through `scripts/deploy-env.sh <environment>`.
+
+1. An alert names the problem: `Ledger failure`, `Stale uncertain capacity`, `Uncertain reservations` or `Reservation overshoot` ([alerts](environment-setup.md#monitoring-alerts-and-invoice-budget)). For an overshoot, go to step 5.
+2. Run `node scripts/protection-admin.js status` and find the reservation: an old `active` one, an `uncertain` one or a `missing` one. The logs carry the same ID ([diagnostics](operations.md#structured-diagnostics)): `ledger_outcome` with `rejected` and a `reservationId`, and `reservation_outcome` with `abandon_failed` or `settlement_failed`. An ID that `status` does not list holds nothing. A `missing` reservation means the ledger is damaged, and `reconcile` cannot release it: keep admission paused and repair the control document by a reviewed manual change.
+3. Wait until `leaseExpired` is `true`. Before that, `reconcile` refuses.
+4. Find out how the work ended, then reconcile:
+   - `abandon_failed`: the admission timed out, so no provider work ran. Reconcile with `--known-cost-micros 0` and cite the log entry as evidence. `reconcile` does not refund the caller's weight.
+   - The provider dashboard or the `usage` and `llm_call` logs give the full cost: reconcile with `--known-cost-micros`.
+   - The work ended but its cost is unknown: reconcile without a cost. This frees the slot and keeps the full reserve as spent. Reconcile again with the cost when the bill is known.
+   - The work can still be running at the provider: do not reconcile. Wait and check again.
+5. Overshoot: find the request that caused it (its `reservation_outcome` has `overshoot: true`), check its bill and decide whether the reserve needs a change. Then run `node scripts/protection-admin.js clear-overshoot --evidence "…"`.
+6. Run `status` again. When nothing that blocks `resume` remains, run `resume`.

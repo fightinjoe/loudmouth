@@ -3,22 +3,23 @@
 
 const { createRequire } = require('node:module');
 const path = require('node:path');
-const { createLedger } = require('../src/protection/ledger');
+const { createLedger, ProtectionError } = require('../src/protection/ledger');
 const { getPricingStatus } = require('../src/protection/policy');
 const apiRequire = createRequire(path.join(__dirname, '../src/package.json'));
 
 function parseArguments(argv) {
   const [command, ...rest] = argv;
-  if (!['init', 'pause', 'resume', 'status', 'reconcile'].includes(command)) {
-    throw new Error('Use init, pause, resume, status [--monitor], or reconcile --reservation ID --terminal-evidence TEXT [--known-cost-micros N].');
+  if (!['init', 'pause', 'resume', 'status', 'reconcile', 'clear-overshoot'].includes(command)) {
+    throw new Error('Use init, pause, resume, status [--monitor], reconcile --reservation ID --terminal-evidence TEXT [--known-cost-micros N], or clear-overshoot --evidence TEXT.');
   }
   const options = {};
   for (let i = 0; i < rest.length; i += 1) {
     const key = rest[i];
     if (key === '--monitor' && command === 'status' && options.monitor === undefined) {
       options.monitor = true;
-    } else if (command === 'reconcile' && ['--reservation', '--terminal-evidence', '--known-cost-micros'].includes(key)) {
-      if (Object.hasOwn(options, key) || !rest[i + 1] || rest[i + 1].startsWith('--')) throw new Error('Missing or repeated reconciliation argument.');
+    } else if ((command === 'reconcile' && ['--reservation', '--terminal-evidence', '--known-cost-micros'].includes(key))
+      || (command === 'clear-overshoot' && key === '--evidence')) {
+      if (Object.hasOwn(options, key) || !rest[i + 1] || rest[i + 1].startsWith('--')) throw new Error('Missing or repeated command argument.');
       options[key] = rest[++i];
     } else {
       throw new Error('Unsupported command argument.');
@@ -29,6 +30,7 @@ function parseArguments(argv) {
     if (options['--known-cost-micros'] !== undefined && (!/^\d+$/.test(options['--known-cost-micros'])
       || !Number.isSafeInteger(Number(options['--known-cost-micros'])))) throw new Error('Known cost must be a nonnegative integer in micro-USD.');
   }
+  if (command === 'clear-overshoot' && !options['--evidence']) throw new Error('Clearing an overshoot requires explicit evidence.');
   return { command, options };
 }
 
@@ -58,10 +60,14 @@ async function main(argv = process.argv.slice(2), environment = process.env) {
         ...(options['--known-cost-micros'] !== undefined ? { knownCostMicros: Number(options['--known-cost-micros']) } : {}),
       });
       // Never print caller keys or evidence, including in operator output.
-      result = { status: result.status, accountingState: result.accountingState,
+      result = { reservationId: options['--reservation'], status: result.status, accountingState: result.accountingState,
         concurrencyReleased: result.concurrencyReleased, reservedMicros: result.reservedMicros, knownCostMicros: result.knownCostMicros };
     } else if (command === 'status') {
-      result = await ledger.status({ monitor: options.monitor === true });
+      // Reservation IDs go to the operator only, never to the monitor log.
+      result = await ledger.status({ monitor: options.monitor === true, details: options.monitor !== true });
+    } else if (command === 'clear-overshoot') {
+      const control = await ledger.clearOvershoot({ evidence: options['--evidence'] });
+      result = { enabled: control.enabled, overshoot: control.overshoot, overshootClearedAt: control.overshootClearedAt };
     } else {
       const control = await ledger[command]();
       result = { enabled: control.enabled, dailyLimitMicros: control.dailyLimitMicros,
@@ -82,6 +88,8 @@ if (require.main === module) {
     // SDK errors may contain credentials or infrastructure detail; emit categories only.
     console.error(JSON.stringify({ event: monitor ? 'protection_monitor_failure' : 'protection_admin_failure',
       code: error.code && /^[A-Z_]+$/.test(error.code) ? error.code : 'OPERATOR_COMMAND_FAILED',
+      // Ledger messages are fixed text that never echoes operator input.
+      ...(error instanceof ProtectionError ? { error: error.message } : {}),
       ...(error.code ? {} : { error: 'Check explicit project selection, command arguments, pricing configuration and ADC permissions.' }) }));
     process.exitCode = 1;
   });

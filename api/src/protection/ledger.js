@@ -5,6 +5,8 @@ const { createHash, randomUUID } = require('node:crypto');
 const DAY_MS = 86_400_000;
 const LEASE_MS = 330_000;
 const RETENTION_MS = 35 * DAY_MS;
+// Operator status lists at most this many open reservations.
+const STATUS_LIST_LIMIT = 50;
 const ROUTES = new Set(['/context', '/phrasebook-title', '/phrasebook', '/phrase-breakdown', '/phrasebook-image']);
 const DEFAULT_CONTROL = Object.freeze({
   enabled: false,
@@ -26,6 +28,12 @@ class ProtectionError extends Error {
       CALLER_QUOTA: 'Your daily generation allowance is exhausted.',
       CALLER_CONCURRENCY: 'Please wait for your current generation to finish.',
       ADMISSION_UNAVAILABLE: 'Generation admission is temporarily unavailable.',
+      // Operator errors. These messages are fixed and never echo operator input.
+      EVIDENCE_REJECTED: 'Evidence must name its source in at least 20 characters and 3 different words, and must not contain credentials.',
+      RESERVATION_RUNNING: 'The reservation lease has not expired, so its request can still be running.',
+      RESERVATION_ABANDONED: 'The reservation was abandoned at admission and holds nothing.',
+      OVERSHOOT_NOT_SET: 'No overshoot is recorded.',
+      ADMISSION_NOT_PAUSED: 'Pause admission before clearing the overshoot.',
     };
     super(messages[code] || messages.ADMISSION_UNAVAILABLE);
     this.name = 'ProtectionError';
@@ -39,6 +47,34 @@ const integer = value => Number.isSafeInteger(value) && value >= 0;
 const positive = value => integer(value) && value > 0;
 const idsValid = value => Array.isArray(value) && value.every(id => typeof id === 'string' && id.length > 0) && new Set(value).size === value.length;
 const unavailable = () => new ProtectionError('ADMISSION_UNAVAILABLE', 503);
+// A timeout or client failure does not show whether the transaction committed.
+// A rejection thrown on purpose inside a transaction always means it did not.
+const commitUnknown = () => Object.assign(unavailable(), { commitUnknown: true });
+
+// Operator evidence is stored only as a hash, but the text stays in shell history.
+// It must say something checkable and must not carry credentials.
+const CREDENTIAL_PATTERNS = [
+  /\beyJ[A-Za-z0-9_-]{10,}/, // JWT or Firebase token
+  /\bbearer\s/i,
+  /\b(?:sk|pk|rk)-[A-Za-z0-9_-]{16,}/, // provider API keys
+  /\bAIza[0-9A-Za-z_-]{20,}/, // Google API keys
+];
+function evidenceAccepted(text) {
+  if (typeof text !== 'string') return false;
+  const trimmed = text.trim();
+  if (trimmed.length < 20 || text.length > 4096) return false;
+  const words = new Set((trimmed.toLowerCase().match(/[\p{L}\p{N}]+/gu) || []));
+  if (words.size < 3) return false;
+  if (CREDENTIAL_PATTERNS.some(pattern => pattern.test(trimmed))) return false;
+  // A long random run with mixed case and digits is a secret, not a reference.
+  // Lowercase hex such as a commit hash stays allowed.
+  return !(trimmed.match(/[A-Za-z0-9_+/=-]{40,}/g) || [])
+    .some(run => /[a-z]/.test(run) && /[A-Z]/.test(run) && /\d/.test(run));
+}
+function requireEvidence(text) {
+  if (!evidenceAccepted(text)) throw new ProtectionError('EVIDENCE_REJECTED', 400);
+  return createHash('sha256').update(text).digest('hex');
+}
 
 function windows(now) {
   const date = new Date(now);
@@ -94,7 +130,8 @@ function summarizeAttempts(attempts) {
 
 /** The injected db is a server Firestore client; never a browser SDK. */
 function createLedger({ db, projectId, pricing = () => ({ valid: false }), clock = Date.now,
-  logger = entry => console.log(JSON.stringify(entry)), idGenerator = randomUUID, transactionTimeoutMs = 4500 } = {}) {
+  logger = entry => console.log(JSON.stringify(entry)), idGenerator = randomUUID, transactionTimeoutMs = 4500,
+  abandonTimeoutMs = 3000 } = {}) {
   if (!db || typeof projectId !== 'string' || !projectId.trim()) throw new Error('An explicit projectId and Firestore client are required.');
   const controlRef = db.collection('protectionControl').doc('current');
   const budgets = db.collection('protectionBudgets');
@@ -112,18 +149,18 @@ function createLedger({ db, projectId, pricing = () => ({ valid: false }), clock
     try { logger(entry); } catch { /* Admission state remains authoritative. */ }
   }
 
-  async function transaction(operation) {
+  async function transaction(operation, timeoutMs = transactionTimeoutMs) {
     let timer;
     try {
-      // A timed-out transaction may still commit. Its reservation remains held,
-      // but this caller never receives admission and must not start provider work.
+      // A timed-out transaction may still commit. A timed-out reserve is abandoned
+      // (see `abandon`); its caller never receives admission and starts no provider work.
       return await Promise.race([
         db.runTransaction(operation, { maxAttempts: 3 }),
-        new Promise((_, reject) => { timer = setTimeout(() => reject(unavailable()), transactionTimeoutMs); }),
+        new Promise((_, reject) => { timer = setTimeout(() => reject(commitUnknown()), timeoutMs); }),
       ]);
     } catch (error) {
       if (error instanceof ProtectionError) throw error;
-      throw unavailable();
+      throw commitUnknown();
     } finally {
       clearTimeout(timer);
     }
@@ -187,15 +224,125 @@ function createLedger({ db, projectId, pricing = () => ({ valid: false }), clock
         tx.update(controlRef, { activeReservationIds: [...control.activeReservationIds, reservationId] });
         return { ...workPlan, ...record, reservationId };
       });
-      emit({ event: 'ledger_outcome', route: path, outcome: 'accepted', reservedMicros: workPlan.reserveMicros, durationMs: Math.max(0, clock() - startedAt) });
+      emit({ event: 'ledger_outcome', route: path, outcome: 'accepted', reservationId, reservedMicros: workPlan.reserveMicros, durationMs: Math.max(0, clock() - startedAt) });
       return reservation;
     } catch (error) {
-      emit({ event: 'ledger_outcome', route: path, outcome: 'rejected', code: error.code || 'ADMISSION_UNAVAILABLE', durationMs: Math.max(0, clock() - startedAt) });
+      const code = error.code || 'ADMISSION_UNAVAILABLE';
+      // Every unavailable rejection logs its ID. A rejection decided inside the transaction commits
+      // nothing; a timeout or client failure may still commit (a late or unclear commit), so only
+      // that reservation is abandoned. durationMs is the admission decision, before the abandon step.
+      emit({ event: 'ledger_outcome', route: path, outcome: 'rejected', code, ...(code === 'ADMISSION_UNAVAILABLE' ? { reservationId } : {}), durationMs: Math.max(0, clock() - startedAt) });
+      if (error.commitUnknown === true) await abandon({ reservationId, callerKey, createdAt: startedAt, route: path });
       throw error;
     }
   }
 
-  async function finish({ reservationId, attempts, now, evidence, operator = false, knownCostMicros }) {
+  // The ID of a failed reserve never reaches its caller, so no provider work runs under it and
+  // zero is its true cost. One transaction either releases a reservation that did commit, or
+  // writes an `abandoned` marker that makes a later commit of it fail (reserve rejects any prior
+  // record that is not active). Firestore serializes the two on the reservation document.
+  async function abandon({ reservationId, callerKey, createdAt, route }) {
+    try {
+      const result = await finishTransaction({ reservationId, abandon: { callerKey, createdAt },
+        outcome: { terminal: true, usageComplete: true, knownCostMicros: 0 }, finishedAt: timestamp() });
+      emit({ event: 'reservation_outcome', route, outcome: 'abandoned', admission: result.abandonOutcome, reservationId });
+    } catch {
+      // The operator finds the ID here and in `status`, and reconciles it with zero cost.
+      emit({ event: 'reservation_outcome', route, outcome: 'abandon_failed', code: 'ADMISSION_UNAVAILABLE', reservationId });
+    }
+  }
+
+  async function finishTransaction({ reservationId, outcome, finishedAt, operator = false, knownCostMicros, evidenceHash, abandon: abandoning }) {
+    return transaction(async tx => {
+      const ref = reservations.doc(reservationId);
+      const snapshot = await tx.get(ref);
+      if (!snapshot.exists) {
+        if (!abandoning) throw unavailable();
+        tx.create(ref, { status: 'abandoned', accountingState: 'none', createdAt: abandoning.createdAt,
+          abandonedAt: finishedAt, deleteAfter: new Date(finishedAt + RETENTION_MS) });
+        return { status: 'abandoned', reservationId, abandonOutcome: 'prevented' };
+      }
+      const record = snapshot.data();
+      if (record.status === 'abandoned') {
+        if (abandoning) return { ...record, reservationId, abandonOutcome: 'prevented' };
+        if (operator) throw new ProtectionError('RESERVATION_ABANDONED', 409);
+        throw unavailable();
+      }
+      // Abandon only this caller's fresh admission; never any other record.
+      if (abandoning && (record.status !== 'active' || record.accountingState !== 'reserved'
+        || record.callerKey !== abandoning.callerKey || record.createdAt !== abandoning.createdAt)) {
+        return { ...record, reservationId, abandonOutcome: 'none' };
+      }
+      // Operator reconciliation is authoritative over a process waking up late.
+      if (record.accountingState === 'settled' || (!operator && record.reconciledAt !== undefined)) return { ...record, reservationId };
+      if (operator && record.reconciledAt !== undefined && knownCostMicros === undefined) return { ...record, reservationId };
+      // Within its lease the request can still be running and billing: never close it from outside.
+      if (operator && !(Number.isFinite(record.leaseExpiresAt) && finishedAt >= record.leaseExpiresAt)) {
+        throw new ProtectionError('RESERVATION_RUNNING', 409);
+      }
+      if (record.accountingState !== 'reserved' || !positive(record.reservedMicros)
+        || !Number.isFinite(record.dayEnd) || !Number.isFinite(record.monthEnd)) throw unavailable();
+      const callerRef = callers.doc(record.callerKey);
+      const [controlSnap, callerSnap, daySnap, monthSnap] = await tx.getAll(controlRef, callerRef, budgets.doc(record.dayKey), budgets.doc(record.monthKey));
+      const control = controlSnap.exists ? controlSnap.data() : null;
+      const caller = callerSnap.exists ? callerSnap.data() : null;
+      if (!control || !idsValid(control.activeReservationIds)
+        || (!record.concurrencyReleased && (!caller || !idsValid(caller.activeReservationIds)))) throw unavailable();
+      const day = readBudget(daySnap);
+      const month = readBudget(monthSnap);
+      const cost = Math.max(record.knownCostMicros || 0, outcome.knownCostMicros);
+      const complete = outcome.terminal && outcome.usageComplete;
+      const release = outcome.terminal && !record.concurrencyReleased;
+      if (!record.concurrencyReleased && (!control.activeReservationIds.includes(reservationId)
+        || !caller.activeReservationIds.includes(reservationId))) throw unavailable();
+      if (complete) {
+        if (day.reservedMicros < record.reservedMicros || month.reservedMicros < record.reservedMicros) throw unavailable();
+        const update = budget => {
+          const settledMicros = budget.settledMicros + cost;
+          if (!integer(settledMicros)) throw unavailable();
+          return { ...budget, reservedMicros: budget.reservedMicros - record.reservedMicros, settledMicros };
+        };
+        tx.set(budgets.doc(record.dayKey), budgetWrite(update(day), record.dayEnd));
+        tx.set(budgets.doc(record.monthKey), budgetWrite(update(month), record.monthEnd));
+      }
+      const uncertainDelta = (complete ? 0 : 1) - (record.status === 'uncertain' ? 1 : 0);
+      const uncertainReservationCount = (control.uncertainReservationCount || 0) + uncertainDelta;
+      if (!integer(uncertainReservationCount)) throw unavailable();
+      const controlUpdate = { uncertainReservationCount };
+      // An abandoned admission ran no work, so its weight goes back, but only into the day that
+      // charged it: after the caller's day changed, the new day's count is left alone.
+      const weightRefunded = abandoning && caller && caller.day === record.dayKey.slice('day-'.length)
+        && positive(record.weight) && integer(caller.usedWeight) ? Math.min(record.weight, caller.usedWeight) : 0;
+      if (release) {
+        controlUpdate.activeReservationIds = control.activeReservationIds.filter(id => id !== reservationId);
+        const activeReservationIds = caller.activeReservationIds.filter(id => id !== reservationId);
+        const callerDayEnd = windows(Date.parse(`${caller.day}T00:00:00Z`)).dayEnd;
+        tx.update(callerRef, { activeReservationIds, ...(weightRefunded ? { usedWeight: caller.usedWeight - weightRefunded } : {}),
+          deleteAfter: activeReservationIds.length ? null : new Date(callerDayEnd + RETENTION_MS) });
+      }
+      if (cost > record.reservedMicros) {
+        controlUpdate.enabled = false;
+        controlUpdate.overshoot = true;
+        controlUpdate.pauseReason = 'RESERVATION_OVERSHOOT';
+      }
+      if (Object.keys(controlUpdate).length) tx.update(controlRef, controlUpdate);
+      const updated = {
+        ...record,
+        knownCostMicros: cost,
+        status: complete ? 'settled' : 'uncertain',
+        accountingState: complete ? 'settled' : 'reserved',
+        concurrencyReleased: record.concurrencyReleased || release,
+        updatedAt: finishedAt,
+        deleteAfter: complete ? new Date(Math.max(record.monthEnd, finishedAt) + RETENTION_MS) : null,
+        ...(operator ? { reconciledAt: finishedAt, terminalEvidenceHash: evidenceHash } : {}),
+        ...(abandoning ? { abandonedAt: finishedAt, weightRefunded } : {}),
+      };
+      tx.set(ref, updated);
+      return { ...updated, reservationId, ...(abandoning ? { abandonOutcome: 'released' } : {}) };
+    }, abandoning ? abandonTimeoutMs : transactionTimeoutMs);
+  }
+
+  async function finish({ reservationId, attempts, now, evidenceHash, operator = false, knownCostMicros }) {
     const finishedAt = timestamp(now);
     if (typeof reservationId !== 'string' || !reservationId || reservationId.includes('/')) throw unavailable();
     const outcome = operator ? {
@@ -203,85 +350,40 @@ function createLedger({ db, projectId, pricing = () => ({ valid: false }), clock
     } : summarizeAttempts(attempts);
     if (!integer(outcome.knownCostMicros)) throw unavailable();
     try {
-      const result = await transaction(async tx => {
-        const ref = reservations.doc(reservationId);
-        const snapshot = await tx.get(ref);
-        if (!snapshot.exists) throw unavailable();
-        const record = snapshot.data();
-        // Operator reconciliation is authoritative over a process waking up late.
-        if (record.accountingState === 'settled' || (!operator && record.reconciledAt !== undefined)) return { ...record, reservationId };
-        if (operator && record.reconciledAt !== undefined && knownCostMicros === undefined) return { ...record, reservationId };
-        if (record.accountingState !== 'reserved' || !positive(record.reservedMicros)
-          || !Number.isFinite(record.dayEnd) || !Number.isFinite(record.monthEnd)) throw unavailable();
-        const callerRef = callers.doc(record.callerKey);
-        const [controlSnap, callerSnap, daySnap, monthSnap] = await tx.getAll(controlRef, callerRef, budgets.doc(record.dayKey), budgets.doc(record.monthKey));
-        const control = controlSnap.exists ? controlSnap.data() : null;
-        const caller = callerSnap.exists ? callerSnap.data() : null;
-        if (!control || !idsValid(control.activeReservationIds)
-          || (!record.concurrencyReleased && (!caller || !idsValid(caller.activeReservationIds)))) throw unavailable();
-        const day = readBudget(daySnap);
-        const month = readBudget(monthSnap);
-        const cost = Math.max(record.knownCostMicros || 0, outcome.knownCostMicros);
-        const complete = outcome.terminal && outcome.usageComplete;
-        const release = outcome.terminal && !record.concurrencyReleased;
-        if (!record.concurrencyReleased && (!control.activeReservationIds.includes(reservationId)
-          || !caller.activeReservationIds.includes(reservationId))) throw unavailable();
-        if (complete) {
-          if (day.reservedMicros < record.reservedMicros || month.reservedMicros < record.reservedMicros) throw unavailable();
-          const update = budget => {
-            const settledMicros = budget.settledMicros + cost;
-            if (!integer(settledMicros)) throw unavailable();
-            return { ...budget, reservedMicros: budget.reservedMicros - record.reservedMicros, settledMicros };
-          };
-          tx.set(budgets.doc(record.dayKey), budgetWrite(update(day), record.dayEnd));
-          tx.set(budgets.doc(record.monthKey), budgetWrite(update(month), record.monthEnd));
-        }
-        const uncertainDelta = (complete ? 0 : 1) - (record.status === 'uncertain' ? 1 : 0);
-        const uncertainReservationCount = (control.uncertainReservationCount || 0) + uncertainDelta;
-        if (!integer(uncertainReservationCount)) throw unavailable();
-        const controlUpdate = { uncertainReservationCount };
-        if (release) {
-          controlUpdate.activeReservationIds = control.activeReservationIds.filter(id => id !== reservationId);
-          const activeReservationIds = caller.activeReservationIds.filter(id => id !== reservationId);
-          const callerDayEnd = windows(Date.parse(`${caller.day}T00:00:00Z`)).dayEnd;
-          tx.update(callerRef, { activeReservationIds, deleteAfter: activeReservationIds.length ? null : new Date(callerDayEnd + RETENTION_MS) });
-        }
-        if (cost > record.reservedMicros) {
-          controlUpdate.enabled = false;
-          controlUpdate.overshoot = true;
-          controlUpdate.pauseReason = 'RESERVATION_OVERSHOOT';
-        }
-        if (Object.keys(controlUpdate).length) tx.update(controlRef, controlUpdate);
-        const updated = {
-          ...record,
-          knownCostMicros: cost,
-          status: complete ? 'settled' : 'uncertain',
-          accountingState: complete ? 'settled' : 'reserved',
-          concurrencyReleased: record.concurrencyReleased || release,
-          updatedAt: finishedAt,
-          deleteAfter: complete ? new Date(Math.max(record.monthEnd, finishedAt) + RETENTION_MS) : null,
-          ...(operator ? { reconciledAt: finishedAt, terminalEvidenceHash: createHash('sha256').update(evidence).digest('hex') } : {}),
-        };
-        tx.set(ref, updated);
-        return { ...updated, reservationId };
-      });
-      emit({ event: 'reservation_outcome', route: result.route, outcome: result.status,
+      const result = await finishTransaction({ reservationId, outcome, finishedAt, operator, knownCostMicros, evidenceHash });
+      emit({ event: 'reservation_outcome', route: result.route, outcome: result.status, reservationId,
         accountingState: result.accountingState, concurrencyReleased: result.concurrencyReleased,
         reservedMicros: result.reservedMicros, knownCostMicros: result.knownCostMicros,
         overshoot: result.knownCostMicros > result.reservedMicros });
       return result;
     } catch (error) {
-      emit({ event: 'reservation_outcome', outcome: 'ADMISSION_UNAVAILABLE' });
+      // Only a ledger failure is ADMISSION_UNAVAILABLE; an operator command refused by a guard is not.
+      emit({ event: 'reservation_outcome', outcome: error.code || 'ADMISSION_UNAVAILABLE', reservationId });
       throw error;
     }
   }
 
-  const settle = args => finish(args || {});
+  const settle = args => finish({ ...args, operator: false, evidenceHash: undefined });
 
   async function reconcile({ reservationId, terminalEvidence, knownCostMicros, now } = {}) {
-    if (typeof terminalEvidence !== 'string' || !terminalEvidence.trim() || terminalEvidence.length > 4096
-      || (knownCostMicros !== undefined && !integer(knownCostMicros))) throw new Error('Reconciliation requires terminal evidence and an optional complete nonnegative integer cost.');
-    return finish({ reservationId, knownCostMicros, now, operator: true, evidence: terminalEvidence });
+    const evidenceHash = requireEvidence(terminalEvidence);
+    if (knownCostMicros !== undefined && !integer(knownCostMicros)) throw unavailable();
+    return finish({ reservationId, knownCostMicros, now, operator: true, evidenceHash });
+  }
+
+  // Clears the overshoot flag that blocks `resume`. It never enables admission or changes accounting.
+  async function clearOvershoot({ evidence, now } = {}) {
+    const evidenceHash = requireEvidence(evidence);
+    const at = timestamp(now);
+    return transaction(async tx => {
+      const snapshot = await tx.get(controlRef);
+      const control = snapshot.exists ? snapshot.data() : null;
+      if (!control || control.overshoot !== true) throw new ProtectionError('OVERSHOOT_NOT_SET', 409);
+      if (control.enabled !== false) throw new ProtectionError('ADMISSION_NOT_PAUSED', 409);
+      const update = { overshoot: false, overshootClearedAt: at, overshootEvidenceHash: evidenceHash };
+      tx.update(controlRef, update);
+      return { ...control, ...update };
+    });
   }
 
   async function init({ now } = {}) {
@@ -330,7 +432,19 @@ function createLedger({ db, projectId, pricing = () => ({ valid: false }), clock
     });
   }
 
-  async function status({ now, monitor = false } = {}) {
+  // One operator line per open reservation. It never includes the caller key.
+  function describe(reservationId, record, at) {
+    if (!record) return { reservationId, missing: true };
+    return {
+      reservationId, route: record.route, status: record.status, accountingState: record.accountingState,
+      concurrencyReleased: record.concurrencyReleased === true, reservedMicros: record.reservedMicros,
+      knownCostMicros: record.knownCostMicros, ageSeconds: Math.max(0, Math.floor((at - record.createdAt) / 1000)),
+      leaseExpired: !(record.leaseExpiresAt > at), reconciled: record.reconciledAt !== undefined,
+    };
+  }
+
+  // `details` adds the open reservations for the operator CLI; the monitor log stays numeric.
+  async function status({ now, monitor = false, details = false } = {}) {
     const at = timestamp(now);
     const window = windows(at);
     try {
@@ -343,7 +457,10 @@ function createLedger({ db, projectId, pricing = () => ({ valid: false }), clock
         const activeIds = control?.activeReservationIds;
         if (control && !idsValid(activeIds)) throw unavailable();
         const active = activeIds?.length ? await tx.getAll(...activeIds.map(id => reservations.doc(id))) : [];
-        return { control, day, month, active: active.map(snapshot => snapshot.exists ? snapshot.data() : null) };
+        // Uncertain reservations that released their slots are in no ID list; only this query finds them.
+        const open = details ? (await tx.get(reservations.where('accountingState', '==', 'reserved').limit(STATUS_LIST_LIMIT + 1))).docs : [];
+        return { control, day, month, active: active.map(snapshot => snapshot.exists ? snapshot.data() : null),
+          activeIds: activeIds || [], open: open.map(snapshot => [snapshot.id, snapshot.data()]) };
       }, { readOnly: true });
       const price = await pricing({ now: at });
       const dailyLimitMicros = state.control?.dailyLimitMicros || 0;
@@ -364,33 +481,20 @@ function createLedger({ db, projectId, pricing = () => ({ valid: false }), clock
         overshoot: state.control?.overshoot === true,
       };
       if (monitor) emit(report);
-      return report;
+      if (!details) return report;
+      const listed = new Map(state.activeIds.map((id, index) => [id, state.active[index]]));
+      for (const [id, record] of state.open) if (!listed.has(id)) listed.set(id, record);
+      const reservationsList = [...listed].map(([id, record]) => describe(id, record, at))
+        .sort((a, b) => (b.ageSeconds ?? Infinity) - (a.ageSeconds ?? Infinity));
+      return { ...report, reservations: reservationsList.slice(0, STATUS_LIST_LIMIT),
+        reservationsTruncated: reservationsList.length > STATUS_LIST_LIMIT || state.open.length > STATUS_LIST_LIMIT };
     } catch {
       if (monitor) emit({ event: 'protection_monitor_failure', code: 'ADMISSION_UNAVAILABLE' });
       throw unavailable();
     }
   }
 
-  return { reserve, settle, init, pause, resume, status, reconcile };
+  return { reserve, settle, init, pause, resume, status, reconcile, clearOvershoot };
 }
 
-// Runtime entry points are lazy so importing the module does not initialize ADC.
-let defaultLedger;
-function getDefaultLedger() {
-  if (!defaultLedger) {
-    const projectId = process.env.FIREBASE_PROJECT_ID || process.env.GCP_PROJECT_ID;
-    if (!projectId) throw unavailable();
-    const { getApps, initializeApp, applicationDefault } = require('firebase-admin/app');
-    const { getFirestore } = require('firebase-admin/firestore');
-    const app = getApps().find(candidate => candidate.options.projectId === projectId)
-      || initializeApp({ projectId, credential: applicationDefault() }, 'protection-ledger');
-    defaultLedger = createLedger({ db: getFirestore(app), projectId });
-  }
-  return defaultLedger;
-}
-
-module.exports = {
-  createLedger, ProtectionError, DEFAULT_CONTROL, LEASE_MS,
-  reserve: args => getDefaultLedger().reserve(args),
-  settle: args => getDefaultLedger().settle(args),
-};
+module.exports = { createLedger, ProtectionError, DEFAULT_CONTROL, LEASE_MS, evidenceAccepted };

@@ -12,6 +12,7 @@ Decided work that is not done yet, grouped into milestones. Each milestone page 
 
 | Date       | Status  | Description                                                                                                                                                                          | Details                              |
 | ---------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------ |
+| 2026-12-01 | planned | **Launch: Busy Beetle**<br>second public launch: iOS app and store listings, business model and growth, public-launch hardening                                                      | [details](busy-beetle.md)            |
 | 2026-11-12 | planned | **Launch: Antsy Aphid**<br>first public launch: web and iOS clients; API protection, staging, monitoring and generation reliability; launch plan; business model, privacy and naming | [details](antsy-aphid.md)            |
 | 2026-11-12 | planned | **Backlog**<br>decided work without a milestone                                                                                                                                      | [details](backlog.md)                |
 # Complete

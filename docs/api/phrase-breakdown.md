@@ -2,8 +2,8 @@
 kind: spec
 status: current
 summary: "POST /phrase-breakdown contract: exact-source contextual chunks, dictionary Words and Word/Chunk save targets."
-sources: [api/src/phrase-breakdown/index.js, api/src/phrase-breakdown/prompt.js, api/src/phrase-breakdown/prompt.txt, api/src/schema/index.ts, api/src/reading.js]
-verified: 2026-11-27
+sources: [api/src/phrase-breakdown/index.js, api/src/phrase-breakdown/prompt.js, api/src/phrase-breakdown/prompt.txt, api/src/schema/index.ts, api/src/reading.js, api/src/protection/body.js]
+verified: 2026-11-30
 ---
 
 # POST /phrase-breakdown
@@ -148,6 +148,7 @@ These IDs name logical checkpoints, not an additional log emitted for every row.
 
 ## Known implementation gaps
 
+- The request body limit is the API's 64 KiB maximum (`BODY_LIMITS` in `api/src/protection/body.js`), but the field checks do not bound the total size: reading annotations and the `ref` IDs have no length limit. A field-valid request can therefore be refused with 413; for example, a 2,000-unit Japanese snapshot with one reading token per character is about 73 KB. Real cards are far smaller.
 - Successful usage `failureLevel` is currently derived from whether `flags` is nonempty; it does not individually report every pronunciation normalization or safe equivalence fallback. Such shaping must not be described as an emitted warning when none is recorded.
 
 ## Implementation references

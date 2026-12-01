@@ -10,6 +10,7 @@ const { loadProtectionConfig, firebaseApp, header, verifyIdentity, failure } = r
 const { parseRouteInput, buildWorkPlan } = require('./protection/policy');
 const { createLedger } = require('./protection/ledger');
 const { runWithWork, wrapRegistry, trackedFetch } = require('./protection/work');
+const { BODY_LIMITS, readJsonBody } = require('./protection/body');
 const log = require('./log');
 
 getBackendName();
@@ -22,6 +23,25 @@ const HANDLERS = {
   '/phrasebook-image': handlePhrasebookImage,
 };
 
+// Holds a handler's response until the reservation is settled. With request-based CPU, Cloud Run
+// throttles the CPU once the response is sent, and the Functions Framework exits at once on SIGTERM,
+// so settlement after the response could stall or be lost.
+// The first response wins, as on a real response; headers still go straight to `res`.
+function holdResponse(res) {
+  const original = { json: res.json, send: res.send };
+  let held;
+  res.json = function json(body) { held ??= { method: 'json', status: this.statusCode, body }; return this; };
+  res.send = function send(body) { held ??= { method: 'send', status: this.statusCode, body }; return this; };
+  const restore = () => { res.json = original.json; res.send = original.send; };
+  return {
+    get held() { return held !== undefined; },
+    release() {
+      restore();
+      if (held && !res.headersSent && !res.destroyed) res.status(held.status)[held.method](held.body);
+    },
+  };
+}
+
 // Injection is an in-process seam for tests and the development launcher (dev.js);
 // this module never selects it from headers or environment.
 function createTranslate(dependencies = {}) {
@@ -31,14 +51,14 @@ function createTranslate(dependencies = {}) {
   const emit = dependencies.log || log.info;
   // Cloud Run's trace ID ties these events to the platform request log; local requests get a fresh UUID.
   return (req, res) => log.withRequest(
-    { requestId: req.get?.('X-Cloud-Trace-Context')?.split('/')[0] || randomUUID() },
+    { requestId: header(req, 'X-Cloud-Trace-Context').split('/')[0] || randomUUID() },
     () => translate(req, res),
   );
   async function translate(req, res) {
     const startedAt = Date.now();
     const path = req.path || '/';
     const route = Object.hasOwn(HANDLERS, path) ? path : 'unknown';
-    let reservation, work, activeLedger;
+    let reservation, work, activeLedger, response;
     const controller = new AbortController();
     const disconnect = () => { if (!res.writableEnded) controller.abort(); };
     req.once?.('aborted', disconnect);
@@ -56,10 +76,8 @@ function createTranslate(dependencies = {}) {
       if (!Object.hasOwn(HANDLERS, path)) return res.status(404).json({ error: 'Unknown path', code: 'NOT_FOUND' });
       if (req.method === 'OPTIONS') return res.status(204).send('');
       if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed', code: 'METHOD_NOT_ALLOWED' });
-      const encoding = header(req, 'Content-Encoding').toLowerCase();
-      if (encoding && encoding !== 'identity') throw failure(415, 'UNSUPPORTED_MEDIA_TYPE', 'Content encoding is not supported.');
-      if (req.rawBody && req.rawBody.byteLength > 65536) throw failure(413, 'PAYLOAD_TOO_LARGE', 'Request exceeds 64 KiB.');
-      if (!/^application\/json(?:\s*;|$)/i.test(header(req, 'Content-Type'))) throw failure(415, 'UNSUPPORTED_MEDIA_TYPE', 'JSON content is required.');
+      // The body is read here, after the method checks and before identity, within the route's byte limit.
+      req.body = await readJsonBody(req, BODY_LIMITS[path]);
       if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body) || Buffer.isBuffer(req.body)) throw failure(400, 'INVALID_REQUEST', 'A JSON object is required.');
       const identity = await (dependencies.verifyIdentity || verifyIdentity)(req, config);
       const parsed = parseRouteInput(path, req.body);
@@ -68,6 +86,7 @@ function createTranslate(dependencies = {}) {
       if (controller.signal.aborted) return;
       activeLedger = dependencies.ledger || (ledger ||= createLedger({ db: getFirestore(firebaseApp(config)), projectId: config.projectId }));
       reservation = await activeLedger.reserve({ uid: identity.uid, path, workPlan, now: Date.now() });
+      response = holdResponse(res);
       emit({ event: 'admission_outcome', route, outcome: 'accepted', platform: identity.platform, durationMs: Date.now() - startedAt });
       // Admission time counts against the outer deadline, including a suspended process.
       const remaining = Math.min(245000, workPlan.deadlineMs) - (Date.now() - startedAt);
@@ -88,9 +107,11 @@ function createTranslate(dependencies = {}) {
       const code = error.code && /^[A-Z_]+$/.test(error.code) ? error.code : 'ADMISSION_UNAVAILABLE';
       const retryAfterSeconds = Number.isFinite(error.retryAfterSeconds) ? Math.max(1, Math.ceil(error.retryAfterSeconds)) : status === 503 ? 30 : undefined;
       if (![401, 403].includes(status) || Math.random() < 0.01) emit({ event: 'admission_outcome', route, outcome: 'rejected', code, status, sampled: [401, 403].includes(status), durationMs: Date.now() - startedAt });
-      if (!res.headersSent && !res.destroyed) {
+      if (!res.headersSent && !res.destroyed && !response?.held) {
+        // Close rather than drain a body that was refused before it was fully received.
+        if (req.complete === false) res.setHeader('Connection', 'close');
         if (retryAfterSeconds) res.setHeader('Retry-After', String(retryAfterSeconds));
-        const messages = { 400: 'Invalid request input.', 401: 'A verified session is required.', 403: 'App or origin verification failed.', 413: 'Request exceeds 64 KiB.', 415: 'JSON with identity content encoding is required.', 429: 'Generation allowance is temporarily unavailable.', 502: 'Generation could not complete.', 503: 'Generation is paused or temporarily unavailable.' };
+        const messages = { 400: 'Invalid request input.', 401: 'A verified session is required.', 403: 'App or origin verification failed.', 413: 'Request body is too large.', 415: 'UTF-8 JSON without content encoding is required.', 429: 'Generation allowance is temporarily unavailable.', 502: 'Generation could not complete.', 503: 'Generation is paused or temporarily unavailable.' };
         res.status(status).json({ error: messages[status] || 'Generation could not complete.', code, ...(retryAfterSeconds ? { retryAfterSeconds } : {}) });
       }
     } finally {
@@ -101,9 +122,11 @@ function createTranslate(dependencies = {}) {
         try {
           await activeLedger.settle({ reservationId: reservation.reservationId, attempts: work ? work.snapshot() : { items: [], knownCostMicros: 0, usageComplete: true, unresolved: false, terminal: true }, now: Date.now() });
         } catch {
-          emit({ event: 'reservation_outcome', route, outcome: 'settlement_failed', status: 'uncertain' });
+          // The work is done, so the response is still sent. The operator reconciles this ID.
+          emit({ event: 'reservation_outcome', route, outcome: 'settlement_failed', status: 'uncertain', reservationId: reservation.reservationId });
         }
       }
+      try { response?.release(); } catch { /* The connection is already gone. */ }
     }
   }
 }

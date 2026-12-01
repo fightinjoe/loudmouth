@@ -92,12 +92,14 @@ async function main() {
     ['Monthly admission 80%', 'jsonPayload.event="protection_monitor" AND jsonPayload.monthlyUtilization>=0.8'],
     ['Reservation overshoot', '(jsonPayload.event="protection_monitor" OR jsonPayload.event="reservation_outcome") AND jsonPayload.overshoot=true'],
     ['Stale uncertain capacity', 'jsonPayload.event="protection_monitor" AND jsonPayload.staleReservations>0'],
+    // Unknown-cost work frees its slot but keeps its reserve; no stale count shows it.
+    ['Uncertain reservations', 'jsonPayload.event="protection_monitor" AND jsonPayload.uncertainReservations>0'],
     ['Ledger failure', 'jsonPayload.code="ADMISSION_UNAVAILABLE" OR jsonPayload.outcome="ADMISSION_UNAVAILABLE" OR jsonPayload.event="protection_monitor_failure" OR (jsonPayload.event="reservation_outcome" AND jsonPayload.outcome="settlement_failed")'],
   ].map(([title, filter]) => ({ displayName: `API protection: ${title}`, conditions: [{ displayName: title, conditionMatchedLog: { filter: `(${sourceFilter}) AND (${filter})` } }], alertStrategy: { notificationRateLimit: { period: '300s' }, autoClose: '1800s' } }));
   alertDefinitions.push({ displayName: 'API protection: Monitor missing', conditions: [{ displayName: 'No successful monitor observation in five minutes', conditionAbsent: { filter: 'metric.type="logging.googleapis.com/user/protection_monitor_heartbeat" AND resource.type="cloud_run_job"', duration: '300s', aggregations: [{ alignmentPeriod: '60s', perSeriesAligner: 'ALIGN_SUM', crossSeriesReducer: 'REDUCE_SUM' }], trigger: { count: 1 } } }], alertStrategy: { autoClose: '1800s' } });
   for (const definition of alertDefinitions) {
     const previous = policies.find(policy => policy.displayName === definition.displayName);
-    const policy = { ...definition, combiner: 'OR', enabled: true, notificationChannels: [channel], documentation: { mimeType: 'text/markdown', content: `Pause admission with operator CLI; never disable authentication or refund unknown work. Owners (budget/privacy/incident): ${owners.join(' / ')}. See repository docs/api/operations.md (Control and recovery).` } };
+    const policy = { ...definition, combiner: 'OR', enabled: true, notificationChannels: [channel], documentation: { mimeType: 'text/markdown', content: `Pause admission with operator CLI; never disable authentication or refund unknown work. Owners (budget/privacy/incident): ${owners.join(' / ')}. See repository docs/api/deployment.md (Control and recovery).` } };
     if (previous) policy.name = previous.name;
     await api('monitoring.googleapis.com', previous ? `v3/${previous.name}` : policyRoot, previous ? 'PATCH' : 'POST', policy);
   }

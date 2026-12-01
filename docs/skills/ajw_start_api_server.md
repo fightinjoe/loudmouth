@@ -3,7 +3,7 @@ kind: skill
 status: current
 summary: Start the local API dev server for the current checkout or a worktree in a placed tmux pane, verify it is listening and report its URLs.
 sources: [scripts/dev-server.py, scripts/tmux-server.sh, api/src/dev.js]
-verified: 2026-11-17
+verified: 2026-11-30
 ---
 
 # Start the API server
@@ -20,7 +20,7 @@ python3 scripts/dev-server.py api [--checkout <dir>] [--timeout <seconds>]
 
 Run it from the repository root of the checkout to serve, or pass `--checkout` with the worktree path. The script:
 
-1. Reads the port from `api/.env.local` (`PORT`; a worktree gets `XYZ1` from [`/add_worktree`](add_worktree.md)), then `api/.env`, else the Functions Framework default 8080. Only the `PORT` line is read; credentials are never printed.
+1. Reads the port from `api/.env.local` (`PORT`; a worktree gets `XYZ1` from [`/add_worktree`](add_worktree.md)), then `api/.env`, else the API server default 8080 (`api/src/server.js`). Only the `PORT` line is read; credentials are never printed.
 2. Reuses a server of this checkout already listening on that port. A port held by any other process is an error; it never stops that process. Report the owner and ask the user.
 3. Otherwise opens a pane with `scripts/tmux-server.sh` in the window of a tmux pane that belongs to the checkout (normally its OMP pane), else in your own window: below the bottom-right pane, or as a new right-hand column. It runs `npm run dev` in `api/src`, which builds the shared schema (`predev`) and loads `api/.env` then `api/.env.local` ([API operations](../api/operations.md#local-development)).
 4. Waits until a process from this checkout listens on the port, then prints the localhost, `tiny` and LAN URLs.

@@ -1,13 +1,15 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
+const { Readable } = require('node:stream');
 const { createTranslate } = require('../index');
 const { loadProtectionConfig } = require('../protection/identity');
 const { localProtection, isLocalOrigin } = require('../../dev/local-protection');
 const { configuration } = require('../../scripts/deployment-config');
 
-function request(overrides = {}) {
-  return Object.assign(new EventEmitter(), { method: 'POST', path: '/phrasebook-title', body: { seed: 'ordering vegan food' }, headers: { 'content-type': 'application/json' }, ...overrides });
+// The router reads the body from the request stream.
+function request({ body = { seed: 'ordering vegan food' }, ...overrides } = {}) {
+  return Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]), { method: 'POST', path: '/phrasebook-title', headers: { 'content-type': 'application/json' }, ...overrides });
 }
 function response() {
   return Object.assign(new EventEmitter(), { headers: {}, statusCode: 200, setHeader(k, v) { this.headers[k] = v; }, status(code) { this.statusCode = code; return this; }, json(body) { this.body = body; this.headersSent = true; this.writableEnded = true; return this; }, send(body) { return this.json(body); } });

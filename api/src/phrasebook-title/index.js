@@ -63,9 +63,9 @@ async function performPhrasebookTitle(
     );
   } catch (err) {
     if (err instanceof PhrasebookTitleTimeoutError) {
-      log.error({ event: 'llm_timeout', route: 'phrasebook-title', llm: backendName, error: err.message, failureLevel: 2 });
+      log.error({ event: 'llm_timeout', route: 'phrasebook-title', llm: backendName, ...log.errorFields(err, 'timeout'), failureLevel: 2 });
     } else {
-      log.error({ event: 'llm_error', route: 'phrasebook-title', llm: backendName, error: err.message, stack: err.stack, failureLevel: 2 });
+      log.error({ event: 'llm_error', route: 'phrasebook-title', llm: backendName, ...log.errorFields(err), failureLevel: 2 });
     }
     const wrapped = new Error('LLM request failed');
     wrapped.status = 502;
@@ -77,7 +77,7 @@ async function performPhrasebookTitle(
   try {
     result = validatePhrasebookTitleResponse(reply.text);
   } catch (err) {
-    log.error({ event: 'validation_error', route: 'phrasebook-title', llm: backendName, raw: reply.text, error: err.message, failureLevel: 2 });
+    log.error({ event: 'validation_error', route: 'phrasebook-title', llm: backendName, rawBytes: log.byteLength(reply.text), ...log.errorFields(err, 'schema'), failureLevel: 2 });
     const wrapped = new Error('Invalid response from LLM');
     wrapped.status = 502;
     throw wrapped;
@@ -93,7 +93,7 @@ async function performPhrasebookTitle(
 async function handlePhrasebookTitle(req, res, registry, opts = {}) {
   const parsed = parsePhrasebookTitleRequest(req.body || {});
   if (parsed.error) {
-    log.warn({ event: 'request_invalid', route: 'phrasebook-title', failureLevel: 2, error: parsed.error });
+    log.warn({ event: 'request_invalid', route: 'phrasebook-title', failureLevel: 2 });
     return res.status(400).json({
       error: parsed.error,
     });

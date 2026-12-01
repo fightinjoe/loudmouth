@@ -80,7 +80,8 @@ done
 
 # Deploy before binding invoker: the service need not exist on first installation.
 # Public ingress is intentional for API Gateway; authenticated IAM is mandatory.
-gcloud run deploy "$SERVICE_NAME" --source=./src --function=translate --base-image=nodejs24 \
+# No --function: the buildpack runs `npm start` (src/server.js), so no framework parses the body first.
+gcloud run deploy "$SERVICE_NAME" --source=./src --base-image=nodejs24 \
   --build-service-account="projects/$PROJECT_ID/serviceAccounts/$BUILD" \
   --region="$REGION" --project="$PROJECT_ID" --service-account="$RUNTIME" \
   --no-allow-unauthenticated --invoker-iam-check --ingress=all --timeout=300s \

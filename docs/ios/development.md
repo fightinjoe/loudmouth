@@ -8,7 +8,7 @@ verified: 2026-12-01
 
 # iOS development
 
-How the native app in `ios/` is built, tested and configured to make [protected requests](architecture.md#protected-requests). The architecture is in [iOS architecture](architecture.md). What remains before the app can generate, including device acceptance, is tracked in [API protection](../todo/antsy-aphid/api-protection.md#native-acceptance) and the [iOS port](../todo/antsy-aphid/ios-port.md).
+How the native app in `ios/` is built, tested and configured to make [protected requests](architecture.md#protected-requests). The architecture is in [iOS architecture](architecture.md). What remains before the app can generate, including device acceptance, is tracked in [API protection](../todo/busy-beetle/ios-protection-acceptance.md) and the [iOS port](../todo/busy-beetle/ios-port.md).
 
 ## Projects and tests
 

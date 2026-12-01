@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: POST /phrasebook contract, four-section generation and translation pipeline, limits, recovery and quality limitations.
 sources: [api/src/phrasebook/index.js, api/src/phrasebook/parse.js, api/src/phrasebook/prompt.js, api/src/phrasebook/prompt.txt, api/src/phrasebook/translate-prompt.txt, api/src/phrasebook/reading-rules-ja.txt, api/src/phrasebook/reading-rules-zh.txt, api/src/reading.js, api/src/ability.js, api/src/schema/index.ts, api/src/llm-config.js]
-verified: 2026-11-27
+verified: 2026-11-30
 ---
 
 # POST /phrasebook

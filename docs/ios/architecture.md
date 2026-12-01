@@ -10,7 +10,7 @@ verified: 2026-12-01
 
 ## Current state
 
-The native iOS app (`ios/Loudmouth/`) is a SwiftUI port of the web experience: guided creation, the phrasebook landing and chapter sheets, phrase breakdown, stars and starred Review, phrasebook settings and JSON export, and language browsing. Behavior is owned by the web [design](../design.md), [journeys](../journeys.md) and [card schema](../card-schema.md); this page owns only how iOS implements them and where it [differs on purpose](#intentional-differences-from-web). The feature set is exactly the web one ([decision](../decisions.md), 2026-11-17): there is no backup export or restore, card-batch import, card editing or Translation action. The app target has not yet been compiled with full Xcode or run ([known gaps](development.md#known-gaps)); the port and its device acceptance are tracked in [iOS port](../todo/antsy-aphid/ios-port.md).
+The native iOS app (`ios/Loudmouth/`) is a SwiftUI port of the web experience: guided creation, the phrasebook landing and chapter sheets, phrase breakdown, stars and starred Review, phrasebook settings and JSON export, and language browsing. Behavior is owned by the web [design](../design.md), [journeys](../journeys.md) and [card schema](../card-schema.md); this page owns only how iOS implements them and where it [differs on purpose](#intentional-differences-from-web). The feature set is exactly the web one ([decision](../decisions.md), 2026-11-17): there is no backup export or restore, card-batch import, card editing or Translation action. The app target has not yet been compiled with full Xcode or run ([known gaps](development.md#known-gaps)); the port and its device acceptance are tracked in [iOS port](../todo/busy-beetle/ios-port.md).
 
 ## Source layout
 

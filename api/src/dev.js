@@ -1,6 +1,6 @@
 const { spawn } = require('node:child_process');
 const { existsSync, mkdirSync, writeFileSync } = require('node:fs');
-const { dirname, join, resolve } = require('node:path');
+const { join, resolve } = require('node:path');
 
 const ENV_LOADED_FLAG = '--loudmouth-env-loaded';
 const RESPONSE_DIRECTORY = join(__dirname, '..', 'tmp');
@@ -106,18 +106,12 @@ if (process.argv[2] === ENV_LOADED_FLAG) {
     validatePort(process.env.PORT, 'PORT');
   }
 
-  process.env.FUNCTION_TARGET ??= 'translate';
   const api = require('./index');
   const translate = selectTranslate(api);
-  api.translate = (req, res) => {
+  require('./server').start((req, res) => {
     captureResponse(req, res);
     return translate(req, res);
-  };
-  const frameworkMain = join(
-    dirname(require.resolve('@google-cloud/functions-framework')),
-    'main.js',
-  );
-  require(frameworkMain);
+  }, cliPort ?? process.env.PORT ?? 8080);
 } else {
   const apiDirectory = resolve(__dirname, '..');
   const envFiles = ['.env', '.env.local']

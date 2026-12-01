@@ -110,14 +110,14 @@ function parsePhrasebookRequest(body) {
 
 function parseModelJson(raw) {
   if (typeof raw !== 'string') {
-    throw new Error(`Expected string from LLM, got ${typeof raw}`);
+    throw Object.assign(new Error(`Expected string from LLM, got ${typeof raw}`), { errorKind: 'invalid_json' });
   }
   const cleaned = raw.trim();
   let parsed;
   try {
     parsed = JSON.parse(cleaned);
   } catch (err) {
-    throw new Error(`JSON parse failed: ${err.message}. Raw (first 500 chars): ${cleaned.slice(0, 500)}`);
+    throw Object.assign(new Error(`JSON parse failed: ${err.message}`), { errorKind: 'invalid_json' });
   }
   if (!isObject(parsed)) {
     throw new Error('Response must be a JSON object');

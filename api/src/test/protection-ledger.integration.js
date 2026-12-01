@@ -186,19 +186,61 @@ describe('Firestore protection ledger (real emulator transactions)', { concurren
     const reservation = await ledger.reserve(request('reconciliation-race'));
     await ledger.settle({ reservationId: reservation.reservationId, attempts: unknown(false), now: NOW + 10 });
     await Promise.all([
-      clients[1].ledger.reconcile({ reservationId: reservation.reservationId, terminalEvidence: 'Final provider bill and termination confirmed.', knownCostMicros: 400, now: NOW + 100 }),
-      clients[2].ledger.settle({ reservationId: reservation.reservationId, attempts: complete(400), now: NOW + 101 }),
-      clients[3].ledger.reconcile({ reservationId: reservation.reservationId, terminalEvidence: 'Final provider bill and termination confirmed.', knownCostMicros: 400, now: NOW + 102 }),
+      clients[1].ledger.reconcile({ reservationId: reservation.reservationId, terminalEvidence: 'Final provider bill and termination confirmed.', knownCostMicros: 400, now: NOW + LEASE_MS + 100 }),
+      clients[2].ledger.settle({ reservationId: reservation.reservationId, attempts: complete(400), now: NOW + LEASE_MS + 101 }),
+      clients[3].ledger.reconcile({ reservationId: reservation.reservationId, terminalEvidence: 'Final provider bill and termination confirmed.', knownCostMicros: 400, now: NOW + LEASE_MS + 102 }),
     ]);
     const day = (await db.doc('protectionBudgets/day-2026-11-04').get()).data();
     assert.equal(day.reservedMicros, 0);
     assert.equal(day.settledMicros, 400);
-    assert.equal((await ledger.status({ now: NOW + 200 })).uncertainReservations, 0);
+    assert.equal((await ledger.status({ now: NOW + LEASE_MS + 200 })).uncertainReservations, 0);
+  });
+
+  test('reconcile is refused within the lease, so a running request is never closed from outside', async () => {
+    const reservation = await ledger.reserve(request('running'));
+    await assert.rejects(clients[1].ledger.reconcile({ reservationId: reservation.reservationId, terminalEvidence: 'Provider confirms this request has terminated.', knownCostMicros: 0, now: NOW + LEASE_MS - 1 }),
+      error => error.code === 'RESERVATION_RUNNING');
+    assert.equal((await db.doc(`protectionReservations/${reservation.reservationId}`).get()).data().status, 'active');
+    assert.equal((await db.doc('protectionBudgets/day-2026-11-04').get()).data().reservedMicros, 1000);
+  });
+
+  test('a reserve that outlives its admission timer is abandoned: nothing stays held', { timeout: 30_000 }, async () => {
+    // A 1 ms timer makes the commit land after the timer, or the abandon land first. Either order must hold nothing.
+    const logs = [];
+    const hasty = createLedger({ db, projectId, pricing, clock: () => NOW, logger: entry => logs.push(entry), transactionTimeoutMs: 1, abandonTimeoutMs: 10_000 });
+    await Promise.all(Array.from({ length: 5 }, (_, i) => hasty.reserve(request(`hasty-${i}`)).catch(error => error)));
+    // Let every original transaction finish its retries before reading the result.
+    await new Promise(resolve => setTimeout(resolve, 2000));
+    const ids = logs.filter(entry => entry.event === 'ledger_outcome' && entry.reservationId && entry.outcome === 'rejected').map(entry => entry.reservationId);
+    assert.ok(ids.length > 0);
+    assert.equal(logs.some(entry => entry.outcome === 'abandon_failed'), false);
+    const report = await ledger.status({ now: NOW, details: true });
+    assert.equal(report.activeReservations, 0);
+    assert.equal(report.dailyReservedMicros, 0);
+    assert.deepEqual(report.reservations, []);
+    for (const id of ids) {
+      const record = (await db.doc(`protectionReservations/${id}`).get()).data();
+      assert.ok(record.status === 'abandoned' || (record.status === 'settled' && record.knownCostMicros === 0));
+    }
+    // Abandoned admissions ran no work, so every caller's weight is refunded.
+    for (const caller of (await db.collection('protectionCallers').get()).docs) assert.equal(caller.data().usedWeight, 0);
+  });
+
+  test('clear-overshoot keeps accounting and lets an explicit resume restart admission', async () => {
+    const reservation = await ledger.reserve(request('overshoot-cleared'));
+    await ledger.settle({ reservationId: reservation.reservationId, attempts: complete(1500), now: NOW + 100 });
+    await assert.rejects(ledger.resume({ now: NOW + 100 }), error => error.code === 'GENERATION_PAUSED');
+    await ledger.clearOvershoot({ evidence: 'Provider bill for this request reviewed by the owner.', now: NOW + 200 });
+    const control = (await db.doc('protectionControl/current').get()).data();
+    assert.equal(control.overshoot, false);
+    assert.equal(control.enabled, false);
+    assert.equal((await db.doc('protectionBudgets/day-2026-11-04').get()).data().settledMicros, 1500);
+    assert.equal((await ledger.resume({ now: NOW + 300 })).enabled, true);
   });
 
   test('retained unknown cost can later reconcile after inactive caller TTL deletion', async () => {
     const reservation = await ledger.reserve(request('caller-expired'));
-    await ledger.reconcile({ reservationId: reservation.reservationId, terminalEvidence: 'Terminal work confirmed, billing pending.', now: NOW + 100 });
+    await ledger.reconcile({ reservationId: reservation.reservationId, terminalEvidence: 'Terminal work confirmed, billing pending.', now: NOW + LEASE_MS });
     await db.doc(`protectionCallers/${reservation.callerKey}`).delete();
     const result = await ledger.reconcile({ reservationId: reservation.reservationId, terminalEvidence: 'Complete bill now available.', knownCostMicros: 350, now: NOW + 36 * 86_400_000 });
     assert.equal(result.accountingState, 'settled');

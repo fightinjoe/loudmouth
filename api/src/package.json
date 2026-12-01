@@ -2,7 +2,7 @@
   "name": "translation-api",
   "main": "index.js",
   "scripts": {
-    "start": "node index.js",
+    "start": "node server.js",
     "dev": "node dev.js",
     "predev": "npm run schema:build",
     "test": "node --test test/*.test.js",
@@ -13,7 +13,6 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.39.0",
-    "@google-cloud/functions-framework": "^5.0.5",
     "@google/genai": "^1.50.1",
     "firebase-admin": "^14.5.0",
     "openai": "^4.85.0",
