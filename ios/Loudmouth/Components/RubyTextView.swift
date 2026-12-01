@@ -1,40 +1,37 @@
 import SwiftUI
+import LoudmouthCore
 
+/// Reading tokens with ruby annotations above their base text (mirror of web `renderRuby`).
+/// Text is model content, so it renders verbatim.
 struct RubyTextView: View {
-    let tokens: [[String?]]
+    let tokens: [ReadingToken]
     let baseFont: Font
     let rubyFont: Font
-    let alignment: HorizontalAlignment
 
     init(
-        _ tokens: [[String?]],
+        _ tokens: [ReadingToken],
         baseFont: Font = .system(size: 24),
-        rubyFont: Font = .system(size: 14),
-        alignment: HorizontalAlignment = .center
+        rubyFont: Font = .system(size: 14)
     ) {
         self.tokens = tokens
         self.baseFont = baseFont
         self.rubyFont = rubyFont
-        self.alignment = alignment
     }
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 0) {
-            ForEach(0..<tokens.count, id: \.self) { i in
-                let token = tokens[i]
-                let base = token.first.flatMap { $0 } ?? ""
-                let ruby = token.count > 1 ? token[1] : nil
-
+            ForEach(tokens.indices, id: \.self) { index in
+                let token = tokens[index]
                 VStack(alignment: .center, spacing: 0) {
-                    if let rubyText = ruby, !rubyText.isEmpty, rubyText != base {
-                        Text(rubyText)
+                    if let annotation = token.annotation, !annotation.isEmpty {
+                        Text(verbatim: annotation)
                             .font(rubyFont)
                             .foregroundStyle(Theme.textSecondary)
                             .lineLimit(1)
                             .minimumScaleFactor(0.5)
                     }
 
-                    Text(base)
+                    Text(verbatim: token.base)
                         .font(baseFont)
                         .foregroundStyle(Theme.textBody)
                 }
@@ -45,21 +42,16 @@ struct RubyTextView: View {
 
 #Preview {
     VStack(spacing: 40) {
-        // Japanese example
-        RubyTextView(
-            [["注", "ちゅう"], ["文", "もん"], ["してもいいですか", nil]]
-        )
+        RubyTextView([ReadingToken("注", "ちゅう"), ReadingToken("文", "もん"), ReadingToken("してもいいですか", nil)])
 
-        // List view variant
         RubyTextView(
-            [["済", "す"], ["み", nil]],
+            [ReadingToken("済", "す"), ReadingToken("み", nil)],
             baseFont: .system(size: 18, weight: .semibold),
             rubyFont: .system(size: 13)
         )
 
-        // Review view variant
         RubyTextView(
-            [["菜", "cài"], ["单", "dān"]],
+            [ReadingToken("菜", "cài"), ReadingToken("单", "dān")],
             baseFont: .system(size: 40, weight: .bold),
             rubyFont: .system(size: 16)
         )

@@ -2,7 +2,7 @@
 kind: record
 status: current
 summary: "Protect the public API for anonymous callers: the baseline is in the repository; provisioning, protected staging acceptance, native acceptance and the coordinated release remain."
-verified: 2026-11-29
+verified: 2026-11-30
 ---
 
 # Protect the API for anonymous users
@@ -55,7 +55,7 @@ Scenarios to cover while gathering it:
 
 ## Native acceptance
 
-The native request layer exists but no screen uses it ([protected requests](../../ios/architecture.md#protected-requests)); connecting it is part of the [iOS port](ios-port.md), and already-installed clients must update rather than receive a public legacy exception. Acceptance is blocked on a verified Firebase project and app registration with anonymous Auth and App Check configured, a separately registered staging bundle, Apple team and provisioning access, the port itself, a physical supported device and TestFlight distribution ([build inputs](../../ios/development.md)).
+The ported app sends all five routes through the native request layer ([protected requests](../../ios/architecture.md#protected-requests)), but it has not been built with full Xcode or run ([iOS port](ios-port.md)); already-installed clients must update rather than receive a public legacy exception. Acceptance is blocked on a verified Firebase project and app registration with anonymous Auth and App Check configured, a separately registered staging bundle, Apple team and provisioning access, a build of the port, a physical supported device and TestFlight distribution ([build inputs](../../ios/development.md)).
 
 With full Xcode installed and selected, resolve dependencies and build once. Then verify on a physical device: fresh and persisted anonymous identity, App Attest and token refresh, unsupported-device denial, no debug bypass in a release build, all five migrated route flows, cancellation and error UX, and saved-content availability while verification is unavailable.
 
@@ -121,7 +121,7 @@ Web:
 
 iOS:
 
-- **Build inputs.** `ios/Config/Protection.xcconfig` passes runtime configuration as custom `INFOPLIST_KEY_Loudmouth*` settings with a generated Info.plist. Xcode probably emits only the keys it knows, in which case `APIConfiguration.load()` in `ios/Loudmouth/Services/APIIdentity.swift` throws in every build, startup swallows the error and Firebase is never configured (unconfirmed: needs a build, then `plutil -p` on the built Info.plist). The same file turns App Check auto-refresh off while `APIIdentity.swift` turns it on at every acquisition.
+- **Build inputs.** Xcode probably drops custom `INFOPLIST_KEY_*` settings it does not know, so the runtime configuration keys moved to the partial plist `ios/Config/Info.plist` (`INFOPLIST_FILE`, merged with the generated one), which takes their values from `ios/Config/Protection.xcconfig`. Unconfirmed until a full-Xcode build: run `plutil -p` on the built app's `Info.plist` and check that every `Loudmouth*` key holds its value and no `$(` remains, otherwise `APIConfiguration.load()` in `ios/Loudmouth/Services/APIIdentity.swift` throws and Firebase is never configured. App Check token auto-refresh is off (`FirebaseAppCheckTokenAutoRefreshEnabled` in the plist; the code no longer enables it), so tokens refresh only on an explicit action; confirm on a device that this does not break long sessions.
 
 Admission and operation:
 

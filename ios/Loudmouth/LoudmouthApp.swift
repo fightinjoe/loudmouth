@@ -6,25 +6,30 @@
 //
 
 import SwiftUI
-import SwiftData
 
 @main
 struct LoudmouthApp: App {
-    let container: ModelContainer = {
-        let schema = Schema([Card.self, Deck.self])
-        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
-        return try! ModelContainer(for: schema, configurations: [config])
-    }()
+    @State private var library: LibraryModel
+    @State private var router: PaneRouter
 
     init() {
         // Missing registration never prevents access to the local library.
         APIIdentity.configureAtStartup()
+        let library: LibraryModel
+        do {
+            library = LibraryModel(store: try LibraryStore.open(), unavailableMessage: nil)
+        } catch {
+            library = LibraryModel(store: nil, unavailableMessage: LibraryUnavailableError.defaultMessage)
+        }
+        _library = State(initialValue: library)
+        _router = State(initialValue: PaneRouter())
     }
 
     var body: some Scene {
         WindowGroup {
-            DeckListView()
+            RootView()
+                .environment(library)
+                .environment(router)
         }
-        .modelContainer(container)
     }
 }

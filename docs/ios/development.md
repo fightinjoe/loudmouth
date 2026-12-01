@@ -1,14 +1,26 @@
 ---
 kind: guide
 status: current
-summary: iOS development — build configurations, protected-request build inputs, bundle identifiers, App Attest and the Firebase SDK pin.
-sources: [ios/Config/Protection.xcconfig, ios/Config/Debug.xcconfig, ios/Config/Release.xcconfig, ios/Loudmouth/Loudmouth.entitlements, ios/Loudmouth/Services/APIIdentity.swift, ios/Loudmouth.xcodeproj/project.pbxproj]
-verified: 2026-11-15
+summary: iOS development — Xcode project, the LoudmouthCore package and its conformance tests, build configurations, protected-request build inputs, bundle identifiers, App Attest and the Firebase SDK pin.
+sources: [ios/Config/Protection.xcconfig, ios/Config/Info.plist, ios/Config/Debug.xcconfig, ios/Config/Release.xcconfig, ios/Loudmouth/Loudmouth.entitlements, ios/Loudmouth/Services/APIIdentity.swift, ios/Loudmouth.xcodeproj/project.pbxproj, ios/LoudmouthCore/Package.swift, scripts/ios-conformance-fixtures.mjs]
+verified: 2026-12-01
 ---
 
 # iOS development
 
-How the native app in `ios/` is configured to make [protected requests](architecture.md#protected-requests). The architecture is in [iOS architecture](architecture.md). What remains before the app can generate, including device acceptance, is tracked in [API protection](../todo/antsy-aphid/api-protection.md#native-acceptance) and the [iOS port](../todo/antsy-aphid/ios-port.md).
+How the native app in `ios/` is built, tested and configured to make [protected requests](architecture.md#protected-requests). The architecture is in [iOS architecture](architecture.md). What remains before the app can generate, including device acceptance, is tracked in [API protection](../todo/antsy-aphid/api-protection.md#native-acceptance) and the [iOS port](../todo/antsy-aphid/ios-port.md).
+
+## Projects and tests
+
+`ios/Loudmouth.xcodeproj` builds the app. Its `Loudmouth` folder is a file-system synchronized group, so new Swift files under `ios/Loudmouth/` join the target without project edits. The app links Firebase and the local Swift package `ios/LoudmouthCore` (`XCLocalSwiftPackageReference`). Building the app requires full Xcode; the Command Line Tools cannot build it.
+
+`ios/LoudmouthCore` holds the contract types, strict validators, identity keys, library graph operations, chapter grouping and breakdown request helpers. It imports only Foundation, so its tests run without Xcode:
+
+```sh
+cd ios/LoudmouthCore && swift test
+```
+
+The tests use Swift Testing. `ios/LoudmouthCore/Tests/LoudmouthCoreTests/Fixtures/schema-conformance.json` records how the TypeScript validators in `api/src/schema/index.ts` judge a set of valid and adversarial inputs (outcome, error path and message, identity keys); the Swift validators must agree case for case. After changing the shared schema, regenerate it with `node scripts/ios-conformance-fixtures.mjs` and rerun the tests. The app target has no test target.
 
 ## Build configurations and inputs
 
@@ -22,6 +34,8 @@ How the native app in `ios/` is configured to make [protected requests](architec
 | `LOUDMOUTH_FIREBASE_APP_ID` | The exact allowlisted iOS app ID |
 | `LOUDMOUTH_FIREBASE_SENDER_ID` | The Firebase app's sender ID |
 | `LOUDMOUTH_FIREBASE_BUNDLE_ID` | The bundle identifier registered for that app |
+
+`ios/Config/Info.plist` is a partial Info.plist (`INFOPLIST_FILE`) that Xcode merges with the generated one. It carries the `Loudmouth*` keys that `APIConfiguration.load` reads, plus the Firebase settings that turn off App Check token auto-refresh and default data collection, because Xcode drops custom `INFOPLIST_KEY_*` settings it does not know. The display name, HatchPhrase, is `INFOPLIST_KEY_CFBundleDisplayName` in the project. After a build, check with `plutil -p <built app>/Info.plist` that every key holds its value and none still contains `$(`.
 
 In xcconfig syntax write URL schemes as `https:/$()/`, because `//` starts a comment. These Firebase registration values are public and are not credentials; never put service-account keys or debug tokens in a build input, plist or source file. No project ID, app ID, staging bundle, API hostname or registration is checked in. `APIConfiguration.load` in `ios/Loudmouth/Services/APIIdentity.swift` validates the inputs at startup; when they are missing or invalid the app runs with generation unavailable.
 
@@ -41,5 +55,6 @@ The transitive pins are in `ios/Loudmouth.xcodeproj/project.xcworkspace/xcshared
 
 ## Known gaps
 
-- The pins were resolved with the Swift command-line resolver, not Xcode, and the app has not been compiled with full Xcode since the SDK was added ([local verification record](../evals/results/2026-11-04-api-protection-local-verification.md)).
-- There is no native test target.
+- The pins were resolved with the Swift command-line resolver, not Xcode, and the app target has not been compiled with full Xcode since the SDK was added or since the port to the v4 experience ([local verification record](../evals/results/2026-11-04-api-protection-local-verification.md)).
+- That the built Info.plist carries the build inputs and the HatchPhrase display name is unconfirmed until a full-Xcode build.
+- Only `ios/LoudmouthCore` has tests; SwiftUI views, SwiftData persistence and `PhrasebookAPI` are verified only by running the app.
