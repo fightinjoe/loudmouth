@@ -19,10 +19,10 @@ The first public launch: everything that must be done before HatchPhrase is open
 | API + Server › Monitoring | 5 | 0 | 0 | 1 |
 | API + Server › Generation reliability | 1 | 0 | 0 | 4 |
 | Launch | 1 | 1 | 0 | 1 |
-| Product + legal › Privacy | 4 | 0 | 0 | 0 |
+| Product + legal › Privacy | 2 | 0 | 0 | 2 |
 | Product + legal › Name | 0 | 0 | 0 | 2 |
-| Product + legal › Sensitive contexts | 1 | 0 | 0 | 0 |
-| **Total** | **28** | **10** | **0** | **30** |
+| Product + legal › Sensitive contexts | 0 | 0 | 0 | 1 |
+| **Total** | **25** | **10** | **0** | **33** |
 
 ## Client
 
@@ -142,10 +142,10 @@ Non-prompt API work that makes `/phrasebook` English generation (DeepSeek v4.1 F
 
 | Date | Status | Description | Details |
 |---|---|---|---|
-| 2026-11-15 | open | Cover the anonymous Firebase identity, App Check and reCAPTCHA signals and the admission ledger in the policy | [details](antsy-aphid/privacy.md) |
-| 2026-11-12 | open | Write the privacy policy: what learners send, which providers receive it, logs and retention, on-device library | [details](antsy-aphid/privacy.md) |
 | 2026-11-12 | open | Check the policy against the providers' data-retention terms | [details](antsy-aphid/privacy.md) |
 | 2026-11-12 | open | Publish the policy at a stable URL linked from the web app and the store listing | [details](antsy-aphid/privacy.md) |
+| 2026-12-02 | done | ~~Cover the anonymous Firebase identity, App Check and reCAPTCHA signals and the admission ledger in the policy~~ | [details](antsy-aphid/privacy.md) |
+| 2026-12-02 | done | ~~Write the privacy policy: on-device library, generation off the device by us and third-party AI services, no other data shared~~ | [details](antsy-aphid/privacy.md) |
 
 ### Name
 
@@ -158,7 +158,7 @@ Non-prompt API work that makes `/phrasebook` English generation (DeepSeek v4.1 F
 
 | Date | Status | Description | Details |
 |---|---|---|---|
-| 2026-11-19 | open | Give safety-critical situations (allergies, medical) a minimal treatment before launch, such as a notice to check those phrases with a native speaker | [details](antsy-aphid/sensitive-contexts.md) |
+| 2026-12-02 | done | ~~Give safety-critical situations (allergies, medical) a minimal treatment before launch, such as a notice to check those phrases with a native speaker~~ | [details](antsy-aphid/sensitive-contexts.md) |
 
 ## Notes
 

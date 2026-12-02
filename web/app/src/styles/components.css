@@ -348,6 +348,11 @@ ruby {
   border-bottom: none;
 }
 
+.deck-settings-link {
+  color: inherit;
+  text-decoration: none;
+}
+
 .deck-settings-value {
   gap: 4px;
 }

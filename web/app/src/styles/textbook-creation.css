@@ -120,6 +120,13 @@
   padding: 0 20px 10px;
 }
 
+.creation-notice {
+  margin: 0;
+  padding: 0 20px 12px;
+  color: var(--fg-caption);
+  font: 400 13px/18px var(--font-family-manrope);
+}
+
 .creation-input-field,
 .creation-term-text {
   flex: 1;
@@ -496,7 +503,7 @@ legend.creation-question-label {
 }
 
 @media (max-width: 350px) {
-  .creation-term { padding-inline: 14px; }
+  .creation-term, .creation-notice { padding-inline: 14px; }
   .creation-suggestions { padding-inline: 14px; }
   .creation-card { padding-inline: 14px; }
 }

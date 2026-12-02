@@ -811,6 +811,9 @@ function languageLabel(lang: Lang): string {
   return `${LANG_FLAGS[lang]} ${LANG_NAMES[lang]}`.trim();
 }
 
+/** Standing notice on every creation step: phrasebooks are model-generated and not checked by a person. */
+export const CREATION_NOTICE = "HatchPhrase can make mistakes.";
+
 /**
  * The header and situation. On the topic step it is the editable area of
  * focus with the language dropdown; afterwards the situation is fixed text.
@@ -836,6 +839,7 @@ function renderLookup(state: Readonly<CreationState>, lang: Lang | undefined): s
     <div class="creation-term flex">
       ${editable ? renderCreationTextArea(state.topic) : `<p class="creation-term-text">${escapeHTML(state.topic)}</p>`}
     </div>
+    <p class="creation-notice">${CREATION_NOTICE}</p>
   </section>`;
 }
 

@@ -3,7 +3,7 @@ kind: guide
 status: current
 summary: Web app development — setup, local API, build, Storybook, deployment, and the module map.
 sources: [.nvmrc, web/app/package.json, web/app/vite.config.js, web/app/firebase.json, web/app/.env.local.example, web/app/src/js/api-config.ts, web/app/src/panes, web/app/src/components, web/app/src/stories/support]
-verified: 2026-11-29
+verified: 2026-12-02
 ---
 
 # Web app development
@@ -80,7 +80,7 @@ Parallel feature worktrees get their own web, API and Playwright ports; see [add
 npm run build
 ```
 
-Output goes to `dist/`. Includes a service worker for offline use. Fonts load from Google Fonts via `index.html`, not from bundled files or the service-worker precache. Without network access or a browser-cached font, system fallbacks render.
+Output goes to `dist/`. Includes a service worker for offline use. Fonts are bundled from the Fontsource packages (`web/app/src/styles/fonts.css`, imported first by `app.css`) and served from the app's own origin; no page load contacts a third-party font service. Each font is split into `unicode-range` slices, so a browser downloads only the slices a page uses (Noto Sans JP has over 100 per weight). Font files are not in the service-worker precache (`workbox.globPatterns` has no `woff2`): offline, a font that the browser has not cached falls back to a system font. `public/privacy.html`, the privacy notice, is copied to `dist/` as is and precached.
 
 The build automatically compiles the shared schema, runs strict TypeScript checking, and bundles the web app. Keep the repository's `api/src/schema/` directory available when building the web package: its local package dependency is linked using the checked-in `.npmrc` (`install-links=false`). No separately checked-in compiled schema is needed.
 

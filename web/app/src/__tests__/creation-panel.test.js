@@ -494,6 +494,16 @@ describe("openCreationPanel — input and context", () => {
     expect(commitPhrasebook).not.toHaveBeenCalled();
     sheet.close();
   });
+  it("shows the mistakes notice on the situation step and keeps it once the situation is fixed", async () => {
+    const first = openCreationPanel(appElement, { lang: "es", ability: "none" }, () => {});
+    expect(appElement.querySelector(".creation-lookup .creation-notice")?.textContent).toBe("HatchPhrase can make mistakes.");
+    first.dispose();
+    const sheet = await openQuestions();
+    expect(appElement.querySelector(".creation-term-text")).not.toBeNull();
+    expect(appElement.querySelector(".creation-lookup .creation-notice")?.textContent).toBe("HatchPhrase can make mistakes.");
+    sheet.close();
+  });
+
   it("enables topic submission only for input", () => {
     openCreationPanel(appElement, { lang: "es", ability: "none" }, () => {});
     const submit = appElement.querySelector('[data-action="creation/submit-topic"]');

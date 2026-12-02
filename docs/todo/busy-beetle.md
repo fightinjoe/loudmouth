@@ -17,7 +17,8 @@ The launch after Antsy Aphid, which ships the web app to the owner's trusted tes
 | API + Server › Hardening | 3 | 0 | 0 | 0 |
 | Product + legal › Business model and positioning | 10 | 1 | 0 | 2 |
 | Product + legal › Store listings | 2 | 0 | 0 | 0 |
-| **Total** | **20** | **8** | **0** | **4** |
+| Product + legal › Sensitive contexts | 1 | 0 | 0 | 0 |
+| **Total** | **21** | **8** | **0** | **4** |
 
 ## Client
 
@@ -92,5 +93,11 @@ The launch after Antsy Aphid, which ships the web app to the owner's trusted tes
 |---|---|---|---|
 | 2026-11-12 | open | App Store privacy details that match the policy | [details](busy-beetle/store-listings.md) |
 | 2026-11-27 | open | Use the name HatchPhrase in the App Store and Google Play listings | [details](busy-beetle/store-listings.md) |
+
+### Sensitive contexts
+
+| Date | Status | Description | Details |
+|---|---|---|---|
+| 2026-12-02 | open | Optional: /context flags safety-related situations, and web creation shows a safety notice for them | [details](busy-beetle/context-safety-flag.md) |
 
 ## Notes

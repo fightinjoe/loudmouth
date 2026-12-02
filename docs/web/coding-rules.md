@@ -3,7 +3,7 @@ kind: rules
 status: current
 summary: Coding rules for the web app — architecture constraints, source layout, CSS, rendering, gestures, panes and tests.
 sources: [web/app/src/styles, web/app/src/panes/app.ts, web/app/src/panes/content-pane-actions.ts, web/app/src/components/bottom-sheet.ts, web/app/e2e/action-panes.smoke.spec.js]
-verified: 2026-11-29
+verified: 2026-12-02
 ---
 
 # Web app coding rules
@@ -36,6 +36,7 @@ New files go in the appropriate folder. Do not create new top-level folders with
 
 `src/styles/app.css` imports the other stylesheets in cascade order:
 
+- **`fonts.css`** — the bundled `@font-face` rules (Fontsource packages). Imported first, because CSS requires `@import` before other rules. No other rules.
 - **`variables.css`** — design tokens only (primitive + semantic CSS variables). No rules.
 - **`utilities.css`** — single-purpose utility classes (Tailwind-like: `.flex-row`, `.gap-sm`, `.text-h2`). No component-specific styles here.
 - **`base.css`** — global resets, element defaults, button styles.

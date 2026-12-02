@@ -279,6 +279,18 @@ const settingsCases = [
   ["#ds-delete-row", "deleteDeck"],
 ];
 
+describe("settings privacy notice", () => {
+  it("links to the static privacy page without an operation", () => {
+    const operations = Object.fromEntries(settingsCases.map(([, name]) => [name, vi.fn()]));
+    operations.exportJson = vi.fn();
+    const handle = own(openDeckSettings(root, deck, operations, vi.fn()));
+    const link = handle.panel.querySelector("#ds-privacy-row");
+    expect(link.tagName).toBe("A");
+    expect(link.getAttribute("href")).toBe("/privacy.html");
+    expect(link.textContent.trim()).toBe("Privacy notice");
+  });
+});
+
 describe.each(["close", "dispose"])("settings pending writes during %s", (method) => {
   it.each(settingsCases)("retains the %s write without updating a dead owner", async (selector, operation) => {
     const pending = deferred();

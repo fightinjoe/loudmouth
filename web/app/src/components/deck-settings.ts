@@ -11,6 +11,8 @@ import type { BottomSheetHandle } from "./bottom-sheet";
 import { icon } from "./icon";
 
 const MODES: readonly DeckMode[] = Object.values(MODES_MAP);
+/** Static page in `public/`, served by Firebase Hosting and precached by the service worker. */
+export const PRIVACY_NOTICE_URL = "/privacy.html";
 const ORDERS: readonly DeckOrder[] = ["default", "random", "reverse"];
 const ORDER_LABELS = {
   default: "Default",
@@ -77,6 +79,10 @@ function renderBody({ name, mode, order, readingDisplay }: DeckSettingsState): s
     <div class="deck-settings-row flex items-center justify-between tappable" id="ds-export-row">
       <span class="deck-settings-label text-body1 font-medium fg-body">Export JSON</span>
     </div>
+    <div class="deck-settings-section-header section-label">About</div>
+    <a class="deck-settings-row deck-settings-link flex items-center justify-between tappable" id="ds-privacy-row" href="${PRIVACY_NOTICE_URL}">
+      <span class="deck-settings-label text-body1 font-medium fg-body">Privacy notice</span>
+    </a>
     <div class="deck-settings-section-header section-label">Danger zone</div>
     <div class="deck-settings-row deck-settings-row--destructive flex items-center justify-between tappable" id="ds-delete-row">
       <span class="deck-settings-label text-body1 font-medium fg-danger">Delete phrasebook</span>

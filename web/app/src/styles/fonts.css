@@ -1,0 +1,19 @@
+/*
+ * Self-hosted web fonts (Fontsource packages), bundled by Vite and served from
+ * this origin, so no page load contacts a third-party font service.
+ * Each file splits a font into unicode-range slices; a browser downloads only
+ * the slices a page uses, which keeps Noto Sans JP small on first load.
+ */
+@import '@fontsource/hepta-slab/600.css';
+@import '@fontsource/manrope/400.css';
+@import '@fontsource/manrope/500.css';
+@import '@fontsource/manrope/600.css';
+@import '@fontsource/manrope/700.css';
+@import '@fontsource/noto-sans-jp/400.css';
+@import '@fontsource/noto-sans-jp/500.css';
+@import '@fontsource/noto-sans-jp/700.css';
+@import '@fontsource/roboto-condensed/400.css';
+@import '@fontsource/roboto-condensed/500.css';
+@import '@fontsource/roboto-condensed/700.css';
+/* Weight and optical-size axes, as the Google Fonts request had (opsz,wght). */
+@import '@fontsource-variable/roboto-flex/opsz.css';
