@@ -9,7 +9,7 @@ function gcloud(...args) { return execFileSync('gcloud', args, { encoding: 'utf8
 let token;
 async function api(host, resource, method = 'GET', body) {
   token ||= gcloud('auth', 'print-access-token');
-  const response = await fetch(`https://${host}/${resource}`, { method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(30000) });
+  const response = await fetch(`https://${host}/${resource}`, { method, headers: { Authorization: `Bearer ${token}`, 'x-goog-user-project': env.GCP_PROJECT_ID, 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body), signal: AbortSignal.timeout(30000) });
   if (!response.ok) throw new Error(`${method} ${host}/${resource}: HTTP ${response.status}`);
   return response.status === 204 ? {} : response.json();
 }
@@ -36,7 +36,7 @@ async function main() {
   const billingAmount = requireValue('BILLING_ALERT_USD');
   if (!/^[1-9]\d*$/.test(billingAmount)) throw new Error('BILLING_ALERT_USD must be an explicitly selected positive whole-dollar invoice alert');
   const projectNumber = gcloud('projects', 'describe', project, '--format=value(projectNumber)');
-  gcloud('services', 'enable', 'monitoring.googleapis.com', 'logging.googleapis.com', 'cloudscheduler.googleapis.com', 'run.googleapis.com', 'cloudbillingbudgets.googleapis.com', `--project=${project}`);
+  gcloud('services', 'enable', 'monitoring.googleapis.com', 'logging.googleapis.com', 'cloudscheduler.googleapis.com', 'run.googleapis.com', 'billingbudgets.googleapis.com', `--project=${project}`);
   const configuredChannel = await api('monitoring.googleapis.com', `v3/${channel}`);
   if (configuredChannel.enabled === false || configuredChannel.verificationStatus === 'UNVERIFIED') throw new Error('Notification channel is disabled or unverified');
   if (configuredChannel.type !== 'email') throw new Error('The shared monitoring/billing notification channel must be email (Cloud Billing rejects other channel types)');
@@ -51,7 +51,7 @@ async function main() {
     'IMAGE_RESERVE_MICROS', 'LLM_BACKEND', 'PHRASEBOOK_GENERATION_BACKEND']
     .filter(key => config[key] !== undefined).map(key => `${key}=${config[key]}`).join(',');
   gcloud('run', 'jobs', 'deploy', monitorName, `--project=${project}`, `--region=${region}`, `--image=${image}`, `--service-account=${monitor}`, `--set-env-vars=${monitorEnv}`, '--command=node', '--args=/workspace/scripts/protection-admin.js,status,--monitor', '--tasks=1', '--parallelism=1', '--max-retries=0', '--task-timeout=50s', '--memory=512Mi', '--cpu=1', '--quiet');
-  gcloud('run', 'jobs', 'add-iam-policy-binding', monitorName, `--project=${project}`, `--region=${region}`, `--member=serviceAccount:${scheduler}`, '--role=roles/run.invoker', '--condition=None');
+  gcloud('run', 'jobs', 'add-iam-policy-binding', monitorName, `--project=${project}`, `--region=${region}`, `--member=serviceAccount:${scheduler}`, '--role=roles/run.invoker');
   const schedulers = JSON.parse(gcloud('scheduler', 'jobs', 'list', `--project=${project}`, `--location=${region}`, '--format=json'));
   const schedulerExists = schedulers.some(job => job.name.endsWith(`/${monitorName}`));
   gcloud('scheduler', 'jobs', schedulerExists ? 'update' : 'create', 'http', monitorName, `--project=${project}`, `--location=${region}`, '--schedule=* * * * *', '--time-zone=Etc/UTC', `--uri=https://run.googleapis.com/v2/projects/${project}/locations/${region}/jobs/${monitorName}:run`, '--http-method=POST', `--oauth-service-account-email=${scheduler}`, '--oauth-token-scope=https://www.googleapis.com/auth/cloud-platform', '--message-body={}', '--attempt-deadline=30s', '--max-retry-attempts=0');
@@ -90,6 +90,9 @@ async function main() {
     ['Daily admission 80%', 'jsonPayload.event="protection_monitor" AND jsonPayload.dailyUtilization>=0.8'],
     ['Monthly admission 50%', 'jsonPayload.event="protection_monitor" AND jsonPayload.monthlyUtilization>=0.5'],
     ['Monthly admission 80%', 'jsonPayload.event="protection_monitor" AND jsonPayload.monthlyUtilization>=0.8'],
+    // The ledger never admits past a ceiling, so utilization rarely reads exactly 100%: the first
+    // refusal for the daily or monthly ceiling is the 100% signal.
+    ['Daily or monthly admission 100%', 'jsonPayload.event="ledger_outcome" AND jsonPayload.code="GLOBAL_BUDGET"'],
     ['Reservation overshoot', '(jsonPayload.event="protection_monitor" OR jsonPayload.event="reservation_outcome") AND jsonPayload.overshoot=true'],
     ['Stale uncertain capacity', 'jsonPayload.event="protection_monitor" AND jsonPayload.staleReservations>0'],
     // Unknown-cost work frees its slot but keeps its reserve; no stale count shows it.
@@ -116,6 +119,6 @@ async function main() {
   const budget = { displayName: `API cloud invoice ${project}`, budgetFilter: { projects: [`projects/${projectNumber}`], calendarPeriod: 'MONTH' }, amount: { specifiedAmount: { currencyCode: 'USD', units: billingAmount } }, thresholdRules: [{ thresholdPercent: 0.5 }, { thresholdPercent: 0.8 }, { thresholdPercent: 1 }], notificationsRule: { monitoringNotificationChannels: [channel] } };
   if (oldBudget) { budget.name = oldBudget.name; budget.etag = oldBudget.etag; }
   await api('billingbudgets.googleapis.com', oldBudget ? `v1/${oldBudget.name}` : budgetRoot, oldBudget ? 'PATCH' : 'POST', budget);
-  console.log('Monitoring provisioned; no admission counters or enabled state changed. Confirm alert delivery and complete the protected 48-hour staging gate before resume.');
+  console.log('Monitoring provisioned; no admission counters or enabled state changed. Confirm alert delivery and pass the protected staging acceptance (docs/api/deployment.md#staging-acceptance-run) before resume.');
 }
 main().catch(error => { console.error(error.message); process.exitCode = 1; });

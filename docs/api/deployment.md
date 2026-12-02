@@ -2,8 +2,8 @@
 kind: guide
 status: current
 summary: "API and web deployment: production and staging state, operator settings, the release script and procedure, verification, rollback, and admission control."
-sources: [api/deploy.sh, api/.env.deploy.example, api/scripts/deploy-env.sh, api/scripts/deployment-config.js, api/scripts/release.js, api/scripts/verify-deployment.js, api/scripts/protection-admin.js, api/src/protection/ledger.js, web/app/vite.config.js, web/app/firebase.json]
-verified: 2026-11-30
+sources: [api/deploy.sh, api/.env.deploy.example, api/scripts/deploy-env.sh, api/scripts/deployment-config.js, api/scripts/release.js, api/scripts/verify-deployment.js, api/scripts/staging-acceptance.js, api/scripts/protection-admin.js, api/src/protection/ledger.js, web/app/vite.config.js, web/app/firebase.json]
+verified: 2026-12-02
 ---
 
 # API and web deployment
@@ -40,7 +40,7 @@ This section owns staging deployment state. Staging is a separate nonproduction 
 | Web | Firebase Hosting, `https://daw-loudmouth-staging.web.app` | `api/scripts/release.js staging` ([web deployment](../web/development.md#deployment)) |
 | iOS | Debug builds select `staging` ([iOS development](../ios/development.md#build-configurations-and-inputs)); no iOS app is registered in the staging project yet | — |
 
-The project is `daw-loudmouth-staging` in the LLC's `double-aw` organization, labeled `environment=staging`, billed to the LLC and operated as `aaron@doubleaw.llc`. Provisioned 2026-11-26 by `api/scripts/provision-environment.js` (Firebase with the web app `Loudmouth web (staging)`, the Hosting site, Firestore `(default)` in `us-central1`, a score-based reCAPTCHA Enterprise key for the staging web domain as that app's App Check provider) with anonymous sign-in, the staging OpenRouter key, the approved access and price review, and the admission control document, paused. The one-time gateway deployment ([setup step 9](environment-setup.md#setup-sequence)) and a test publish of the web ran on 2026-11-26 from an uncommitted feature-branch tree, with commits marked `-dirty`. The first release, on 2026-11-27 from commit `7a1c6af` (revision `translation-api-00004-5hd`, gateway config `translation-api-config-20261127-165900`), replaced both and resumed admission ([release record](../evals/results/2026-11-27-protected-release.md)). Not yet done: monitoring. A first staging project, `loudmouth-staging` in a personal account, was deleted unused on 2026-11-26 ([decisions](../decisions.md)). Progress is tracked in the [staging todo](../todo/antsy-aphid/staging-environment.md).
+The project is `daw-loudmouth-staging` in the LLC's `double-aw` organization, labeled `environment=staging`, billed to the LLC and operated as `aaron@doubleaw.llc`. Provisioned 2026-11-26 by `api/scripts/provision-environment.js` (Firebase with the web app `Loudmouth web (staging)`, the Hosting site, Firestore `(default)` in `us-central1`, a score-based reCAPTCHA Enterprise key for the staging web domain as that app's App Check provider) with anonymous sign-in, the staging OpenRouter key, the approved access and price review, and the admission control document, paused. The one-time gateway deployment ([setup step 9](environment-setup.md#setup-sequence)) and a test publish of the web ran on 2026-11-26 from an uncommitted feature-branch tree, with commits marked `-dirty`. The first release, on 2026-11-27 from commit `7a1c6af` (revision `translation-api-00004-5hd`, gateway config `translation-api-config-20261127-165900`), replaced both and resumed admission ([release record](../evals/results/2026-11-27-protected-release.md)). [Monitoring](environment-setup.md#monitoring-alerts-and-invoice-budget) was provisioned on 2026-12-02 (image in the Artifact Registry repository `api-monitor`, a $20 invoice alert); its alerts go to `alert@doubleaw.llc`, where a test alert arrived the same day. A first staging project, `loudmouth-staging` in a personal account, was deleted unused on 2026-11-26 ([decisions](../decisions.md)). Progress is tracked in the [staging todo](../todo/antsy-aphid/staging-environment.md).
 
 ## Operator settings
 
@@ -53,7 +53,7 @@ Every operator command runs through `api/scripts/deploy-env.sh <environment> COM
 Every release that changes the API or the web goes to staging before production is touched, from the same commit. Both environments must have completed [environment setup](environment-setup.md). Release from `api/` in a clean checkout of a commit on `origin/main`, at a terminal: the script asks the operator to type the environment's name before it changes anything.
 
 1. **Staging.** `scripts/release.js staging`. It checks that the checkout is clean and installed (`node_modules` in `api/src` and `web/app`), the commit is on `origin/main`, the project label, settings and web inputs are valid and the gateway exists. After the typed confirmation it builds the web against the gateway, pauses admission, runs `deploy.sh`, verifies the deployment against this commit, resumes admission, publishes the web to the project's Firebase Hosting site (`web/app/firebase.json`) and checks that the web's `release.json` reports this commit.
-2. **Staging acceptance.** On the staging web, create a phrasebook (`/context`, `/phrasebook`, `/phrasebook-title`, `/phrasebook-image`) and open a phrase breakdown (`/phrase-breakdown`). Every route must succeed with real tokens. Then `scripts/release.js accept staging --notes "…"` with what was checked. A failure stops the release: fix it on `main` and start again at step 1.
+2. **Staging acceptance.** Run the [scripted staging acceptance](#staging-acceptance-run). Then, on the staging web, create a phrasebook (`/context`, `/phrasebook`, `/phrasebook-title`, `/phrasebook-image`) and open a phrase breakdown (`/phrase-breakdown`). Every route must succeed with real tokens. Then `scripts/release.js accept staging --notes "…"` with what was checked. A failure stops the release: fix it on `main` and start again at step 1.
 3. **Production.** `scripts/release.js production`. Besides the staging checks it refuses unless staging was deployed, verified, served on the web and accepted at this exact commit, the staging web still serves it, and staging still passes verification at it. It then runs the same steps against production, publishing the web immediately after the API, so the live web and API are mismatched for as short a time as possible.
 4. **Production acceptance and record.** Repeat step 2 on the production web and record it with `scripts/release.js accept production --notes "…"`. Add the release to the [results ledger](../evals/results.md) with the commit, the revisions, gateway configs and timestamps from `scripts/release.js status`, and the outcome of both acceptances, then update [Production](#production).
 
@@ -81,6 +81,31 @@ When a step after the pause fails, the script stops, leaves admission paused if 
 - a POST straight to the Cloud Run URL with a forged gateway identity header is refused by invoker IAM.
 
 It prints the gateway URL, revision, config ID and commit. `--describe` prints the live state as JSON without judging it. It does not replace the [inventory](environment-setup.md#inventory-and-prerequisites) audits or the authenticated acceptance in a [release](#releasing).
+
+## Staging acceptance run
+
+`api/scripts/staging-acceptance.js` is the scripted acceptance of protected staging with real tokens ([pre-release evidence](../todo/antsy-aphid/api-protection.md#pre-release-evidence)). Run it from `api/` through `scripts/deploy-env.sh staging`, in a tmux pane, after `release.js staging`. It refuses every environment except staging and asks the operator to type `staging`. It resumes admission when it is paused, runs `pause` and `resume` itself, and pauses again at the end (`--leave-enabled` keeps admission on).
+
+| Command | What it does |
+|---|---|
+| `plan [--hours N]` | Lists the phases and their checks, the paid requests, the expected cost and the reserve bound. It sends nothing |
+| `run [--phase A,B]` | The acceptance phases, about 30 minutes |
+| `window [--hours 6-8]` | `run`, then a token refresh every hour, the expired-token checks, the checks around 00:00 UTC and the log analysis. Start it at least 45 minutes before 00:00 UTC |
+| `report`, `confirm-alert --notes TEXT` | Summarize the newest results file; record that the owner received the forced alert |
+
+A run makes about 165 paid requests (150 in the quota check) for about $0.04; the window adds about 10. `plan` gives the exact figures.
+
+**Tokens.** The script signs in anonymously with the Identity Toolkit API and gets App Check tokens from App Check debug tokens, which only staging may have. Tokens stay in memory, and the results file refuses to hold one. Set up once:
+
+1. In the Firebase console of the staging project, App Check, add a debug token to the staging web app. Register a second web app in the project, add a debug token to it, and set its app ID as `ACCEPTANCE_WRONG_APP_ID` in `api/.env.staging`. It must never be in `APP_CHECK_APP_IDS`.
+2. Keep both debug tokens in the login Keychain, never in a settings file: `security add-generic-password -s hatchphrase-staging-acceptance -a approved-app -w` and the same with `-a wrong-app`.
+3. Never add a debug token in production. A debug token lets its holder get App Check tokens for the staging app until it is deleted in the console; the staging ceilings bound what that can spend.
+
+The wrong-project check reads the public web API key in `api/.env.production` (`--foreign-env-file`) and makes one anonymous sign-in in that project. It sends nothing to that project's API. Without the file, the check is skipped.
+
+**Results.** Each run writes `api/tmp/acceptance/<commit>-<time>.json`: every check, the admitted requests with their reported cost, the latency and the notes, with no token or user ID. The `stale` drill fires the "Stale uncertain capacity" alert, which needs [monitoring](environment-setup.md#monitoring-alerts-and-invoice-budget); the owner confirms its delivery with `confirm-alert`. `report` prints a note for `release.js accept staging --notes` and the facts for the [results ledger](../evals/results.md). A failure delays the release. A disconnect or a failed drill can leave a reservation open; recover it with the [recovery procedure](#recovering-a-stuck-reservation), because `resume` refuses while it is open.
+
+**Not covered against a deployed service.** A ledger outage, a provider failure, an unknown cost, an overshoot and global budget exhaustion cannot be caused there without changing the deployment; the Firestore emulator suite (`api/src/test/protection-ledger.integration.js`) and the unit tests cover them. Requests across several instances cannot be forced, and Firestore transaction retries are not logged. Real reCAPTCHA and the SDK's token refresh are covered by the browser acceptance.
 
 ## Control and recovery
 

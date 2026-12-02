@@ -3,7 +3,7 @@ kind: guide
 status: current
 summary: "One-time setup of a staging or production environment: the setup sequence, inventory and prerequisites, the private runtime and JWT gateway, and monitoring, alerts and invoice budget."
 sources: [api/deploy.sh, api/.env.deploy.example, api/config/api-gateway.yaml, api/config/monitor-cloudbuild.yaml, api/scripts/deploy-env.sh, api/scripts/deployment-config.js, api/scripts/inventory-protection.js, api/scripts/protection-admin.js, api/scripts/provision-environment.js, api/scripts/provision-protection-monitoring.js, api/scripts/release.js]
-verified: 2026-11-30
+verified: 2026-12-02
 ---
 
 # Environment setup
@@ -69,10 +69,12 @@ The service keeps gateway-compatible ingress (`--ingress=all`) with mandatory in
 
 `protection-admin.js status --monitor` runs every UTC minute as the Cloud Run Job `translation-api-monitor`, triggered by Cloud Scheduler with OAuth authentication. It reads the control document, the current budgets and the referenced active reservations and logs `protection_monitor` with utilization, retained liabilities and active, uncertain and stale counts. It never resets counters or releases expired leases. Its image keeps the sibling `src/` and `scripts/` directories so the CLI resolves the API's pinned dependencies.
 
-Build the monitor image from `api/`, into an existing approved Artifact Registry repository; nothing creates a registry or infers its location:
+Build the monitor image from `api/`, into an existing approved Artifact Registry repository; nothing creates a registry or infers its location. The build runs as the `translation-api-build` identity, because an organization that disables automatic grants gives the default build account no permissions, and it sends its logs to Cloud Logging only (`api/config/monitor-cloudbuild.yaml`), because that identity cannot create a logs bucket:
 
 ```bash
-scripts/deploy-env.sh staging bash -c 'gcloud builds submit --project="$GCP_PROJECT_ID" \
+scripts/deploy-env.sh staging bash -c 'gcloud builds submit --project="$GCP_PROJECT_ID" --region="$GCP_LOCATION" \
+  --service-account="projects/$GCP_PROJECT_ID/serviceAccounts/translation-api-build@$GCP_PROJECT_ID.iam.gserviceaccount.com" \
+  --default-buckets-behavior=REGIONAL_USER_OWNED_BUCKET \
   --ignore-file=config/monitor.gcloudignore --config=config/monitor-cloudbuild.yaml \
   --substitutions="_IMAGE=$MONITOR_IMAGE_TAG" .'
 ```
@@ -86,6 +88,6 @@ Then `scripts/deploy-env.sh <environment> node scripts/provision-protection-moni
 - `BILLING_ACCOUNT_ID` and `BILLING_ALERT_USD` (positive whole dollars) for a separate project-filtered monthly cloud-invoice alert. It is not the model ledger limit, and it notifies without enforcing a cap.
 - The immutable `MONITOR_IMAGE`, and operator permissions for the job, scheduler, notification, alert, dashboard and logging resources and the billing budget.
 
-Provisioning creates or updates the viewer-only monitor identity and the job-scoped scheduler identity, the minute schedule, a 30-day `api-protection` log bucket and sink, log-based outcome counters, minute-value distributions and a dashboard, 50% and 80% daily and monthly admission alerts, overshoot, ledger-failure and stale-reservation alerts, an uncertain-reservation alert, and a five-minute monitor-heartbeat absence alert. The uncertain-reservation alert fires while `uncertainReservations` is above 0: work that ended with an unknown cost frees its slot but keeps its full reserve, and no stale count shows it. Each alert points the operator to [control and recovery](deployment.md#control-and-recovery), which holds the [recovery procedure](deployment.md#recovering-a-stuck-reservation). Log-match notifications are limited to one per five minutes per policy; the failures stay logged. Heartbeat absence needs an observed series, so confirm the first successful run and alert delivery explicitly.
+Provisioning creates or updates the viewer-only monitor identity and the job-scoped scheduler identity, the minute schedule, a 30-day `api-protection` log bucket and sink, log-based outcome counters, minute-value distributions and a dashboard, 50% and 80% daily and monthly admission alerts, a 100% alert that fires on the first refusal for the daily or monthly ceiling (`GLOBAL_BUDGET`; the ledger never admits past a ceiling, so utilization alone rarely reaches 100%), overshoot, ledger-failure and stale-reservation alerts, an uncertain-reservation alert, and a five-minute monitor-heartbeat absence alert. The uncertain-reservation alert fires while `uncertainReservations` is above 0: work that ended with an unknown cost frees its slot but keeps its full reserve, and no stale count shows it. Each alert points the operator to [control and recovery](deployment.md#control-and-recovery), which holds the [recovery procedure](deployment.md#recovering-a-stuck-reservation). Log-match notifications are limited to one per five minutes per policy; the failures stay logged. Heartbeat absence needs an observed series, so confirm the first successful run and alert delivery explicitly.
 
 Reading the numbers: the Auth and App Check rejection counters are built on sampled events and are estimates; gateway 401 request-log counters are exact only if logging completeness is established, so use platform gateway request metrics for independent totals. Dashboard distributions are sampled observations, not real-time gauges; `protection-admin.js status` gives exact transactional values. Operational logs are kept 30 days; platform audit-log retention is a separate policy. Audit existing Logging sinks and `_Default` retention, because a second destination can keep copies beyond 30 days. Firebase anonymous signup volume and reCAPTCHA assessments and cost are read in their own consoles, not derived from API request counts: one API call is not one signup or one assessment. Confirm those metrics are available on the standard Firebase plan; do not enable Identity Platform merely to obtain them.

@@ -1,7 +1,7 @@
 ---
 kind: ledger
 status: current
-summary: "Backlog of decided work without a milestone: creation-flow redesign, Spanish variants, phrasebook artwork, breakdown improvements, preset packs, /context checklist topics, sensitive-context classification of seeds, exchange titles, placeholders, diagnostics mode, changing a remembered ability, dependency upkeep, DeepSeek load testing, translation thinking level, the Flash Lite injection leak, prompt follow-ups, deck card headings, category markers, chapter-sheet swipe, Review entry point, Japanese romaji cards and skipping unchanged gateway rollouts; future work holds usage-based suggestions, a learner insight store, partial retry of English sections, lessons from the Anki community and moving todos to an issue tracker after the launch."
+summary: "Backlog of decided work without a milestone: creation-flow redesign, Spanish variants, phrasebook artwork, breakdown improvements, preset packs, /context checklist topics, sensitive-context classification of seeds, exchange titles, placeholders, diagnostics mode, changing a remembered ability, dependency upkeep, DeepSeek load testing, translation thinking level, the Flash Lite injection leak, prompt follow-ups, deck card headings, category markers, chapter-sheet swipe, Review entry point, Japanese romaji cards, skipping unchanged gateway rollouts and checking the staging monitoring cost; future work holds usage-based suggestions, a learner insight store, partial retry of English sections, lessons from the Anki community, SMS alerts and moving todos to an issue tracker after the launch."
 verified: 2026-11-14
 statuses:
   - open
@@ -16,6 +16,7 @@ Decided work not yet assigned to a milestone.
 
 | Date       | Status | Description                                                                                                      | Details                                          |
 | ---------- | ------ | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| 2026-12-02 | open | **Cost: staging monitoring**<br>On or after 2026-12-09, read the staging bill by service and compare the monitoring cost with the estimate | [details](backlog/staging-monitoring-cost.md) |
 | 2026-11-27 | open | **Errors: inventory and diagnosis**<br>Document every error the clients can show, how each appears, how it is logged and diagnosed, and what is deliberately hidden | [details](backlog/error-messages.md) |
 | 2026-11-27 | open | **Deploy: gateway rollout**<br>Skip creating and rolling out a new API Gateway config when the generated spec matches the one the gateway serves | [details](backlog/gateway-skip-unchanged.md) |
 | 2026-11-19 | open | Classify situation seeds in /context as safety-critical, vulgar or sensitive, and handle each class in the clients | [details](backlog/context-classification.md) |
@@ -47,6 +48,7 @@ Decided work not yet assigned to a milestone.
 
 | Date       | Status | Description                                                                                          | Details                                       |
 | ---------- | ------ | ---------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| 2026-12-02 | open | **Monitoring: SMS alerts**<br>Send the admission alerts to an SMS channel as well as email, kept across monitoring re-provisioning | [details](backlog/sms-alerts.md) |
 | 2026-11-30 | open | **Product: learner insight**<br>A purpose-built store for learners' situation seeds, separate from API logs, designed with the privacy policy | [details](backlog/learner-insight-store.md) |
 | 2026-11-19 | open | Learn from the Anki community how decks are shared, authored and reviewed, for use if early users want easier review or customization | [details](backlog/anki-community.md) |
 | 2026-11-14 | open | **Tooling: Issue tracker**<br>Move todo tracking from the wiki to an issue tracker after the launch | [details](backlog/issue-tracker.md) |

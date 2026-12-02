@@ -2,15 +2,15 @@
 kind: skill
 status: current
 summary: Release a commit to staging and then production by running api/scripts/release.js in a tmux pane, waiting on its completion signal, then doing the browser acceptance and recording the release.
-sources: [api/scripts/release.js, api/scripts/verify-deployment.js, scripts/tmux-server.sh]
-verified: 2026-11-27
+sources: [api/scripts/release.js, api/scripts/verify-deployment.js, api/scripts/staging-acceptance.js, scripts/tmux-server.sh]
+verified: 2026-12-02
 ---
 
 # Release
 
 Use when the owner asks to release, deploy or ship the API or web to staging or production. The procedure, its gates and rollback are owned by [releasing](../api/deployment.md#releasing); this page is how an agent drives it.
 
-Supporting scripts: `api/scripts/release.js` (runs the release, asks the operator to confirm, records state, signals when it exits) and `scripts/tmux-server.sh` (opens the pane).
+Supporting scripts: `api/scripts/release.js` (runs the release, asks the operator to confirm, records state, signals when it exits), `api/scripts/staging-acceptance.js` (the scripted staging acceptance) and `scripts/tmux-server.sh` (opens the pane).
 
 ## Before starting
 
@@ -36,6 +36,7 @@ Exit 2 from `tmux-server.sh` means there is no tmux pane to use: ask the owner t
 ## After it finishes
 
 - **Failed** (`lastRun.ok` is false): report the step, the message and the pane's last lines. If the pane printed rollback commands or says admission is paused, pass them on. Do not roll back, resume or retry without the owner's decision.
+- **Staging succeeded:** run the [scripted staging acceptance](../api/deployment.md#staging-acceptance-run) first. Show the owner `scripts/deploy-env.sh staging node scripts/staging-acceptance.js plan` (from `api/`), then set a new `channel` as for the release and start the run in a pane: `scripts/tmux-server.sh api bash -c "scripts/deploy-env.sh staging node scripts/staging-acceptance.js run; tmux wait-for -S $channel"`. The owner types `staging` in the pane; never pass `--yes` unless the owner tells you to. Wait for the channel as above, then read `node scripts/staging-acceptance.js report` and report its failed checks. The owner starts the 6 to 8 hour `window` the same way when the launch gate needs it, and runs `confirm-alert` when the forced alert arrives. Do not reconcile, resume or retry after a failure without the owner's decision.
 - **Succeeded:** do the acceptance on `environments.<env>.webUrl` with the `/browse` skill: create a phrasebook, which calls `/context`, `/phrasebook`, `/phrasebook-title` and `/phrasebook-image`, and open a phrase breakdown (`/phrase-breakdown`). These are real paid requests in that environment, covered by the release request. If the automated browser is refused by App Check, ask the owner to do the acceptance on their own browser or device and report back; never register a debug token in production. When every route works, record it from `api/`: `node scripts/release.js accept <env> --notes "<what was checked>"`. A failed staging acceptance stops the release; report it.
 - **Staging accepted:** report to the owner and ask whether to release production now. When they agree, run the production environment the same way.
 - **Production accepted:** add the release to the [results ledger](../evals/results.md) with a record written from `release.js status` (commit, revisions, gateway configs, timestamps, acceptance notes for both environments). Update [Production](../api/deployment.md#production) and any todo rows the release completes, then run `node scripts/check-docs.mjs`.

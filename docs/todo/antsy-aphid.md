@@ -13,16 +13,16 @@ The first public launch: everything that must be done before HatchPhrase is open
 | Section | Open | In progress | Blocked | Done |
 |---|---|---|---|---|
 | Client › Web | 5 | 0 | 0 | 8 |
-| API + Server › Admission control | 11 | 6 | 0 | 7 |
+| API + Server › Admission control | 10 | 6 | 0 | 8 |
 | API + Server › Robustness | 1 | 3 | 0 | 2 |
 | API + Server › Staging environment | 0 | 0 | 0 | 4 |
-| API + Server › Monitoring | 6 | 0 | 0 | 0 |
+| API + Server › Monitoring | 5 | 0 | 0 | 1 |
 | API + Server › Generation reliability | 1 | 0 | 0 | 4 |
 | Launch | 1 | 1 | 0 | 1 |
 | Product + legal › Privacy | 4 | 0 | 0 | 0 |
 | Product + legal › Name | 0 | 0 | 0 | 2 |
 | Product + legal › Sensitive contexts | 1 | 0 | 0 | 0 |
-| **Total** | **30** | **10** | **0** | **28** |
+| **Total** | **28** | **10** | **0** | **30** |
 
 ## Client
 
@@ -55,7 +55,6 @@ The first public launch: everything that must be done before HatchPhrase is open
 
 | Date | Status | Description | Details |
 |---|---|---|---|
-| 2026-12-01 | open | Write the scripted staging acceptance run under `scripts/`: every route with real tokens, the rejection cases, 20 simultaneous requests and the uncertain-reservation drill | [details](antsy-aphid/api-protection.md) |
 | 2026-12-01 | open | Verify provider prices again and redeploy both environments before the pricing verification expires (about 2026-12-26, 30 days after 2026-11-26 and 2026-11-27) | [details](antsy-aphid/api-protection.md) |
 | 2026-11-30 | open | Accept the 2026-11-30 admission and server changes in protected staging: deploy without `--function`, settlement before the response, gateway size and gzip limits, route body limits against real clients, and the operator commands against real Firestore | [details](antsy-aphid/api-protection.md) |
 | 2026-11-17 | open | Add an npm script for the Firestore emulator ledger suite, re-run it on the merged code, and run the API tests in CI | [details](antsy-aphid/api-protection.md) |
@@ -72,6 +71,7 @@ The first public launch: everything that must be done before HatchPhrase is open
 | 2026-11-15 | in-progress | Anonymous per-caller quotas | [details](antsy-aphid/api-protection.md) |
 | 2026-11-15 | in-progress | Global concurrency and spend limits | [details](antsy-aphid/api-protection.md) |
 | 2026-11-12 | open | Verify what the deployed gateway and Cloud Run service expose | [details](antsy-aphid/api-protection.md) |
+| 2026-12-02 | done | ~~Write the scripted staging acceptance run under `scripts/`: every route with real tokens, the rejection cases, 20 simultaneous requests and the uncertain-reservation drill~~ | [details](antsy-aphid/api-protection.md) |
 | 2026-11-27 | done | ~~Pause or retire the unauthenticated production path and the old service identity's privileges~~ | [details](antsy-aphid/api-protection.md) |
 | 2026-11-27 | done | ~~Verify provider prices and the image reserve, then record the pricing verification date~~ | [details](antsy-aphid/api-protection.md) |
 | 2026-11-21 | done | ~~Decide how admission budgets the rate-limit fallback for English generation~~ | [details](antsy-aphid/api-protection.md) |
@@ -104,12 +104,12 @@ The first public launch: everything that must be done before HatchPhrase is open
 
 | Date | Status | Description | Details |
 |---|---|---|---|
-| 2026-12-01 | open | Add 100% daily and monthly admission alerts to the monitoring provisioning, which defines 50% and 80% only | [details](antsy-aphid/monitoring.md) |
 | 2026-11-17 | open | Alert on uncertain reservations and on pricing verification nearing its 30-day expiry | [details](antsy-aphid/monitoring.md) |
 | 2026-11-15 | open | Provision the admission monitor job, alerts and cloud-invoice budget alert, and confirm delivery to the notification channel | [details](antsy-aphid/monitoring.md) |
 | 2026-11-15 | open | Name the budget, privacy and incident owners | [details](antsy-aphid/monitoring.md) |
 | 2026-11-12 | open | Error-rate and spend alerts, fired in a test | [details](antsy-aphid/monitoring.md) |
 | 2026-11-12 | open | Budget caps or alerts in the OpenRouter and Google Cloud accounts | [details](antsy-aphid/monitoring.md) |
+| 2026-12-02 | done | ~~Add 100% daily and monthly admission alerts to the monitoring provisioning, which defines 50% and 80% only~~ | [details](antsy-aphid/monitoring.md) |
 
 ### Generation reliability
 
