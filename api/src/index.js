@@ -122,8 +122,9 @@ function createTranslate(dependencies = {}) {
         try {
           await activeLedger.settle({ reservationId: reservation.reservationId, attempts: work ? work.snapshot() : { items: [], knownCostMicros: 0, usageComplete: true, unresolved: false, terminal: true }, now: Date.now() });
         } catch {
-          // The work is done, so the response is still sent. The operator reconciles this ID.
-          emit({ event: 'reservation_outcome', route, outcome: 'settlement_failed', status: 'uncertain', reservationId: reservation.reservationId });
+          // The work is done, so the response is still sent. The reservation stays active until its lease
+          // ends; the next admission then settles it at its full reserve (`sweep` in protection/ledger.js).
+          emit({ event: 'reservation_outcome', route, outcome: 'settlement_failed', status: 'active', reservationId: reservation.reservationId });
         }
       }
       try { response?.release(); } catch { /* The connection is already gone. */ }

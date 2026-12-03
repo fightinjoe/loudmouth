@@ -1,8 +1,8 @@
 ---
 kind: proposal
 status: proposal
-summary: "Proposed launch plan for Antsy Aphid: a web-only release on the production URL for the owner's trusted testers and their 1:1 UXR sessions (2026-12-06 to 2026-12-20), a compatibility freeze during the sessions, the cut line between gates, work that can ship during the sessions and work that leaves the milestone, plus stop triggers and rollback. Not approved."
-verified: 2026-11-30
+summary: "Proposed launch plan for Antsy Aphid: a web-only release on the production URL for the owner's trusted testers and their 1:1 UXR sessions (2026-12-13 to 2026-12-27), a compatibility freeze during the sessions, the cut line between gates, work that can ship during the sessions and work that leaves the milestone, plus stop triggers and rollback. Not approved."
+verified: 2026-12-03
 ---
 
 # Antsy Aphid launch plan
@@ -11,26 +11,26 @@ Drafted 2026-11-30 for the [launch plan todo](../todo/antsy-aphid/launch-plan.md
 
 ## Decisions (owner, 2026-11-30)
 
-1. **Purpose.** Antsy Aphid is the launch that supports the owner's 1:1 user research (UXR) sessions with trusted testers, from Sunday 2026-12-06 to Sunday 2026-12-20. The testers are the first people to use the app, and many of them have trips coming up, so their phrasebooks and access must not be taken away.
+1. **Purpose.** Antsy Aphid is the launch that supports the owner's 1:1 user research (UXR) sessions with trusted testers, from Sunday 2026-12-13 to Sunday 2026-12-27 (moved one week on 2026-12-03, owner; first planned for 2026-12-06 to 2026-12-20). The testers are the first people to use the app, and many of them have trips coming up, so their phrasebooks and access must not be taken away.
 2. **Clients: web only.** The protected web app (the PWA) ships. The iOS app, the App Store, TestFlight and any Android shell are not part of Antsy Aphid and belong to the next launch.
 3. **Where testers live: the production URL** (`https://daw-loudmouth-production.web.app`). The owner chose this over a second Hosting site, because a second site would freeze only the web bundle (it would still call the same API, admission ledger and reCAPTCHA key) and would put testers' libraries on a URL they would later have to leave (the library lives in the browser's IndexedDB `loudmouth-topic-v4`, which belongs to one origin; moving takes a manual backup and restore).
-4. **Compatibility freeze** from 2026-12-06 until the sessions end: no change to the IndexedDB schema or the backup format without a forward migration, and no breaking change to an API contract. Bug fixes and copy changes may ship. The freeze is in [compatibility rules](#compatibility-freeze) below.
+4. **Compatibility freeze** from 2026-12-13 until the sessions end: no change to the IndexedDB schema or the backup format without a forward migration, and no breaking change to an API contract. Bug fixes and copy changes may ship. The freeze is in [compatibility rules](#compatibility-freeze) below.
 5. **Testers are free users.** Pricing is out of this launch.
 6. **Access.** A leaked URL is acceptable: the spend ceilings in [API protection](../api-design.md#api-protection) bound illicit use. The owner alone decides to stop generation (`pause`); there is no backup owner.
 7. **Feedback** comes through the 1:1 sessions; the owner does not expect prolonged use.
 
 ## Compatibility freeze
 
-Why it needs rules: the web app is an auto-updating PWA, so every production web deploy reaches every tester's installed app, and the library has no migration path (startup "does not read, migrate or delete old databases", [card schema](../card-schema.md)). So from 2026-12-06:
+Why it needs rules: the web app is an auto-updating PWA, so every production web deploy reaches every tester's installed app, and the library has no migration path (startup "does not read, migrate or delete old databases", [card schema](../card-schema.md)). So from 2026-12-13:
 
-- A change to the IndexedDB schema, the library backup (`LIBRARY_SCHEMA_VERSION`) or a stored-record shape ships only with a forward migration and a test that opens a library saved by the 2026-12-06 build.
-- An API change keeps every request and response shape the 2026-12-06 web build uses: additions only, or a new `schemaVersion` that the API accepts alongside the old one.
+- A change to the IndexedDB schema, the library backup (`LIBRARY_SCHEMA_VERSION`) or a stored-record shape ships only with a forward migration and a test that opens a library saved by the 2026-12-13 build.
+- An API change keeps every request and response shape the 2026-12-13 web build uses: additions only, or a new `schemaVersion` that the API accepts alongside the old one.
 - A production web deploy during the sessions is allowed only for fixes and copy. Visible interface changes ship between sessions, and each session records the commit shown in `release.json`, so findings can be tied to the build.
 - The business model for the next launch is built on staging. It does not remove what testers hold: their libraries are local and reading and review need no server. What generation access testers keep when pricing arrives is a decision for that launch, not this one.
 
 ## Cut line (draft, for the owner)
 
-The classification of every row of the milestone on 2026-11-30. **Gate** rows must be done before 2026-12-06. **During** rows are non-breaking and can ship in the window. **After** rows are needed before the public launch but not for testers. **Out** rows leave this milestone for the next launch or the backlog; the out rows moved to [Launch: Busy Beetle](../todo/busy-beetle.md) on 2026-12-01, except the Travelwolf comparison, which moved with its record.
+The classification of every row of the milestone on 2026-11-30. **Gate** rows must be done before 2026-12-13. **During** rows are non-breaking and can ship in the window. **After** rows are needed before the public launch but not for testers. **Out** rows leave this milestone for the next launch or the backlog; the out rows moved to [Launch: Busy Beetle](../todo/busy-beetle.md) on 2026-12-01, except the Travelwolf comparison, which moved with its record.
 
 **Gate**
 
@@ -39,7 +39,7 @@ The classification of every row of the milestone on 2026-11-30. **Gate** rows mu
 - Monitoring: the monitor job, alerts and invoice budget with confirmed delivery; the budget, privacy and incident owner named (the owner); an alert fired in a test; budget caps in OpenRouter and Google Cloud; alerts on uncertain reservations and pricing expiry; **new:** a 100% admission alert (the script defines 50% and 80% only).
 - Privacy and safety: a short privacy policy at a stable URL linked from the web app, covering what testers send, which providers receive it and the anonymous identity; checked against provider retention terms; a minimal notice for allergy and medical situations.
 - Launch: this plan approved.
-- **New, calendar:** pricing was verified on 2026-11-26 and 2026-11-27 and `PRICING_VERIFIED_AT` expires after 30 days, so about 2026-12-26 every request returns 503. Verify again and redeploy both environments before then; the deploy is non-breaking and can happen in the window.
+- **New, calendar:** pricing was verified on 2026-11-26 and 2026-11-27 and `PRICING_VERIFIED_AT` expires after 30 days, so about 2026-12-26 every request returns 503, which is now inside the sessions. Verify again and redeploy both environments before the sessions start, so the verification lasts until after 2026-12-27.
 
 **During**
 
@@ -54,7 +54,7 @@ The classification of every row of the milestone on 2026-11-30. **Gate** rows mu
 - Every [Client › iOS](../todo/busy-beetle.md#ios) row, App Attest and the native build inputs, the web-and-native paired release wording, the App Store and Google Play listing name, and the App Store privacy details.
 - Business model and positioning: channels, growth strategy, pricing for the annual plan and trip pass, the demo phrasebook count, the paid fair-use cap, more languages, the web and iOS relationship, the business model page and its decision. Pricing is free for testers.
 
-**Schedule risk.** On 2026-11-30 the web gate rows are open, and the staging acceptance is per commit: the release script requires staging accepted at the exact commit it releases, so a later web change repeats the staging release and acceptance (not the acceptance window, which tests the API). To start on 2026-12-06 the scripted run and the acceptance window must finish by about 2026-12-03 and the production release can be no later than 2026-12-04, leaving two days for production acceptance and real-device checks. The window is a day's work, not two days of waiting; the script it needs does not exist yet. The owner may need to shrink the gate list or move the start.
+**Schedule risk.** On 2026-11-30 the web gate rows are open, and the staging acceptance is per commit: the release script requires staging accepted at the exact commit it releases, so a later web change repeats the staging release and acceptance (not the acceptance window, which tests the API). The owner moved the start to 2026-12-13 on 2026-12-03, after the first scripted run showed that provider timeouts hold slots and budget until an operator reconciles them; the ledger change that removes manual reconciliation ships first. The acceptance window then runs at the final commit, and the production release follows it with time for production acceptance and real-device checks.
 
 ## Rollout
 
@@ -62,7 +62,7 @@ The classification of every row of the milestone on 2026-11-30. **Gate** rows mu
 2. **Production release.** Run the [release procedure](../api/deployment.md#releasing) (`api/scripts/release.js production`, skill `ajw_release`) at the commit staging accepted. Admission stays paused through the deploy, the verification and the production browser acceptance.
 3. **Resume.** The owner resumes admission with `resume` after the production acceptance passes, and keeps it on through the sessions.
 4. **Sessions.** The owner shares the link with each tester at their session. There are no batches: each session is watched live.
-5. **After 2026-12-20.** Widening beyond the testers is not part of Antsy Aphid; it needs the growth decisions in [business model step 4](../todo/busy-beetle/business-model.md#step-4-growth-strategy).
+5. **After 2026-12-27.** Widening beyond the testers is not part of Antsy Aphid; it needs the growth decisions in [business model step 4](../todo/busy-beetle/business-model.md#step-4-growth-strategy).
 
 ## Alerts and stop triggers
 

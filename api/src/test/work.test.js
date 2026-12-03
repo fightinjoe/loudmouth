@@ -3,11 +3,18 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { runWithWork, wrapRegistry, trackedFetch, recordProviderReply, recordProviderFailure } = require('../protection/work');
-const { serializeInput, readBoundedJson, MAX_INPUT_BYTES, MAX_RESPONSE_BYTES } = require('../llms/bounds');
+const { serializeInput, readBoundedJson, measureInput, MAX_INPUT_BYTES, MAX_RESPONSE_BYTES } = require('../llms/bounds');
 const { callWithTimeout } = require('../llms/timeout');
 const { performPhrasebookImage } = require('../phrasebook-image');
-const { parseRouteInput, buildWorkPlan, getPricingStatus } = require('../protection/policy');
-const { PRICING } = require('../pricing');
+const { parseRouteInput, buildWorkPlan, getPricingStatus, TRANSLATION_SOURCE_BYTES } = require('../protection/policy');
+const { PRICING, callBoundMicros, INPUT_FRAMING_TOKENS } = require('../pricing');
+const { buildContextPrompt } = require('../context/prompt');
+const { buildPhrasebookGenerationPrompt, buildPhrasebookTranslationPrompt } = require('../phrasebook/prompt');
+const { performPhrasebook, generationTasks, buildGenerationResponseJsonSchema } = require('../phrasebook');
+const { performContext } = require('../context');
+const { performPhrasebookTitle } = require('../phrasebook-title');
+const { performPhraseBreakdown } = require('../phrase-breakdown');
+const { REQUESTS } = require('../../scripts/staging-acceptance');
 
 const model = 'gemini-3.5-flash-lite';
 const prompt = { instructions: 'Return JSON', input: '{}' };
@@ -28,7 +35,7 @@ function environment(t, values) {
   });
 }
 
-test('policy reuses parsers, admits every call the retry policy allows, reserves for the billable ones and requires fresh pricing', t => {
+test('policy reuses parsers, admits every call the retry policy allows, reserves for the billable ones from the actual request and requires fresh pricing', t => {
   environment(t, { PRICING_VERIFIED_AT: new Date().toISOString(), IMAGE_RESERVE_MICROS: undefined,
     LLM_BACKEND: model, PHRASEBOOK_GENERATION_BACKEND: 'deepseek-v4.1-flash' });
   const parsed = parseRouteInput('/phrasebook', { seed: 'Dinner', language: 'ja', answers: {},
@@ -38,25 +45,42 @@ test('policy reuses parsers, admits every call the retry policy allows, reserves
   assert.equal(work.weight, 60);
   // Per topic: two DeepSeek generation calls, one Flash Lite fallback call and three Flash Lite translation calls.
   assert.equal(work.maxAttempts, 36);
-  assert.deepEqual(work.backendLimits, { 'deepseek-v4.1-flash': { maxAttempts: 12, maxOutputTokens: 6000 },
-    [model]: { maxAttempts: 24, maxOutputTokens: 6000 } });
+  // Generation prompts are built from the request; a translation adds the enforced English allowance.
+  const schema = buildGenerationResponseJsonSchema();
+  const generation = generationTasks(parsed.value).map(task => measureInput(buildPhrasebookGenerationPrompt(task), schema));
+  const { seed, language, ability, answers } = parsed.value;
+  const translation = measureInput(buildPhrasebookTranslationPrompt({ seed, language, ability, answers, topic: {} }), {}) + TRANSLATION_SOURCE_BYTES;
+  assert.equal(TRANSLATION_SOURCE_BYTES, 6000 * 8);
+  assert.deepEqual(work.backendLimits, {
+    'deepseek-v4.1-flash': { maxAttempts: 12, maxOutputTokens: 6000, maxInputBytes: Math.max(...generation), inputPer1M: 0.25, outputPer1M: 0.9 },
+    [model]: { maxAttempts: 24, maxOutputTokens: 6000, maxInputBytes: translation, inputPer1M: 0.3, outputPer1M: 2.5 } });
   assert.equal(work.deadlineMs, 245000);
   // Per topic at most two calls per stage are billed: one on each generation model, two translations.
-  const callMicros = id => MAX_INPUT_BYTES * PRICING[id].inputPer1M + 6000 * PRICING[id].outputPer1M;
-  const deepSeek = callMicros('deepseek/deepseek-v4.1-flash');
-  assert.equal(work.reserveMicros, Math.ceil(6 * (callMicros(model) + deepSeek + 2 * callMicros(model)) * 1.25));
+  const bound = (id, inputBytes) => callBoundMicros({ inputBytes, maxOutputTokens: 6000, ...PRICING[id] });
+  const sum = list => list.reduce((total, value) => total + value, 0);
+  const deepSeek = 'deepseek/deepseek-v4.1-flash';
+  assert.equal(work.reserveMicros, Math.ceil(1.25 * sum(generation.map(bytes => bound(model, bytes) + bound(deepSeek, bytes) + 2 * bound(model, translation)))));
+  // Far below the old bound, which priced every call at 131,072 input tokens.
+  assert.ok(work.reserveMicros < 800_000, String(work.reserveMicros));
   // A translation backend that is not the fallback still admits the fallback's calls.
   process.env.LLM_BACKEND = 'g-flash';
   const alternate = buildWorkPlan('/phrasebook', parsed.value);
   assert.deepEqual(Object.fromEntries(Object.entries(alternate.backendLimits)
-    .map(([name, limit]) => [name, limit.maxAttempts])), { 'deepseek-v4.1-flash': 12, [model]: 6, 'g-flash': 18 });
-  assert.equal(alternate.reserveMicros, Math.ceil(6 * (callMicros(model) + deepSeek + 2 * callMicros('gemini-3.8-flash')) * 1.25));
+    .map(([name, limit]) => [name, [limit.maxAttempts, limit.maxInputBytes]])),
+  { 'deepseek-v4.1-flash': [12, Math.max(...generation)], [model]: [6, Math.max(...generation)], 'g-flash': [18, translation] });
+  assert.equal(alternate.reserveMicros, Math.ceil(1.25 * sum(generation.map(bytes => bound(model, bytes) + bound(deepSeek, bytes) + 2 * bound('gemini-3.8-flash', translation)))));
   process.env.LLM_BACKEND = model;
   assert.ok(parseRouteInput('/phrasebook-image', {}).error);
   assert.throws(() => buildWorkPlan('/phrasebook-image', { prompt: 'Dinner' }), { code: 'ADMISSION_UNAVAILABLE' });
-  assert.equal(buildWorkPlan('/context', { seed: 'Dinner', language: 'ja' }).weight, 10);
+  assert.equal(buildWorkPlan('/phrasebook-image', { prompt: 'Dinner' }, { imageReserveMicros: 18750 }).imageBoundMicros, 18750);
+  const context = buildWorkPlan('/context', { seed: 'Dinner', language: 'ja' });
+  assert.equal(context.weight, 10);
+  const contextBytes = measureInput(buildContextPrompt({ seed: 'Dinner', language: 'ja' }));
+  assert.equal(context.backendLimits[model].maxInputBytes, contextBytes);
+  assert.equal(context.reserveMicros, Math.ceil(1.25 * callBoundMicros({ inputBytes: contextBytes, maxOutputTokens: 2000, ...PRICING[model] })));
   assert.equal(buildWorkPlan('/phrasebook-title', { seed: 'Dinner' }).weight, 2);
-  assert.equal(buildWorkPlan('/phrase-breakdown', {}).weight, 5);
+  assert.equal(buildWorkPlan('/phrase-breakdown', parseRouteInput('/phrase-breakdown', REQUESTS['/phrase-breakdown']).value).weight, 5);
+  assert.throws(() => buildWorkPlan('/phrase-breakdown', {}), { code: 'ADMISSION_UNAVAILABLE' });
   assert.equal(getPricingStatus({ now: Date.now() + 31 * 86400000 }).valid, false);
   process.env.PRICING_VERIFIED_AT = 'invalid';
   assert.throws(() => buildWorkPlan('/context', {}), { code: 'ADMISSION_UNAVAILABLE' });
@@ -208,7 +232,8 @@ test('a provider 429 without usage is a known zero charge, so a retried request 
   } });
   await runWithWork(plan({ maxAttempts: 2, backendLimits: { [model]: { maxAttempts: 2, maxOutputTokens: 256 } } }), async record => {
     await assert.rejects(retried[model](prompt, options));
-    assert.deepEqual(record.snapshot().items[0], { backend: model, knownCostMicros: 0, usageComplete: true, terminal: true, unresolved: false });
+    assert.deepEqual(record.snapshot().items[0], { backend: model, knownCostMicros: 0, usageComplete: true, terminal: true, unresolved: false,
+      inputBytes: measureInput(prompt), maxOutputTokens: 256, boundMicros: null });
     await retried[model](prompt, options);
     assert.equal(record.snapshot().usageComplete, true);
     assert.equal(record.snapshot().terminal, true);
@@ -267,4 +292,154 @@ test('image timeout responses retain capacity even with reported partial charges
       assert.equal(record.snapshot().knownCostMicros, body.startsWith('{') ? 25000 : 0);
     });
   }
+});
+
+// ---------------------------------------------------------------------------------------------
+// Per-attempt bounds and the admission reserve against the prompts the routes really build.
+
+const pricing = { valid: true, pricingVersion: 'test' };
+const LANGUAGE_CHARACTERS = { es: 'ñ', cs: 'ř', uk: 'ж', ja: '語', zh: '中' };
+// Characters JSON writes longer than UTF-8: a quote (2 bytes, 4 inside a JSON string in a JSON
+// string), a control character (6 bytes) and a 4-byte emoji.
+const EXTRA_CHARACTERS = { quote: '"', control: '\u0001', emoji: '🎉' };
+
+// The largest field-valid request of each route, written with one character repeated.
+function largestRequest(route, char, language) {
+  // Limits count UTF-16 units, so a 2-unit emoji is repeated half as often.
+  const text = n => char.repeat(Math.floor(n / char.length));
+  const answers = Object.fromEntries(Array.from({ length: 5 }, (_, i) => [text(198) + i, text(500)]));
+  return {
+    '/phrasebook-title': { seed: text(200) },
+    '/context': { seed: text(200), language, ability: 'conversational' },
+    '/phrasebook': { seed: text(200), language, ability: 'conversational', answers, checklist: Array.from({ length: 6 }, (_, i) => text(118) + i) },
+    '/phrase-breakdown': { schemaVersion: 2, source: { snapshot: { lang: language, text: text(2000), translation: text(2000) } },
+      context: { generation: { seed: text(200), ability: 'basics', answers }, groupTitle: text(500), speaker: 'you' } },
+  }[route];
+}
+function cases() {
+  const list = [];
+  for (const [language, char] of Object.entries(LANGUAGE_CHARACTERS)) list.push({ language, char, label: language });
+  for (const [label, char] of Object.entries(EXTRA_CHARACTERS)) list.push({ language: 'ja', char, label });
+  return list;
+}
+
+// The most an attempt on `backend` can be charged under `plan`: its enforced input limit and output cap.
+function limitBound(plan, backend) {
+  const limit = plan.backendLimits[backend];
+  return callBoundMicros({ inputBytes: limit.maxInputBytes, maxOutputTokens: limit.maxOutputTokens, inputPer1M: limit.inputPer1M, outputPer1M: limit.outputPer1M });
+}
+
+test('a text attempt records its measured input, output cap and bound when it starts; an image records its fixed price', async t => {
+  environment(t, { OPENROUTER_API_KEY: 'test-only' });
+  const limits = { [model]: { maxAttempts: 1, maxOutputTokens: 256, maxInputBytes: 10_000, inputPer1M: 0.3, outputPer1M: 2.5 } };
+  const registry = wrapRegistry({ [model]: async () => { throw new Error('Connection reset'); } });
+  const schema = { type: 'object' };
+  await runWithWork(plan({ backendLimits: limits }), async record => {
+    await assert.rejects(registry[model](prompt, { ...options, responseJsonSchema: schema }));
+    const [item] = record.snapshot().items;
+    assert.equal(item.inputBytes, measureInput(prompt, schema));
+    assert.equal(item.maxOutputTokens, 256);
+    assert.equal(item.boundMicros, Math.ceil((item.inputBytes + INPUT_FRAMING_TOKENS) * 0.3 + 256 * 2.5));
+    assert.deepEqual([item.unresolved, item.usageComplete], [true, false]);
+  });
+  const fetchImpl = trackedFetch(async () => new Response('<html>Gateway timeout</html>', { status: 504 }));
+  await runWithWork(plan({ image: true, backendLimits: {}, imageBoundMicros: 18750 }), async record => {
+    await assert.rejects(performPhrasebookImage({ prompt: 'Dinner', output_format: 'png' }, { fetchImpl }));
+    assert.equal(record.snapshot().items[0].boundMicros, 18750);
+  });
+});
+
+test('a call whose measured input exceeds its admitted limit is refused before the provider', async () => {
+  let calls = 0;
+  const registry = wrapRegistry({ [model]: async () => { calls++; return reply(); } });
+  const limits = { [model]: { maxAttempts: 1, maxOutputTokens: 256, maxInputBytes: measureInput(prompt) - 1, inputPer1M: 0.3, outputPer1M: 2.5 } };
+  await runWithWork(plan({ backendLimits: limits }), async record => {
+    await assert.rejects(registry[model](prompt, options), /input budget/);
+    assert.equal(record.snapshot().items.length, 0);
+  });
+  assert.equal(calls, 0);
+});
+
+test('every single-call route measures its real prompt within the reserve, for maximum-length inputs in every language', async t => {
+  environment(t, { LLM_BACKEND: model });
+  const routes = { '/context': performContext, '/phrasebook-title': performPhrasebookTitle, '/phrase-breakdown': performPhraseBreakdown };
+  for (const [route, perform] of Object.entries(routes)) {
+    for (const { language, char, label } of cases()) {
+      const parsed = parseRouteInput(route, largestRequest(route, char, language));
+      assert.equal(parsed.error, undefined, `${route} ${label}`);
+      const work = buildWorkPlan(route, parsed.value, { pricing });
+      const seen = [];
+      const registry = wrapRegistry({ [model]: async promptValue => { seen.push(promptValue); throw new Error('Connection reset'); } });
+      await runWithWork(work, async record => {
+        await assert.rejects(perform(parsed.value, registry));
+        const [item] = record.snapshot().items;
+        assert.equal(seen.length, 1, `${route} ${label}: the call started`);
+        // Exact: admission built and measured the same prompt.
+        assert.equal(item.inputBytes, work.backendLimits[model].maxInputBytes, `${route} ${label}`);
+        assert.ok(item.inputBytes <= MAX_INPUT_BYTES);
+        assert.ok(Math.ceil(item.boundMicros * 1.25) <= work.reserveMicros, `${route} ${label}`);
+      });
+    }
+  }
+});
+
+test('/phrasebook measures every real generation and translation prompt within the reserve, for maximum-length inputs in every language', async t => {
+  environment(t, { LLM_BACKEND: model, PHRASEBOOK_GENERATION_BACKEND: 'deepseek-v4.1-flash' });
+  const sentence = i => `Could you tell me whether the "special" includes coffee and a pastry, number ${i}?`;
+  // An English reply with every list at the schema's maximum.
+  const english = JSON.stringify({ thingsToSay: Array.from({ length: 8 }, (_, i) => sentence(i)),
+    likelyExchanges: Array.from({ length: 4 }, (_, e) => ({ title: `Asking about the menu ${e}`,
+      turns: Array.from({ length: 4 }, (_, i) => ({ speaker: i % 2 ? 'partner' : 'you', say: sentence(i), or: [sentence(i + 10)] })) })),
+    words: Array.from({ length: 3 }, (_, f) => ({ title: `Food ${f}`, items: Array.from({ length: 6 }, (_, w) => `espresso ${w}`) })),
+    exampleConversation: Array.from({ length: 10 }, (_, i) => ({ speaker: i % 2 ? 'partner' : 'you', text: sentence(i) })) });
+  for (const { language, char, label } of cases()) {
+    const parsed = parseRouteInput('/phrasebook', largestRequest('/phrasebook', char, language));
+    assert.equal(parsed.error, undefined, label);
+    const work = buildWorkPlan('/phrasebook', parsed.value, { pricing });
+    const generate = async () => ({ model: 'deepseek/deepseek-v4.1-flash', text: english, usage: { inputTokens: 1, outputTokens: 1 } });
+    let translations = 0;
+    const translate = async () => { translations++; throw new Error('Connection reset'); };
+    const registry = wrapRegistry({ 'deepseek-v4.1-flash': generate, [model]: translate });
+    await runWithWork(work, async record => {
+      await assert.rejects(performPhrasebook(parsed.value, registry, { backendName: model, generationBackendName: 'deepseek-v4.1-flash', retryDelaysMs: [] }));
+      const items = record.snapshot().items;
+      const generations = items.filter(item => item.backend === 'deepseek-v4.1-flash');
+      assert.equal(generations.length, 6, label);
+      assert.ok(translations >= 1, `${label}: a translation started`);
+      for (const item of items) {
+        assert.ok(item.inputBytes <= work.backendLimits[item.backend].maxInputBytes, `${label} ${item.backend}`);
+        assert.ok(item.boundMicros <= limitBound(work, item.backend), `${label} ${item.backend}`);
+      }
+      // The largest real translation prompt leaves most of the English allowance unused.
+      const largest = Math.max(...items.filter(item => item.backend === model).map(item => item.inputBytes));
+      assert.ok(largest < work.backendLimits[model].maxInputBytes - TRANSLATION_SOURCE_BYTES / 2, `${label}: ${largest}`);
+      // The dearest billable calls of each topic at their bounds, times the margin, fit the reserve:
+      // one call on each generation backend at the topic's real prompt, two translations at the limit.
+      const flash = work.backendLimits[model];
+      const worst = generations.reduce((sum, item) => sum + item.boundMicros + callBoundMicros({ inputBytes: item.inputBytes,
+        maxOutputTokens: 6000, inputPer1M: flash.inputPer1M, outputPer1M: flash.outputPer1M }) + 2 * limitBound(work, model), 0);
+      assert.ok(work.reserveMicros >= Math.ceil(worst * 1.25), `${label}: ${work.reserveMicros} against ${worst}`);
+    });
+  }
+});
+
+test('a translation whose English is larger than the allowance is refused before the provider', async t => {
+  environment(t, { LLM_BACKEND: model, PHRASEBOOK_GENERATION_BACKEND: 'deepseek-v4.1-flash' });
+  const long = i => `${'A very long sentence about ordering coffee. '.repeat(44)}${i}`.slice(0, 1990) + i;
+  const english = JSON.stringify({ thingsToSay: Array.from({ length: 8 }, (_, i) => long(i)),
+    likelyExchanges: Array.from({ length: 4 }, (_, e) => ({ title: `Exchange ${e}`,
+      turns: Array.from({ length: 4 }, (_, i) => ({ speaker: i % 2 ? 'partner' : 'you', say: long(i), or: [long(i + 10)] })) })),
+    words: [], exampleConversation: Array.from({ length: 10 }, (_, i) => ({ speaker: i % 2 ? 'partner' : 'you', text: long(i) })) });
+  const parsed = parseRouteInput('/phrasebook', REQUESTS['/phrasebook']);
+  const work = buildWorkPlan('/phrasebook', parsed.value, { pricing });
+  let translations = 0;
+  const registry = wrapRegistry({
+    'deepseek-v4.1-flash': async () => ({ model: 'deepseek/deepseek-v4.1-flash', text: english, usage: { inputTokens: 1, outputTokens: 1 } }),
+    [model]: async () => { translations++; return reply(); } });
+  await runWithWork(work, async record => {
+    await assert.rejects(performPhrasebook(parsed.value, registry, { backendName: model, generationBackendName: 'deepseek-v4.1-flash', retryDelaysMs: [] }),
+      error => error.status === 502);
+    assert.equal(translations, 0);
+    assert.deepEqual(record.snapshot().items.map(item => item.backend), ['deepseek-v4.1-flash']);
+  });
 });

@@ -40,6 +40,10 @@ Prefer discrete, deterministic tools for repeatable jobs. When a task will recur
 
 Changes to prompt `*.txt` files require explicit user approval before editing. After approval, run before-and-after regression evaluations against representative inputs and report behavior, latency, and token-impact differences so the effect of the prompt change is understood.
 
+## Workstation
+
+The owner's machine is an Intel (x86_64) Mac. Homebrew no longer builds bottles for Intel Macs, so prefer MacPorts (`port`, under `/opt/local`) for installing and updating software; use Homebrew only when MacPorts lacks the package. Installs that need `sudo` (all MacPorts installs) are run by the owner: give the exact command and wait.
+
 ## Local servers
 
 Whenever you start a server (web app, API, preview or exploration) for the user to view:

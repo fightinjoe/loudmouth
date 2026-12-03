@@ -3,7 +3,7 @@ kind: skill
 status: current
 summary: Release a commit to staging and then production by running api/scripts/release.js in a tmux pane, waiting on its completion signal, then doing the browser acceptance and recording the release.
 sources: [api/scripts/release.js, api/scripts/verify-deployment.js, api/scripts/staging-acceptance.js, scripts/tmux-server.sh]
-verified: 2026-12-02
+verified: 2026-12-03
 ---
 
 # Release

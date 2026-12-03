@@ -61,7 +61,8 @@ async function main(argv = process.argv.slice(2), environment = process.env) {
       });
       // Never print caller keys or evidence, including in operator output.
       result = { reservationId: options['--reservation'], status: result.status, accountingState: result.accountingState,
-        concurrencyReleased: result.concurrencyReleased, reservedMicros: result.reservedMicros, knownCostMicros: result.knownCostMicros };
+        concurrencyReleased: result.concurrencyReleased, reservedMicros: result.reservedMicros, knownCostMicros: result.knownCostMicros,
+        settledMicros: result.settledMicros ?? null, estimated: result.estimated === true };
     } else if (command === 'status') {
       // Reservation IDs go to the operator only, never to the monitor log.
       result = await ledger.status({ monitor: options.monitor === true, details: options.monitor !== true });

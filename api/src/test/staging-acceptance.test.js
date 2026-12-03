@@ -34,15 +34,16 @@ test('the fixed requests and the largest bodies are field-valid and fit their ro
 
 test('the plan counts every paid request of a run and of the window', () => {
   const run = acceptance.plan(acceptance.PHASES);
-  // Routes 5, kill switch 1, two bursts of 4, quota 150, disconnect 1.
-  assert.equal(run.totals.requests, 165);
-  assert.equal(run.totals.providerCalls, 166);
+  // Routes 5, kill switch 1, two bursts of 4, quota 150, the stale drill's admission 1, disconnect 1.
+  assert.equal(run.totals.requests, 166);
+  assert.equal(run.totals.providerCalls, 168);
   assert.ok(run.totals.expectedUsd > 0.04 && run.totals.expectedUsd < 0.045, String(run.totals.expectedUsd));
   const titleReserve = buildWorkPlan('/phrasebook-title', acceptance.REQUESTS['/phrasebook-title'], { pricing: { valid: true, pricingVersion: 'test' } }).reserveMicros / 1e6;
   assert.ok(run.totals.reserveUsd > 158 * titleReserve && run.totals.reserveUsd < 15, String(run.totals.reserveUsd));
   const window = acceptance.plan([...acceptance.PHASES, ...acceptance.WINDOW_PHASES], { hours: 7 });
-  assert.equal(window.totals.requests, 165 + 7 + 3);
-  assert.deepEqual(acceptance.plan(['preflight', 'rejections', 'bodies', 'hostile', 'late-commit', 'stale', 'logs']).totals.requests, 0);
+  assert.equal(window.totals.requests, 166 + 7 + 3);
+  assert.deepEqual(acceptance.plan(['preflight', 'rejections', 'bodies', 'hostile', 'late-commit', 'logs']).totals.requests, 0);
+  assert.deepEqual(acceptance.paidRequests(['stale', 'disconnect']).map(row => [row.route, row.requests]), [['/phrasebook-title', 1], ['/phrasebook', 1]]);
 });
 
 test('percentiles use the nearest rank', () => {
@@ -70,16 +71,40 @@ test('log analysis reports latency, slow decisions and admissions without a sett
   assert.equal(analysis.admissionUnavailable, 1);
 });
 
-test('a burst passes only with bounded admission and fast, safe refusals', () => {
-  const ok = { status: 200, ms: 1500 };
+test('a burst passes with at least one admission and fast, safe refusals, however many were admitted one after another', () => {
+  const ok = { status: 200, ms: 700 };
   const refusal = { status: 429, code: 'CALLER_CONCURRENCY', retryAfter: '30', ms: 300 };
-  const failures = results => acceptance.evaluateBurst(results, { slots: 4 }).filter(([, passed]) => !passed).map(([name]) => name);
-  assert.deepEqual(failures([...Array(4).fill(ok), ...Array(16).fill(refusal)]), []);
-  assert.match(failures([...Array(5).fill(ok), ...Array(15).fill(refusal)])[0], /at most 4/);
+  const failures = results => acceptance.evaluateBurst(results).filter(([, passed]) => !passed).map(([name]) => name);
+  // The 2026-12-03 staging run: requests arrived over about 3 s and each took about 0.7 s.
+  assert.deepEqual(failures([...Array(10).fill(ok), ...Array(10).fill(refusal)]), []);
+  assert.match(failures(Array(20).fill(refusal))[0], /At least 1/);
   assert.match(failures([ok, ...Array(19).fill({ ...refusal, ms: 6000 })])[0], /within 5 s/);
-  assert.match(failures([ok, ...Array(19).fill({ status: 500, code: 'INTERNAL', ms: 100 })])[0], /at most 4/);
   assert.match(failures([ok, ...Array(19).fill({ ...refusal, retryAfter: null })])[0], /safe 429 or 503/);
   assert.match(failures([ok, { status: 0, error: 'closed', ms: 10 }, ...Array(18).fill(refusal)])[0], /got an answer/);
+});
+
+// Log entries as Cloud Logging returns them; `at` is the ledger's own clock.
+const accepted = (reservationId, at, route = '/phrasebook-title') => ({ timestamp: new Date(at + 3).toISOString(), jsonPayload: { event: 'ledger_outcome', outcome: 'accepted', route, reservationId, at, durationMs: 90 } });
+const settledAt = (reservationId, at, extra = {}) => ({ timestamp: new Date(at + 3).toISOString(), jsonPayload: { event: 'reservation_outcome', outcome: 'settled', reservationId, at, ...extra } });
+
+test('concurrency comes from admission and settlement times, not from how many were admitted', () => {
+  const start = Date.parse('2026-12-03T10:00:00Z');
+  // Ten requests over 3 s, each held 700 ms: never more than 3 at once.
+  const sequential = Array.from({ length: 10 }, (_, i) => [accepted(`r${i}`, start + i * 300), settledAt(`r${i}`, start + i * 300 + 700)]).flat();
+  const intervals = acceptance.admittedIntervals(sequential);
+  assert.equal(intervals.length, 10);
+  assert.equal(acceptance.maxConcurrent(intervals), 3);
+  // A release and an admission in the same millisecond do not overlap.
+  assert.equal(acceptance.maxConcurrent(acceptance.admittedIntervals([accepted('a', start), settledAt('a', start + 10), accepted('b', start + 10), settledAt('b', start + 20)])), 1);
+  // Five that overlap are five at once; an admission without a settlement stays open until the end.
+  const overlapping = Array.from({ length: 5 }, (_, i) => [accepted(`o${i}`, start + i), settledAt(`o${i}`, start + 1000)]).flat();
+  assert.equal(acceptance.maxConcurrent(acceptance.admittedIntervals(overlapping)), 5);
+  const open = acceptance.admittedIntervals([accepted('x', start), accepted('y', start + 5000), settledAt('y', start + 5100)], start + 10_000);
+  assert.equal(acceptance.maxConcurrent(open), 2);
+  assert.equal(acceptance.maxConcurrent(open, { since: start + 6000, until: start + 7000 }), 1);
+  // Without the ledger clock the log entry time is used.
+  const plain = acceptance.admittedIntervals([{ timestamp: new Date(start).toISOString(), jsonPayload: { event: 'ledger_outcome', outcome: 'accepted', reservationId: 'p' } }]);
+  assert.equal(plain[0].start, start);
 });
 
 test('the window spans 00:00 UTC with time for the first run and the checks after it', () => {
@@ -317,19 +342,29 @@ function operatorLedger() {
   return { db, clock, pricing, ledger, admin };
 }
 
-test('the stale drill is refused within the lease, reported stale after it and closed at zero cost', async () => {
+test('the stale drill frees the slot after the lease, the next admission settles it, and reconcile corrects the estimate', async () => {
   const operator = operatorLedger();
   await operator.ledger.init();
   await operator.ledger.resume();
-  const { ctx, recorder } = simulatedContext(stagingSimulation());
+  const simulation = stagingSimulation();
+  const { ctx, recorder } = simulatedContext(simulation);
+  // The deployed API: a title request reserves and settles on the same ledger, which sweeps expired reservations.
+  const workPlan = buildWorkPlan('/phrasebook-title', { seed: 'staging acceptance' }, { pricing: operator.pricing() });
+  ctx.fetch = async (url, init) => {
+    if (!(url === `${GATEWAY}/phrasebook-title` && init.method === 'POST')) return simulation.fetch(url, init);
+    const reservation = await operator.ledger.reserve({ uid: 'title-caller', path: '/phrasebook-title', workPlan, now: operator.clock.now });
+    await operator.ledger.settle({ reservationId: reservation.reservationId, attempts: { items: [] }, now: operator.clock.now });
+    return new Response(JSON.stringify({ title: 'Coffee', usage: { costUsd: 0 } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
   Object.assign(ctx, { db: () => operator.db, admin: operator.admin, pricing: operator.pricing, now: () => operator.clock.now, sleep: async ms => { operator.clock.now += ms; } });
   await acceptance.runPhase(ctx, 'stale');
   const all = checks(recorder);
   assert.deepEqual(all.filter(check => check.ok !== true).map(check => `${check.name} (${check.detail})`), []);
-  assert.equal(all.length, 7);
+  assert.equal(all.length, 8);
   const status = await operator.ledger.status({ details: true });
-  assert.deepEqual([status.activeReservations, status.staleReservations, status.uncertainReservations, status.dailySettledMicros], [0, 0, 0, 0]);
-  assert.ok(recorder.state.notes.some(note => /Stale uncertain capacity/.test(note)));
+  assert.deepEqual([status.activeReservations, status.staleReservations, status.uncertainReservations, status.dailyReservedMicros, status.dailySettledMicros], [0, 0, 0, 0, 0]);
+  assert.ok(recorder.state.notes.some(note => /Expired reservation settled/.test(note)));
+  assert.deepEqual(recorder.state.paid.map(entry => [entry.phase, entry.route]), [['stale', '/phrasebook-title']]);
 });
 
 test('the logs phase records latency and fails on an admission without a settlement', async () => {
@@ -347,13 +382,53 @@ test('the logs phase records latency and fails on an admission without a settlem
   assert.match(acceptance.summarize(recorder.state).note, /p50 90 ms, p95 110 ms/);
 });
 
-test('the disconnect phase aborts the request during work', async () => {
+test('the disconnect phase aborts a /phrasebook request during work and finds nothing open', async () => {
   const simulation = stagingSimulation();
   const { ctx, recorder } = simulatedContext(simulation);
-  ctx.fetch = (url, init) => (url.startsWith(GATEWAY) && url.endsWith('/context')
+  ctx.fetch = (url, init) => (url.startsWith(GATEWAY) && url.endsWith('/phrasebook')
     ? new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))))
     : simulation.fetch(url, init));
   await acceptance.runPhase(ctx, 'disconnect');
-  assert.deepEqual(checks(recorder).map(check => check.ok), [true]);
-  assert.deepEqual(recorder.state.paid.map(entry => [entry.phase, entry.status]), [['disconnect', 0]]);
+  assert.deepEqual(checks(recorder).map(check => check.ok), [true, true]);
+  assert.deepEqual(recorder.state.paid.map(entry => [entry.phase, entry.route, entry.status]), [['disconnect', '/phrasebook', 0]]);
+  assert.equal(Date.parse(recorder.state.disconnect.abortedAt) - Date.parse(recorder.state.disconnect.sentAt), 20);
+  assert.equal(acceptance.parseArguments(['run']).disconnectMs, 5000);
+});
+
+test('the logs phase checks concurrency per burst and the disconnected request against its abort', async () => {
+  const start = Date.parse('2026-12-03T10:00:00Z');
+  const run = async (entries, state = {}) => {
+    const { ctx, recorder } = simulatedContext(stagingSimulation());
+    Object.assign(recorder.state, state);
+    ctx.readLogs = async () => entries;
+    await acceptance.runPhase(ctx, 'logs');
+    return checks(recorder);
+  };
+  const bursts = [{ name: 'one caller', since: new Date(start).toISOString(), until: new Date(start + 4000).toISOString(), limit: 4 }];
+  const disconnect = { sentAt: new Date(start + 10_000).toISOString(), abortedAt: new Date(start + 15_000).toISOString() };
+  const sequential = Array.from({ length: 10 }, (_, i) => [accepted(`r${i}`, start + i * 300), settledAt(`r${i}`, start + i * 300 + 700)]).flat();
+  const cut = [accepted('cut', start + 10_600, '/phrasebook'), settledAt('cut', start + 15_200, { estimated: true })];
+  const passing = await run([...sequential, ...cut], { bursts, disconnect });
+  assert.deepEqual(passing.filter(check => !check.ok).map(check => check.name), []);
+  assert.ok(passing.some(check => /Burst \(one caller\)/.test(check.name) && /at most 3 at once/.test(check.detail)));
+  assert.ok(passing.some(check => /disconnected request/.test(check.name) && /estimated/.test(check.detail)));
+  // Five at once in the burst, and a request that finished before the abort.
+  const overlapping = Array.from({ length: 5 }, (_, i) => [accepted(`o${i}`, start + i), settledAt(`o${i}`, start + 1000)]).flat();
+  const early = [accepted('cut', start + 10_600, '/phrasebook'), settledAt('cut', start + 14_000)];
+  const failing = await run([...overlapping, ...early], { bursts, disconnect });
+  assert.deepEqual(failing.filter(check => !check.ok).map(check => check.name), ['At most 4 admitted requests ran at once during the run',
+    'Burst (one caller): at most 4 admitted requests ran at once', 'The disconnected request was admitted before the abort and settled after it, during its work']);
+});
+
+test('monitoring alerts on every settled expiry, retires the stale-capacity alert and the drill names the alert it forces', () => {
+  const { ALERTS, RETIRED_ALERTS } = require('../../scripts/provision-protection-monitoring');
+  const titles = ALERTS.map(([title]) => title);
+  assert.ok(titles.includes('Expired reservation settled'));
+  assert.ok(titles.includes('Uncertain reservations'));
+  assert.deepEqual(RETIRED_ALERTS, ['Stale uncertain capacity']);
+  assert.equal(titles.some(title => RETIRED_ALERTS.includes(title)), false);
+  const [, filter] = ALERTS.find(([title]) => title === 'Expired reservation settled');
+  assert.match(filter, /jsonPayload\.event="reservation_outcome" AND jsonPayload\.outcome="expired"/);
+  // Sweep failures carry the ledger-failure code, so the ledger-failure alert covers them.
+  assert.match(ALERTS.find(([title]) => title === 'Ledger failure')[1], /jsonPayload\.code="ADMISSION_UNAVAILABLE"/);
 });

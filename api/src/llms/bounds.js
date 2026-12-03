@@ -7,6 +7,14 @@ function boundError(message) {
   return Object.assign(new Error(message), { status: 502, providerNotStarted: true });
 }
 
+// The bytes of one call's provider input as admission and settlement measure it: the trusted
+// instructions, the task input and the reply schema, JSON-encoded together. Every provider adapter
+// sends exactly these texts, so the provider tokenizes no other content (see `callBoundMicros` in
+// src/pricing.js for why bytes bound the billed input tokens).
+function measureInput(prompt, responseJsonSchema) {
+  return Buffer.byteLength(JSON.stringify({ ...prompt, responseJsonSchema }), 'utf8');
+}
+
 function serializeInput(value) {
   const body = JSON.stringify(value);
   if (Buffer.byteLength(body, 'utf8') > MAX_INPUT_BYTES) {
@@ -53,4 +61,4 @@ async function readBoundedJson(response, maxBytes = MAX_RESPONSE_BYTES) {
   }
 }
 
-module.exports = { MAX_INPUT_BYTES, MAX_RESPONSE_BYTES, serializeInput, checkResponse, readBoundedJson };
+module.exports = { MAX_INPUT_BYTES, MAX_RESPONSE_BYTES, measureInput, serializeInput, checkResponse, readBoundedJson };

@@ -2,7 +2,7 @@
 'use strict';
 // Scripted acceptance of the protected staging API: every route with real tokens, the rejection
 // cases, body limits through the gateway, the kill switch, 20 simultaneous requests, the caller
-// quota, two operator ledger drills, a client disconnect and admission latency from the logs.
+// quota, two ledger drills, a client disconnect, and admission latency and concurrency from the logs.
 // `window` adds hourly token refreshes, expired tokens and the checks around 00:00 UTC.
 // The procedure is docs/api/deployment.md#staging-acceptance-run.
 //
@@ -13,7 +13,7 @@
 //   report [--file PATH]             summary of a results file
 //   confirm-alert --notes TEXT [--file PATH]   records that the owner received the forced alert
 // Options: --yes (no typed confirmation), --leave-enabled (do not pause at the end),
-//   --alert-wait-minutes N (stale drill, default 6), --foreign-env-file PATH (default api/.env.production).
+//   --foreign-env-file PATH (default api/.env.production).
 //
 // Tokens: anonymous Firebase ID tokens from Identity Toolkit and App Check tokens exchanged from
 // debug tokens kept in the macOS Keychain (service hatchphrase-staging-acceptance, accounts
@@ -27,6 +27,10 @@ const { createRequire } = require('node:module');
 const { httpChecks, ROUTES } = require('./verify-deployment');
 const { BODY_LIMITS } = require('../src/protection/body');
 const { DEFAULT_CONTROL, LEASE_MS, createLedger } = require('../src/protection/ledger');
+// The disconnect phase aborts a one-topic /phrasebook this long after sending it: admission takes
+// under 1 s and English generation alone takes several seconds, so the abort falls during provider
+// work. The logs phase checks that from the admission and settlement times.
+const DISCONNECT_MS = 5000;
 const { parseRouteInput, buildWorkPlan, getPricingStatus } = require('../src/protection/policy');
 
 const KEYCHAIN_SERVICE = 'hatchphrase-staging-acceptance';
@@ -44,12 +48,12 @@ const PHASE_DESCRIPTIONS = {
   hostile: `${HOSTILE_SIZE} simultaneous oversize streamed bodies; then read the revision memory in Cloud Run metrics`,
   routes: 'every route with real tokens',
   'kill-switch': 'pause, a refused request (503 GENERATION_PAUSED), resume, an admitted request',
-  burst: `${BURST_SIZE} simultaneous requests from 1 caller, then from ${BURST_SIZE} callers: bounded admission, safe refusals within 5 s`,
+  burst: `${BURST_SIZE} simultaneous requests from 1 caller, then from ${BURST_SIZE} callers: safe refusals within 5 s; the logs phase checks how many ran at once`,
   quota: 'one caller until 429 CALLER_QUOTA, after exactly callerDailyWeight / 2 title requests',
   'late-commit': 'a reserve on the real ledger that outlives its timer, delayed and racing: the late commit fails, nothing stays held',
-  stale: 'a reservation with no request: reconcile refused in the lease, stale after it (fires the forced alert), reconcile 0 closes it, clear-overshoot refuses',
-  disconnect: 'the client aborts a /context request during work',
-  logs: 'p50 and p95 ledger decision time, decisions within 5 s, every admission settled, no settlement or abandon failure',
+  stale: 'a reservation with no request, as after a crash: reconcile refused in the lease; after it the slot is free and the next admission settles the full reserve as an estimate (fires the forced alert); reconcile replaces the estimate with 0; clear-overshoot refuses',
+  disconnect: `the client aborts a one-topic /phrasebook ${DISCONNECT_MS / 1000} s in, during provider work; nothing stays open`,
+  logs: 'p50 and p95 ledger decision time, decisions within 5 s, every admission settled, no settlement, abandon or expiry failure; at most the caller and global limits admitted at once (from admission and settlement times); the disconnected request admitted before the abort and settled after it',
   refresh: 'window: new ID and App Check tokens, then an admitted request',
   expired: 'window: the first ID token (401) and App Check token (403) after they expire',
   midnight: 'window: a /phrasebook request across 00:00 UTC, the daily total restarted, the quota caller and a new caller admitted',
@@ -114,7 +118,8 @@ function paidRequests(phases, { hours = 0, limits = DEFAULT_CONTROL } = {}) {
     'kill-switch': [['/phrasebook-title', 1]],
     burst: [['/phrasebook-title', 2 * slots]],
     quota: [['/phrasebook-title', quota]],
-    disconnect: [['/context', 1]],
+    stale: [['/phrasebook-title', 1]],
+    disconnect: [['/phrasebook', 1]],
     refresh: [['/phrasebook-title', Math.max(1, Math.floor(hours))]],
     midnight: [['/phrasebook', 1], ['/phrasebook-title', 2]],
   };
@@ -225,8 +230,45 @@ function analyzeLogs(entries, { decisionLimitMs = DECISION_LIMIT_MS } = {}) {
     unsettled: [...admitted].filter(id => !finished.has(id)),
     settlementFailed: count(event => event.event === 'reservation_outcome' && event.outcome === 'settlement_failed'),
     abandonFailed: count(event => event.event === 'reservation_outcome' && event.outcome === 'abandon_failed'),
+    expireFailed: count(event => event.event === 'reservation_outcome' && event.outcome === 'expire_failed'),
+    estimated: count(event => event.event === 'reservation_outcome' && event.estimated === true),
     admissionUnavailable: count(event => event.event === 'ledger_outcome' && event.code === 'ADMISSION_UNAVAILABLE'),
   };
+}
+
+// When a log event happened: the ledger's own clock (`at`), else the log entry time.
+const eventTime = entry => (Number.isFinite(entry?.jsonPayload?.at) ? entry.jsonPayload.at : Date.parse(entry?.timestamp));
+
+// One interval per admitted reservation, from its accepted decision to its first settlement event.
+// A reservation with no settlement in the logs is open until `until`.
+function admittedIntervals(entries, until = Infinity) {
+  const starts = new Map();
+  const ends = new Map();
+  for (const entry of entries) {
+    const event = entry?.jsonPayload;
+    if (!event?.reservationId) continue;
+    const at = eventTime(entry);
+    if (!Number.isFinite(at)) continue;
+    if (event.event === 'ledger_outcome' && event.outcome === 'accepted') starts.set(event.reservationId, { at, route: event.route });
+    else if (event.event === 'reservation_outcome' && !ends.has(event.reservationId)) ends.set(event.reservationId, { at, outcome: event.outcome, estimated: event.estimated === true });
+  }
+  return [...starts].map(([reservationId, start]) => ({ reservationId, route: start.route, start: start.at,
+    end: ends.get(reservationId)?.at ?? until, settlement: ends.get(reservationId) ?? null }));
+}
+
+// The most reservations admitted at the same time within [since, until]. A release and an admission at
+// the same millisecond count as one after the other, as the ledger serializes them.
+function maxConcurrent(intervals, { since = -Infinity, until = Infinity } = {}) {
+  const points = [];
+  for (const { start, end } of intervals) {
+    if (end < since || start > until) continue;
+    points.push([Math.max(start, since), 1], [Math.min(end, until), -1]);
+  }
+  points.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  let running = 0;
+  let max = 0;
+  for (const [, delta] of points) { running += delta; max = Math.max(max, running); }
+  return max;
 }
 
 function readLogs({ project, since, until }) {
@@ -243,7 +285,10 @@ function readLogs({ project, since, until }) {
 
 const admittedResult = result => result.status === 200 || (result.status >= 500 && result.status !== 503) || (result.status === 503 && result.code === 'PROVIDER_BUSY');
 
-function evaluateBurst(results, { slots, decisionLimitMs = DECISION_LIMIT_MS }) {
+// How many ran at once is not visible to the client: requests arrive over a few seconds and each can
+// finish in under one, so more than the limit can be admitted one after another. The logs phase
+// measures it from the admission and settlement times (`maxConcurrent`).
+function evaluateBurst(results, { decisionLimitMs = DECISION_LIMIT_MS } = {}) {
   const admitted = results.filter(admittedResult);
   const unanswered = results.filter(result => result.status === 0);
   const refused = results.filter(result => result.status !== 0 && !admittedResult(result));
@@ -255,7 +300,7 @@ function evaluateBurst(results, { slots, decisionLimitMs = DECISION_LIMIT_MS }) 
   const slowest = Math.max(0, ...refused.map(result => result.ms));
   return [
     [`All ${results.length} requests got an answer`, unanswered.length === 0, breakdown],
-    [`At least 1 and at most ${slots} requests were admitted`, admitted.length >= 1 && admitted.length <= slots, `${admitted.length} admitted`],
+    ['At least 1 request was admitted', admitted.length >= 1, `${admitted.length} admitted one after another`],
     ['Every refusal is a safe 429 or 503 with Retry-After', unsafe.length === 0, unsafe.length ? `unsafe: ${unsafe.map(result => `${result.status} ${result.code}`).join(', ')}` : `${refused.length} refused`],
     [`Every refusal arrived within ${decisionLimitMs / 1000} s`, slow.length === 0, `slowest refusal ${slowest} ms`],
   ];
@@ -627,13 +672,21 @@ async function burst(ctx, phase) {
   const route = '/phrasebook-title';
   const slots = Math.min(ctx.limits.callerConcurrency, ctx.limits.globalConcurrency);
   const one = await identity(ctx, 'burst-one');
-  const sameCaller = await Promise.all(Array.from({ length: BURST_SIZE }, () => send(ctx, route, { phase, idToken: one.idToken, appCheck: app })));
-  for (const [name, ok, detail] of evaluateBurst(sameCaller, { slots })) ctx.check(phase, `One caller, ${BURST_SIZE} at once: ${name}`, ok, detail);
+  const window = async (name, limit, run) => {
+    const since = ctx.now();
+    const results = await run();
+    (ctx.recorder.state.bursts ??= []).push({ name, since: iso(since), until: iso(ctx.now()), limit });
+    return results;
+  };
+  const sameCaller = await window('one caller', slots, () => Promise.all(Array.from({ length: BURST_SIZE }, () => send(ctx, route, { phase, idToken: one.idToken, appCheck: app }))));
+  for (const [name, ok, detail] of evaluateBurst(sameCaller)) ctx.check(phase, `One caller, ${BURST_SIZE} at once: ${name}`, ok, detail);
   await ctx.sleep(2000);
   const callers = [];
   for (let i = 0; i < BURST_SIZE; i += 1) callers.push(await identity(ctx, `burst-${i}`));
-  const manyCallers = await Promise.all(callers.map(caller => send(ctx, route, { phase, idToken: caller.idToken, appCheck: app })));
-  for (const [name, ok, detail] of evaluateBurst(manyCallers, { slots: ctx.limits.globalConcurrency })) ctx.check(phase, `${BURST_SIZE} callers at once: ${name}`, ok, detail);
+  const manyCallers = await window(`${BURST_SIZE} callers`, ctx.limits.globalConcurrency,
+    () => Promise.all(callers.map(caller => send(ctx, route, { phase, idToken: caller.idToken, appCheck: app }))));
+  for (const [name, ok, detail] of evaluateBurst(manyCallers)) ctx.check(phase, `${BURST_SIZE} callers at once: ${name}`, ok, detail);
+  ctx.recorder.note(`The logs phase checks that at most ${slots} (one caller) and ${ctx.limits.globalConcurrency} (${BURST_SIZE} callers) requests ran at once.`);
 }
 
 async function quota(ctx, phase) {
@@ -707,56 +760,81 @@ async function lateCommit(ctx, phase) {
   }
 }
 
-// A reservation that no request settles, as after a crash: reconcile is refused within the lease, the
-// monitor reports it stale (the forced alert), and reconcile with zero cost closes it after the lease.
+// A reservation that no request settles, as after a crash. Within its lease reconcile is refused and
+// its slot counts; after the lease the slot is free, and the next admission through the deployed API
+// settles it at its full reserve as an estimate, with no operator command. That admission logs
+// `expired`, which fires the forced alert. Reconcile then replaces the estimate with zero, the true
+// cost of work that never started.
 async function stale(ctx, phase) {
   const db = ctx.db();
   const reservationId = randomUUID();
   const ledger = createLedger({ db, projectId: ctx.projectId, pricing: ctx.pricing, logger: () => {}, idGenerator: () => reservationId });
   const startedAt = ctx.now();
-  await ledger.reserve({ uid: `acceptance-drill-${randomUUID()}`, path: '/phrasebook-title', workPlan: drillWorkPlan(ctx), now: startedAt });
-  ctx.check(phase, 'A drill reservation is admitted without provider work', true, `reservation ${reservationId}`);
+  const drill = await ledger.reserve({ uid: `acceptance-drill-${randomUUID()}`, path: '/phrasebook-title', workPlan: drillWorkPlan(ctx), now: startedAt });
+  ctx.check(phase, 'A drill reservation is admitted without provider work', true, `reservation ${reservationId}, reserve ${drill.reservedMicros} micro-USD`);
   const reconcile = extra => ctx.admin(['reconcile', '--reservation', reservationId, '--terminal-evidence', DRILL_EVIDENCE, ...extra]);
   const early = await reconcile(['--known-cost-micros', '0']);
   ctx.check(phase, 'reconcile is refused within the lease', !early.ok && early.code === 'RESERVATION_RUNNING', early.ok ? 'reconciled' : early.code);
-  const listed = (await ledgerStatus(ctx)).reservations?.find(reservation => reservation.reservationId === reservationId);
-  ctx.check(phase, 'status lists the open reservation', Boolean(listed) && listed.leaseExpired === false, listed ? `age ${listed.ageSeconds} s` : 'not listed');
+  const within = await ledgerStatus(ctx);
+  const listed = within.reservations?.find(reservation => reservation.reservationId === reservationId);
+  ctx.check(phase, 'status lists the open reservation as running', Boolean(listed) && listed.leaseExpired === false && within.activeReservations >= 1,
+    listed ? `age ${listed.ageSeconds} s, activeReservations ${within.activeReservations}` : 'not listed');
   await ctx.sleep(Math.max(0, startedAt + LEASE_MS + 15000 - ctx.now()));
   const expired = await ledgerStatus(ctx);
   const entry = expired.reservations?.find(reservation => reservation.reservationId === reservationId);
-  ctx.check(phase, 'After the lease, status reports the reservation stale', expired.staleReservations >= 1 && entry?.leaseExpired === true, `staleReservations ${expired.staleReservations}`);
-  ctx.recorder.note(`Forced alert: "API protection: Stale uncertain capacity" should reach the notification channel within a few minutes (since ${iso(ctx.now())}). When it arrives, record it with confirm-alert --notes "…".`);
+  ctx.check(phase, 'After the lease, status reports it stale and no longer running',
+    expired.staleReservations >= 1 && entry?.leaseExpired === true && expired.activeReservations === within.activeReservations - 1,
+    `staleReservations ${expired.staleReservations}, activeReservations ${expired.activeReservations}`);
+  // Each admission settles at most one expired reservation, the oldest listed first.
+  const caller = await identity(ctx, 'primary');
+  const app = await appCheck(ctx);
+  let record = null;
+  let admitted = 0;
+  for (let attempt = 0; attempt < 3 && record?.status !== 'settled'; attempt += 1) {
+    const result = await send(ctx, '/phrasebook-title', { phase, idToken: caller.idToken, appCheck: app });
+    if (admittedResult(result)) admitted += 1;
+    [record] = (await readDocs(db, [db.collection('protectionReservations').doc(reservationId)])).map(snapshot => (snapshot.exists ? snapshot.data() : null));
+  }
+  ctx.check(phase, 'The next admission settles it at its full reserve as an estimate, with no operator command',
+    record?.status === 'settled' && record.settledBy === 'expire' && record.estimated === true && record.settledMicros === drill.reservedMicros && record.reconciledAt === undefined,
+    record ? `${admitted} admitted; status ${record.status}, settled by ${record.settledBy}, ${record.settledMicros} micro-USD, estimated ${record.estimated}` : 'no record');
+  ctx.recorder.note(`Forced alert: "API protection: Expired reservation settled" should reach the notification channel within a few minutes (since ${iso(ctx.now())}). When it arrives, record it with confirm-alert --notes "…".`);
   ctx.recorder.save();
-  await ctx.sleep(ctx.options.alertWaitMinutes * 60000);
-  const closed = await reconcile(['--known-cost-micros', '0']);
-  ctx.check(phase, 'reconcile with zero cost closes it after the lease', closed.ok && closed.result?.status === 'settled', closed.ok ? `status ${closed.result.status}` : closed.code);
   const after = await ledgerStatus(ctx);
   ctx.check(phase, 'status no longer lists it and reports nothing stale',
     !after.reservations?.some(reservation => reservation.reservationId === reservationId) && after.staleReservations === 0, `staleReservations ${after.staleReservations}`);
+  const closed = await reconcile(['--known-cost-micros', '0']);
+  ctx.check(phase, 'reconcile replaces the estimate with the known cost of zero',
+    closed.ok && closed.result?.status === 'settled' && closed.result?.settledMicros === 0 && closed.result?.estimated === false,
+    closed.ok ? `settled ${closed.result.settledMicros} micro-USD, estimated ${closed.result.estimated}` : closed.code);
   const clear = await ctx.admin(['clear-overshoot', '--evidence', DRILL_EVIDENCE]);
   ctx.check(phase, 'clear-overshoot runs and refuses without an overshoot', !clear.ok && ['OVERSHOOT_NOT_SET', 'ADMISSION_NOT_PAUSED'].includes(clear.code), clear.ok ? 'cleared' : clear.code);
 }
 
+// A one-topic /phrasebook aborted by the client during provider work. The router cancels the work and
+// settles it before it closes; unknown provider calls are charged their bounds, so nothing stays open.
 async function disconnect(ctx, phase) {
   const caller = await identity(ctx, 'primary');
   const app = await appCheck(ctx);
   const controller = new AbortController();
+  const sentAt = ctx.now();
   const timer = setTimeout(() => controller.abort(), ctx.options.disconnectMs);
-  const result = await send(ctx, '/context', { phase, idToken: caller.idToken, appCheck: app, signal: controller.signal });
+  const result = await send(ctx, '/phrasebook', { phase, idToken: caller.idToken, appCheck: app, signal: controller.signal });
   clearTimeout(timer);
-  // The client cannot see whether admission ran; the logs phase checks that every admission settled.
-  ctx.recorder.state.paid.push({ phase: phase.name, route: '/context', status: 0, costUsd: null, at: iso(Date.now()) });
-  ctx.check(phase, `The client disconnects ${ctx.options.disconnectMs} ms into a /context request`, result.status === 0 && result.error === 'aborted', show(result));
+  ctx.recorder.state.disconnect = { sentAt: iso(sentAt), abortedAt: iso(sentAt + ctx.options.disconnectMs) };
+  // The client cannot see whether admission ran; the logs phase checks it and the settlement.
+  ctx.recorder.state.paid.push({ phase: phase.name, route: '/phrasebook', status: 0, costUsd: null, at: iso(Date.now()) });
+  ctx.check(phase, `The client disconnects ${ctx.options.disconnectMs} ms into a /phrasebook request`, result.status === 0 && result.error === 'aborted', show(result));
   await ctx.sleep(30000);
   const view = ledgerView(await ledgerStatus(ctx));
-  if (view.uncertain || view.open.length) {
-    ctx.recorder.note(`After the disconnect status shows ${view.active} active and ${view.uncertain} uncertain reservations (${view.open.join(', ')}): follow docs/api/deployment.md#recovering-a-stuck-reservation after the lease.`);
-  }
+  ctx.check(phase, 'Nothing stays open after the disconnect', view.active === 0 && view.stale === 0 && view.uncertain === 0,
+    `active ${view.active}, stale ${view.stale}, uncertain ${view.uncertain}`);
 }
 
 async function logs(ctx, phase) {
   await ctx.sleep(ctx.options.logDelayMs);
-  const entries = await ctx.readLogs({ project: ctx.projectId, since: ctx.recorder.state.startedAt, until: iso(ctx.now()) });
+  const until = ctx.now();
+  const entries = await ctx.readLogs({ project: ctx.projectId, since: ctx.recorder.state.startedAt, until: iso(until) });
   const analysis = analyzeLogs(entries);
   ctx.recorder.state.latency = analysis;
   const { decision, admission } = analysis;
@@ -764,9 +842,26 @@ async function logs(ctx, phase) {
   ctx.check(phase, `Every ledger decision took at most ${DECISION_LIMIT_MS / 1000} s`, decision.count > 0 && analysis.slowDecisions === 0,
     `p50 ${decision.p50} ms, p95 ${decision.p95} ms, max ${decision.max} ms; accepted admission p50 ${admission.p50} ms, p95 ${admission.p95} ms`);
   ctx.check(phase, 'Every admitted reservation was settled', analysis.unsettled.length === 0,
-    `${analysis.admitted} admitted, outcomes ${JSON.stringify(analysis.outcomes)}${analysis.unsettled.length ? `; no settlement for ${analysis.unsettled.join(', ')}` : ''}`);
-  ctx.check(phase, 'No settlement or abandon failed', analysis.settlementFailed === 0 && analysis.abandonFailed === 0,
-    `${analysis.settlementFailed} settlement_failed, ${analysis.abandonFailed} abandon_failed, ${analysis.admissionUnavailable} ADMISSION_UNAVAILABLE`);
+    `${analysis.admitted} admitted, outcomes ${JSON.stringify(analysis.outcomes)}, ${analysis.estimated} estimated${analysis.unsettled.length ? `; no settlement for ${analysis.unsettled.join(', ')}` : ''}`);
+  ctx.check(phase, 'No settlement, abandon or expiry failed', analysis.settlementFailed === 0 && analysis.abandonFailed === 0 && analysis.expireFailed === 0,
+    `${analysis.settlementFailed} settlement_failed, ${analysis.abandonFailed} abandon_failed, ${analysis.expireFailed} expire_failed, ${analysis.admissionUnavailable} ADMISSION_UNAVAILABLE`);
+  // Concurrency from the admission and settlement times, not from how many were admitted in a burst.
+  const intervals = admittedIntervals(entries, until);
+  const run = maxConcurrent(intervals);
+  ctx.check(phase, `At most ${ctx.limits.globalConcurrency} admitted requests ran at once during the run`, run <= ctx.limits.globalConcurrency, `at most ${run} at once`);
+  for (const burst of ctx.recorder.state.bursts || []) {
+    const most = maxConcurrent(intervals, { since: Date.parse(burst.since), until: Date.parse(burst.until) });
+    ctx.check(phase, `Burst (${burst.name}): at most ${burst.limit} admitted requests ran at once`, most <= burst.limit && most >= 1, `at most ${most} at once`);
+  }
+  const cut = ctx.recorder.state.disconnect;
+  if (cut) {
+    const sentAt = Date.parse(cut.sentAt);
+    const abortedAt = Date.parse(cut.abortedAt);
+    const request = intervals.find(item => item.route === '/phrasebook' && item.start >= sentAt && item.start <= abortedAt);
+    ctx.check(phase, 'The disconnected request was admitted before the abort and settled after it, during its work',
+      Boolean(request?.settlement) && request.settlement.at >= abortedAt,
+      request ? `admitted ${request.start - sentAt} ms after sending, ${request.settlement ? `${request.settlement.outcome} ${request.settlement.at - sentAt} ms after sending${request.settlement.estimated ? ', estimated' : ''}` : 'no settlement'}` : 'no admission between sending and the abort');
+  }
 }
 
 async function refresh(ctx, phase) {
@@ -848,10 +943,10 @@ async function runPhase(ctx, name) {
 function parseArguments(argv) {
   const [command, ...rest] = argv;
   if (!['plan', 'run', 'window', 'report', 'confirm-alert'].includes(command)) {
-    throw new AcceptanceError('Usage: staging-acceptance.js plan [--hours N] | run [--phase A,B] [--yes] [--leave-enabled] [--alert-wait-minutes N] [--foreign-env-file PATH] | window [--hours N] [same options] | report [--file PATH] | confirm-alert --notes TEXT [--file PATH]');
+    throw new AcceptanceError('Usage: staging-acceptance.js plan [--hours N] | run [--phase A,B] [--yes] [--leave-enabled] [--foreign-env-file PATH] | window [--hours N] [same options] | report [--file PATH] | confirm-alert --notes TEXT [--file PATH]');
   }
   const options = { command, phases: command === 'window' ? null : PHASES, hours: command === 'window' ? 7 : 0, yes: false, leaveEnabled: false,
-    alertWaitMinutes: 6, foreignEnvFile: path.join(__dirname, '..', '.env.production'), file: null, notes: null, disconnectMs: 3000, logDelayMs: 60000 };
+    foreignEnvFile: path.join(__dirname, '..', '.env.production'), file: null, notes: null, disconnectMs: DISCONNECT_MS, logDelayMs: 60000 };
   const value = (i, pattern) => { if (!pattern.test(rest[i + 1] || '')) throw new AcceptanceError(`Invalid value for ${rest[i]}`); return rest[i + 1]; };
   for (let i = 0; i < rest.length; i += 1) {
     const flag = rest[i];
@@ -862,7 +957,6 @@ function parseArguments(argv) {
       const unknown = options.phases.filter(phase => !PHASES.includes(phase) && !WINDOW_PHASES.includes(phase));
       if (unknown.length) throw new AcceptanceError(`Unknown phase: ${unknown.join(', ')}. Phases: ${[...PHASES, ...WINDOW_PHASES].join(', ')}`);
     } else if (flag === '--hours' && ['plan', 'window'].includes(command)) options.hours = Number(value(i++, /^\d+(\.\d+)?$/));
-    else if (flag === '--alert-wait-minutes') options.alertWaitMinutes = Number(value(i++, /^\d{1,3}$/));
     else if (flag === '--foreign-env-file') options.foreignEnvFile = value(i++, /^[^-]/);
     else if (flag === '--file' && ['report', 'confirm-alert'].includes(command)) options.file = value(i++, /^[^-]/);
     else if (flag === '--notes' && command === 'confirm-alert') options.notes = value(i++, /\S/);
@@ -936,6 +1030,7 @@ function createContext({ env, options, live, appId, wrongAppId, origin, recorder
 async function begin(ctx) {
   const status = await ledgerStatus(ctx);
   ctx.recorder.state.admissionAtStart = status.enabled ? 'enabled' : 'paused';
+  // Stale reservations settle themselves at the next admission; uncertain ones need the operator.
   if (status.uncertainReservations || status.staleReservations) ctx.recorder.note(`The ledger has ${status.uncertainReservations} uncertain and ${status.staleReservations} stale reservations before the run.`);
   if (!status.enabled) {
     const resumed = await ctx.admin(['resume']);
@@ -1022,6 +1117,6 @@ if (require.main === module) {
 
 module.exports = {
   PHASES, PHASE_DESCRIPTIONS, WINDOW_PHASES, REQUESTS, DRILL_EVIDENCE, SAFE_REFUSALS,
-  largestBodies, paidRequests, plan, createRecorder, summarize, stats, analyzeLogs, evaluateBurst, windowSchedule,
+  largestBodies, paidRequests, plan, createRecorder, summarize, stats, analyzeLogs, admittedIntervals, maxConcurrent, evaluateBurst, windowSchedule,
   parseArguments, foreignFirebase, forgedUserinfo, lateCommitDrill, createContext, runPhase, ledgerView, main, AcceptanceError,
 };

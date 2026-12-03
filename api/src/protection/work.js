@@ -1,7 +1,7 @@
 'use strict';
 
 const { AsyncLocalStorage } = require('node:async_hooks');
-const { computeCostUsd } = require('../pricing');
+const { computeCostUsd, callBoundMicros } = require('../pricing');
 const { serializeInput, checkResponse } = require('../llms/bounds');
 const scope = new AsyncLocalStorage();
 const imageAttempts = new WeakMap();
@@ -66,6 +66,10 @@ function recordProviderFailure(error) {
   }
 }
 
+// Every attempt records, when it starts, what its bill can be at most (`boundMicros`): a text call's
+// measured input bytes and output cap at its backend's admitted rates (`callBoundMicros` in
+// src/pricing.js), an image its fixed price. Settlement charges the bound for an attempt whose bill
+// stays unknown; an attempt without a bound is charged the whole reserve.
 function begin(record, backend, options = {}) {
   if (record.closed || record.signal.aborted || options.signal?.aborted || Date.now() >= record.deadlineAt) {
     throw failure('Provider work cancelled or deadline exceeded');
@@ -78,9 +82,18 @@ function begin(record, backend, options = {}) {
     }
     if (!Number.isInteger(options.maxOutputTokens) || options.maxOutputTokens < 1
         || options.maxOutputTokens > limit.maxOutputTokens) throw failure('Provider output budget exceeded');
+    // Admission reserved for at most this much input per call on this backend.
+    if (limit.maxInputBytes !== undefined && !(options.inputBytes <= limit.maxInputBytes)) {
+      throw failure('Provider input budget exceeded');
+    }
   }
   if (backend === 'image' && !record.plan.image) throw failure('Image work was not admitted');
-  const attempt = { backend, knownCostMicros: 0, usageComplete: false, terminal: false, unresolved: true };
+  const bound = backend === 'image' ? record.plan.imageBoundMicros
+    : callBoundMicros({ inputBytes: options.inputBytes, maxOutputTokens: options.maxOutputTokens,
+      inputPer1M: limit?.inputPer1M, outputPer1M: limit?.outputPer1M });
+  const attempt = { backend, knownCostMicros: 0, usageComplete: false, terminal: false, unresolved: true,
+    ...(backend === 'image' ? {} : { inputBytes: options.inputBytes, maxOutputTokens: options.maxOutputTokens }),
+    boundMicros: Number.isSafeInteger(bound) && bound >= 0 ? bound : null };
   record.items.push(attempt);
   return attempt;
 }
@@ -130,8 +143,9 @@ function wrapRegistry(registry) {
     const wrapped = async (prompt, options = {}) => {
       const record = scope.getStore()?.record;
       if (!record) throw failure('Provider work has no admission');
-      serializeInput({ ...prompt, responseJsonSchema: options.responseJsonSchema });
-      const attempt = begin(record, backend, options);
+      // The same measure as `measureInput` in src/llms/bounds.js, which admission reserved against.
+      const inputBytes = Buffer.byteLength(serializeInput({ ...prompt, responseJsonSchema: options.responseJsonSchema }), 'utf8');
+      const attempt = begin(record, backend, { ...options, inputBytes });
       const signal = options.signal ? AbortSignal.any([record.signal, options.signal]) : record.signal;
       return scope.run({ record, attempt }, async () => {
         try {

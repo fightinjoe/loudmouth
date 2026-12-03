@@ -2,7 +2,7 @@
 kind: record
 status: current
 summary: "Protect the public API for anonymous callers: the baseline is in the repository; provisioning, protected staging acceptance, native acceptance and the coordinated release remain."
-verified: 2026-11-30
+verified: 2026-12-02
 ---
 
 # Protect the API for anonymous users
@@ -55,7 +55,7 @@ Scenarios to cover while gathering it:
 
 ## Acceptance of the 2026-11-30 changes
 
-The ledger, server and logging changes of 2026-11-30 are tested locally only (213 API tests; the Firestore emulator suite was updated but not run). Staging must show:
+The ledger, server and logging changes of 2026-11-30 are tested locally only (the API tests, and the Firestore emulator suite, which passes 19 of 19 since 2026-12-02). Staging must show:
 
 - **Deployment.** Cloud Run builds and starts the service from `api/deploy.sh` without `--function`, `--base-image` still works, and an existing service deployed as a function accepts the new deploy. The `verify-deployment.js` checks pass.
 - **Settlement.** Under real traffic no settlement is lost, and the added response time of settling before the response is measured (`durationMs` in `admission_outcome` against `ledger_outcome`). A client disconnect during work still settles.
@@ -64,7 +64,15 @@ The ledger, server and logging changes of 2026-11-30 are tested locally only (21
 - **Body limits against clients.** `BODY_LIMITS` in `api/src/protection/body.js` are per-route byte limits chosen by estimate; the largest real web and iOS requests for every route must fit, in every supported language.
 - **Operator commands.** `status`, `reconcile` (lease and evidence guards) and `clear-overshoot` run against real Firestore, and the monitor's service account can run the open-reservation query.
 - **Memory.** One hostile-body run, with `--memory` and `--concurrency` set explicitly in `api/deploy.sh`.
-- **Emulator suite.** `api/src/test/protection-ledger.integration.js` needs Java, which the development machine lacks, and needs an npm script (see the tests finding below). It must run once on the merged code before the staging release.
+- **Emulator suite.** Done 2026-12-02: `api/src/test/protection-ledger.integration.js` passes 19 of 19 under `firebase emulators:exec` (5 of 5 runs), including the 20-client money race, the abandoned late reserve, the lease guard on `reconcile`, `clear-overshoot` and a real connection outage. It still needs an npm script (see the tests finding below).
+- **Contention latency.** The emulator runs contending transactions on the control document one at a time, at about 150 to 280 ms each, so 20 simultaneous reserves end after 3 to 7.5 seconds. Under the production 4.5-second admission timer, most of a 20-way burst was rejected safely with `ADMISSION_UNAVAILABLE` and abandoned (no slot or budget leaked); the code before 2026-11-30 behaved the same. A timed-out reserve kept retrying in the background and could commit more than 15 seconds later; the abandon marker blocked it. The race tests now use a 15-second timer so they test decisions, not emulator speed. Whether real Firestore is fast enough is measured by the acceptance run's 20-simultaneous phase on staging.
+
+## First scripted staging run (2026-12-03)
+
+`api/scripts/staging-acceptance.js run` against staging at `e643259` (the API code of `main` on that day): 97 checks passed and 4 failed, 177 admitted requests, $0.039. Every protection check passed: token and App Check rejections at the gateway and API, direct Cloud Run access, every body case with CORS, each route's body limit and the largest field-valid body per route and language, 40 hostile bodies, every route with real tokens, the kill switch, the caller quota at exactly 150 titles, both late-commit orders, ledger decisions within 5 s (p50 43 ms, p95 1.5 s), and the forced alert, which reached the owner by email with the uncertain-reservations alert. Results: `api/tmp/acceptance/e643259b4bb7-2026-12-03T13-07-24-581Z.json` in the main checkout.
+
+- **Two wrong checks.** The burst check counted all admissions instead of concurrent ones (the logs show never more than 4 at once), and the disconnect check aborted after `/context` had already answered.
+- **One real finding.** Two `/phrasebook-title` provider calls hit the 15-second timeout; their reservations stayed uncertain and held 2 of the 4 global slots and their reserve until the owner reconciled them (concurrency released, $0.05 each kept as liability). The owner chose to remove manual reconciliation before the launch (row in admission control).
 
 ## Native acceptance
 
@@ -137,6 +145,6 @@ Admission and operation:
 - **Operator recovery.** Fixed in the repository, undeployed, 2026-11-30. `status` lists open reservations with their IDs, settlement and ledger logs carry the ID, `clear-overshoot` clears the flag that blocks `resume`, and `reconcile` refuses a running reservation and weak evidence ([recovery procedure](../../api/deployment.md#recovering-a-stuck-reservation)). The emulator suite was updated but not run (no Java).
 - **Late commit.** Fixed in the repository, undeployed, 2026-11-30. A reservation that may have committed after a timeout or client failure is abandoned at zero cost and its weight refunded, and a later commit of it fails. Only the real Firestore emulator can prove the transaction ordering.
 - **CPU after response.** Fixed in the repository, undeployed, 2026-11-30, by settling before the response is sent (`holdResponse` in `api/src/index.js`; the owner chose it over `--no-cpu-throttling`). Whether a settlement was ever lost on Cloud Run was not confirmed. Staging must show that no settlement is lost and measure the added response time.
-- **Tests.** The emulator suite `api/src/test/protection-ledger.integration.js` is in no npm script or workflow and needs Java; it was last run on 2026-11-04, before the merge. No workflow runs the API tests at all.
+- **Tests.** The emulator suite `api/src/test/protection-ledger.integration.js` is in no npm script or workflow and needs Java 21 or later; it passes 19 of 19 since 2026-12-02, with Temurin JDK 21 in `~/.local/jdk` (Homebrew no longer builds a JDK for Intel Macs; MacPorts has `openjdk21-temurin`). Two race tests failed about 1 run in 3 on emulator timing until they got a longer transaction timer (see the contention finding above). No workflow runs the API tests at all.
 - **Body limit.** Fixed in the repository, undeployed, 2026-11-30. The API runs its own server (`api/src/server.js`) with per-route byte limits and answers malformed JSON in the error contract, instead of the Functions Framework, which parsed up to 1 GiB (and decompressed gzip) before the router ran. Only a staging release can prove Cloud Run builds and starts the service without `--function`, and how the gateway treats size limits and gzip. Memory under hostile load is unmeasured, and `api/deploy.sh` still sets no `--memory` or `--concurrency`.
 - **Housekeeping.** `firebase-admin` is a caret range in `api/src/package.json` while the other Firebase dependencies are exact. `api/config/monitor.Dockerfile` uses Node 22 against the single-runtime Node 24 decision. npm blocks the install scripts of `@firebase/util` and `re2` (API) and `@firebase/util` and `protobufjs` (web), and `allowScripts` does not yet record a decision for them ([earlier decisions](../backlog/npm-install-scripts.md)).

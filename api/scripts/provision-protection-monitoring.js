@@ -4,6 +4,29 @@
 const { execFileSync } = require('node:child_process');
 const { configuration, checkProjectEnvironment, describeProject } = require('./deployment-config');
 const env = process.env;
+
+// Log-match alerts: [title, filter]. Each notifies at most once per five minutes.
+const ALERTS = [
+  ['Daily admission 50%', 'jsonPayload.event="protection_monitor" AND jsonPayload.dailyUtilization>=0.5'],
+  ['Daily admission 80%', 'jsonPayload.event="protection_monitor" AND jsonPayload.dailyUtilization>=0.8'],
+  ['Monthly admission 50%', 'jsonPayload.event="protection_monitor" AND jsonPayload.monthlyUtilization>=0.5'],
+  ['Monthly admission 80%', 'jsonPayload.event="protection_monitor" AND jsonPayload.monthlyUtilization>=0.8'],
+  // The ledger never admits past a ceiling, so utilization rarely reads exactly 100%: the first
+  // refusal for the daily or monthly ceiling is the 100% signal.
+  ['Daily or monthly admission 100%', 'jsonPayload.event="ledger_outcome" AND jsonPayload.code="GLOBAL_BUDGET"'],
+  ['Reservation overshoot', '(jsonPayload.event="protection_monitor" OR jsonPayload.event="reservation_outcome") AND jsonPayload.overshoot=true'],
+  // A request ended without settling (its process died or its settlement failed). An admission after
+  // its lease settled it at its full reserve as an estimate. One event per reservation; no action is
+  // needed, but the owner learns of every crash. A failing sweep is a ledger failure (expire_failed).
+  ['Expired reservation settled', 'jsonPayload.event="reservation_outcome" AND jsonPayload.outcome="expired"'],
+  // A listed reservation with no record (a damaged ledger), or a record the ledger left uncertain
+  // before 2026-12-03. Both need the operator; settlement no longer leaves work uncertain.
+  ['Uncertain reservations', 'jsonPayload.event="protection_monitor" AND jsonPayload.uncertainReservations>0'],
+  ['Ledger failure', 'jsonPayload.code="ADMISSION_UNAVAILABLE" OR jsonPayload.outcome="ADMISSION_UNAVAILABLE" OR jsonPayload.event="protection_monitor_failure" OR (jsonPayload.event="reservation_outcome" AND jsonPayload.outcome="settlement_failed")'],
+];
+// Policies an earlier provisioning created that no longer apply; provisioning deletes them.
+// A stale reservation holds no slot since 2026-12-03 and the next admission settles it.
+const RETIRED_ALERTS = ['Stale uncertain capacity'];
 const requireValue = key => { if (!env[key]?.trim()) throw new Error(`${key} must be explicitly configured`); return env[key]; };
 function gcloud(...args) { return execFileSync('gcloud', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim(); }
 let token;
@@ -78,6 +101,8 @@ async function main() {
     ['provider_failure', 'jsonPayload.event="admission_outcome" AND jsonPayload.outcome="provider_failed"', 'Failed provider-backed requests.'],
     ['gateway_401', 'resource.type="apigateway.googleapis.com/Gateway" AND httpRequest.status=401', 'Gateway request-log identity rejections; verify request-log completeness before treating as exact.'],
     ['monitor_heartbeat', 'jsonPayload.event="protection_monitor"', 'Successful minute monitor observations.'],
+    ['estimated_settlement', 'jsonPayload.event="reservation_outcome" AND jsonPayload.estimated=true', 'Settlements that charged an upper bound for work with an unknown bill.'],
+    ['expired_settlement', 'jsonPayload.event="reservation_outcome" AND jsonPayload.outcome="expired"', 'Reservations settled at their full reserve after their lease expired.'],
   ].map(([suffix, filter, description]) => ({ name: `protection_${suffix}`, description, filter: `(${sourceFilter}) AND (${filter})`, metricDescriptor: { metricKind: 'DELTA', valueType: 'INT64', unit: '1' } }));
   for (const field of ['dailyReservedMicros', 'dailySettledMicros', 'monthlyReservedMicros', 'monthlySettledMicros', 'activeReservations', 'uncertainReservations', 'staleReservations', 'dailyUtilization', 'monthlyUtilization']) {
     definitions.push({ name: `protection_${field}`, description: `Minute monitor ${field}; sampled distribution, not a live transactional gauge.`, filter: `resource.type="cloud_run_job" AND resource.labels.job_name="${monitorName}" AND jsonPayload.event="protection_monitor"`, metricDescriptor: { metricKind: 'DELTA', valueType: 'DISTRIBUTION', unit: field.endsWith('Micros') ? '1' : '1' }, valueExtractor: `EXTRACT(jsonPayload.${field})`, bucketOptions: { exponentialBuckets: { numFiniteBuckets: 64, growthFactor: 1.5, scale: 0.01 } } });
@@ -85,21 +110,12 @@ async function main() {
   for (const metric of definitions) await api('logging.googleapis.com', metrics.some(old => old.name === metric.name) ? `${metricRoot}/${metric.name}` : metricRoot, metrics.some(old => old.name === metric.name) ? 'PUT' : 'POST', metric);
   const policyRoot = `v3/projects/${project}/alertPolicies`;
   const policies = await list('monitoring.googleapis.com', policyRoot, 'alertPolicies');
-  const alertDefinitions = [
-    ['Daily admission 50%', 'jsonPayload.event="protection_monitor" AND jsonPayload.dailyUtilization>=0.5'],
-    ['Daily admission 80%', 'jsonPayload.event="protection_monitor" AND jsonPayload.dailyUtilization>=0.8'],
-    ['Monthly admission 50%', 'jsonPayload.event="protection_monitor" AND jsonPayload.monthlyUtilization>=0.5'],
-    ['Monthly admission 80%', 'jsonPayload.event="protection_monitor" AND jsonPayload.monthlyUtilization>=0.8'],
-    // The ledger never admits past a ceiling, so utilization rarely reads exactly 100%: the first
-    // refusal for the daily or monthly ceiling is the 100% signal.
-    ['Daily or monthly admission 100%', 'jsonPayload.event="ledger_outcome" AND jsonPayload.code="GLOBAL_BUDGET"'],
-    ['Reservation overshoot', '(jsonPayload.event="protection_monitor" OR jsonPayload.event="reservation_outcome") AND jsonPayload.overshoot=true'],
-    ['Stale uncertain capacity', 'jsonPayload.event="protection_monitor" AND jsonPayload.staleReservations>0'],
-    // Unknown-cost work frees its slot but keeps its reserve; no stale count shows it.
-    ['Uncertain reservations', 'jsonPayload.event="protection_monitor" AND jsonPayload.uncertainReservations>0'],
-    ['Ledger failure', 'jsonPayload.code="ADMISSION_UNAVAILABLE" OR jsonPayload.outcome="ADMISSION_UNAVAILABLE" OR jsonPayload.event="protection_monitor_failure" OR (jsonPayload.event="reservation_outcome" AND jsonPayload.outcome="settlement_failed")'],
-  ].map(([title, filter]) => ({ displayName: `API protection: ${title}`, conditions: [{ displayName: title, conditionMatchedLog: { filter: `(${sourceFilter}) AND (${filter})` } }], alertStrategy: { notificationRateLimit: { period: '300s' }, autoClose: '1800s' } }));
+  const alertDefinitions = ALERTS.map(([title, filter]) => ({ displayName: `API protection: ${title}`, conditions: [{ displayName: title, conditionMatchedLog: { filter: `(${sourceFilter}) AND (${filter})` } }], alertStrategy: { notificationRateLimit: { period: '300s' }, autoClose: '1800s' } }));
   alertDefinitions.push({ displayName: 'API protection: Monitor missing', conditions: [{ displayName: 'No successful monitor observation in five minutes', conditionAbsent: { filter: 'metric.type="logging.googleapis.com/user/protection_monitor_heartbeat" AND resource.type="cloud_run_job"', duration: '300s', aggregations: [{ alignmentPeriod: '60s', perSeriesAligner: 'ALIGN_SUM', crossSeriesReducer: 'REDUCE_SUM' }], trigger: { count: 1 } } }], alertStrategy: { autoClose: '1800s' } });
+  for (const title of RETIRED_ALERTS) {
+    const retired = policies.find(policy => policy.displayName === `API protection: ${title}`);
+    if (retired) await api('monitoring.googleapis.com', `v3/${retired.name}`, 'DELETE');
+  }
   for (const definition of alertDefinitions) {
     const previous = policies.find(policy => policy.displayName === definition.displayName);
     const policy = { ...definition, combiner: 'OR', enabled: true, notificationChannels: [channel], documentation: { mimeType: 'text/markdown', content: `Pause admission with operator CLI; never disable authentication or refund unknown work. Owners (budget/privacy/incident): ${owners.join(' / ')}. See repository docs/api/deployment.md (Control and recovery).` } };
@@ -121,4 +137,6 @@ async function main() {
   await api('billingbudgets.googleapis.com', oldBudget ? `v1/${oldBudget.name}` : budgetRoot, oldBudget ? 'PATCH' : 'POST', budget);
   console.log('Monitoring provisioned; no admission counters or enabled state changed. Confirm alert delivery and pass the protected staging acceptance (docs/api/deployment.md#staging-acceptance-run) before resume.');
 }
-main().catch(error => { console.error(error.message); process.exitCode = 1; });
+if (require.main === module) main().catch(error => { console.error(error.message); process.exitCode = 1; });
+
+module.exports = { ALERTS, RETIRED_ALERTS };

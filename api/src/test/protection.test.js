@@ -70,7 +70,7 @@ test('a failed settlement still sends the result and logs the reservation ID', a
   assert.equal(res.statusCode,200); assert.equal(res.body.title,'Vegan Dinner');
   assert.deepEqual(events,['reserve','provider','settle','respond']);
   assert.deepEqual(logs.find(entry => entry.outcome === 'settlement_failed'),
-    { event: 'reservation_outcome', route: '/phrasebook-title', outcome: 'settlement_failed', status: 'uncertain', reservationId: 'reservation' });
+    { event: 'reservation_outcome', route: '/phrasebook-title', outcome: 'settlement_failed', status: 'active', reservationId: 'reservation' });
 });
 test('a provider failure after admission also settles before its error response', async () => {
   const events = [];

@@ -2,7 +2,7 @@
 kind: record
 status: current
 summary: "Reduce the risk of browsers evicting the IndexedDB library: persistent storage and a home-screen install message; no library export before launch."
-verified: 2026-12-01
+verified: 2026-12-03
 ---
 
 # Protect the browser library from eviction
@@ -11,7 +11,7 @@ Part of [Launch: Antsy Aphid](../antsy-aphid.md).
 
 - **What:** reduce the chance that a learner loses their library to browser storage eviction: request persistent storage, encourage installing the PWA to the home screen, and decide whether to remind learners to export a backup. Accounts and sync stay out of scope unless the [brief](../../brief.md#open-decisions) decision on durability changes.
 - **Why:** owner accepted the suggestion, 2026-11-12. The library lives only in the browser's IndexedDB, with no accounts or sync ([brief](../../brief.md#platform-and-architecture)). The [card schema](../../card-schema.md#namespace-isolation-and-backup) defines a JSON backup, but no screen exports or restores a whole library. WebKit's published policy can delete script-written storage for sites not used for seven days unless they are installed to the home screen (not yet verified for this app).
-- **Compatibility freeze (owner, 2026-11-30):** from 2026-12-06, while the owner runs 1:1 research sessions with trusted testers, the IndexedDB schema and the backup format change only with a forward migration, and API contracts used by that build do not break ([launch plan](../../proposals/antsy-aphid-launch-plan.md#compatibility-freeze)). A test opens a library saved by the 2026-12-06 build in later builds. A library made in Safari does not carry over to a Home Screen web app, so the testers are told which to use.
+- **Compatibility freeze (owner, 2026-11-30):** from 2026-12-13, while the owner runs 1:1 research sessions with trusted testers, the IndexedDB schema and the backup format change only with a forward migration, and API contracts used by that build do not break ([launch plan](../../proposals/antsy-aphid-launch-plan.md#compatibility-freeze)). A test opens a library saved by the 2026-12-13 build in later builds. A library made in Safari does not carry over to a Home Screen web app, so the testers are told which to use.
 - **Done when:** the app requests persistent storage and handles a refusal, the chosen install and backup prompts ship, eviction behavior on iOS Safari is checked on a device, the [card schema](../../card-schema.md) states the durability guarantees, and the compatibility test exists and passes.
 
 ## Decisions and state

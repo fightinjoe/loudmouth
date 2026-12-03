@@ -21,6 +21,48 @@ const PRICING = {
 };
 
 /**
+ * Provider tokens one call may add around its measured input (`measureInput` in src/llms/bounds.js):
+ * role markers, start and end tokens per message, and the provider's own rendering of the reply schema.
+ */
+const INPUT_FRAMING_TOKENS = 512;
+
+/**
+ * The most one text call can be billed, in micro-USD: its measured input bytes plus
+ * INPUT_FRAMING_TOKENS at the input rate, plus its output-token cap at the output rate. A rate in
+ * USD per million tokens is micro-USD per token. Admission (`buildWorkPlan` in
+ * src/protection/policy.js) reserves it per billable call, and settlement charges it for a call
+ * whose bill is unknown (`runWithWork` in src/protection/work.js).
+ *
+ * Why it is an upper bound:
+ * - Input. Every configured model tokenizes UTF-8 text with byte-level BPE (OpenAI, Anthropic,
+ *   DeepSeek) or SentencePiece with byte fallback (Gemini). Each token covers at least one byte, so
+ *   n bytes are at most n tokens in any script: a CJK character is 3 bytes and at most 3 tokens, an
+ *   emoji 4 bytes and at most 4. The measure is the JSON encoding of the instructions, the input and
+ *   the reply schema, which adds key names and brackets and escapes quotes, backslashes and control
+ *   characters into 2 to 6 bytes, so it is never smaller than the texts the provider tokenizes.
+ *   Message framing is a few tokens per message; a provider that renders the reply schema into its
+ *   own prompt text renders JSON that already averages more than 3 bytes per token, so the measured
+ *   schema bytes leave room for it. INPUT_FRAMING_TOKENS covers the rest.
+ * - Output, including hidden reasoning. The cap is sent with every call and bounds every billed
+ *   output token: Gemini counts thinking tokens against maxOutputTokens (src/llms/genai.js adds
+ *   thoughtsTokenCount to the output), OpenAI's max_completion_tokens includes reasoning tokens,
+ *   Anthropic's max_tokens includes any thinking (none is requested), and DeepSeek is called with
+ *   reasoning disabled and max_tokens. This billing premise is checked with the prices
+ *   (PRICING_VERIFIED_AT, docs/api/environment-setup.md#inventory-and-prerequisites).
+ * - Rates. DeepSeek's rates are the OpenRouter `max_price` routing cap, so no provider charges more.
+ *
+ * @param {{ inputBytes: number, maxOutputTokens: number, inputPer1M: number, outputPer1M: number }} call
+ * @returns {number|null} integer micro-USD, or null when a value is missing or invalid.
+ */
+function callBoundMicros({ inputBytes, maxOutputTokens, inputPer1M, outputPer1M } = {}) {
+  const counts = [inputBytes, maxOutputTokens].every(value => Number.isSafeInteger(value) && value >= 0);
+  const rates = [inputPer1M, outputPer1M].every(value => Number.isFinite(value) && value >= 0);
+  if (!counts || !rates) return null;
+  const micros = Math.ceil((inputBytes + INPUT_FRAMING_TOKENS) * inputPer1M + maxOutputTokens * outputPer1M);
+  return Number.isSafeInteger(micros) ? micros : null;
+}
+
+/**
  * Pure cost math: applies explicit per-1M rates to a token count.
  *
  * @param {{ inputTokens?: number, outputTokens?: number }} usage
@@ -66,4 +108,4 @@ function buildUsageReport(model, usage = {}, durationMs = 0) {
   };
 }
 
-module.exports = { PRICING, costFromRates, computeCostUsd, buildUsageReport };
+module.exports = { PRICING, INPUT_FRAMING_TOKENS, callBoundMicros, costFromRates, computeCostUsd, buildUsageReport };

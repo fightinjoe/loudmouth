@@ -2,7 +2,7 @@
 kind: ledger
 status: current
 summary: "Launch: Antsy Aphid, the first public launch: web and iOS client work, API protection, staging, monitoring and generation reliability, the launch plan, and business model and positioning, sensitive contexts, privacy and naming; plus dated notes on changes of direction."
-verified: 2026-11-30
+verified: 2026-12-03
 statuses: [open, in-progress, blocked, done]
 ---
 
@@ -13,7 +13,7 @@ The first public launch: everything that must be done before HatchPhrase is open
 | Section | Open | In progress | Blocked | Done |
 |---|---|---|---|---|
 | Client › Web | 5 | 0 | 0 | 8 |
-| API + Server › Admission control | 10 | 6 | 0 | 8 |
+| API + Server › Admission control | 11 | 6 | 0 | 8 |
 | API + Server › Robustness | 1 | 3 | 0 | 2 |
 | API + Server › Staging environment | 0 | 0 | 0 | 4 |
 | API + Server › Monitoring | 5 | 0 | 0 | 1 |
@@ -22,7 +22,7 @@ The first public launch: everything that must be done before HatchPhrase is open
 | Product + legal › Privacy | 2 | 0 | 0 | 2 |
 | Product + legal › Name | 0 | 0 | 0 | 2 |
 | Product + legal › Sensitive contexts | 0 | 0 | 0 | 1 |
-| **Total** | **25** | **10** | **0** | **33** |
+| **Total** | **26** | **10** | **0** | **33** |
 
 ## Client
 
@@ -30,7 +30,7 @@ The first public launch: everything that must be done before HatchPhrase is open
 
 | Date | Status | Description | Details |
 |---|---|---|---|
-| 2026-12-01 | open | Add the library compatibility test for the compatibility freeze: a library saved by the 2026-12-06 build must open in every later build | [details](antsy-aphid/library-durability.md) |
+| 2026-12-01 | open | Add the library compatibility test for the compatibility freeze: a library saved by the 2026-12-13 build must open in every later build | [details](antsy-aphid/library-durability.md) |
 | 2026-11-15 | open | Protected generation with real reCAPTCHA Enterprise on desktop, physical iPhone Safari and the installed PWA | [details](antsy-aphid/api-protection.md) |
 | 2026-11-12 | open | Check library eviction on iOS Safari on a device and state the durability guarantees | [details](antsy-aphid/library-durability.md) |
 | 2026-11-12 | open | VoiceOver, enlarged-text and thumb-reach checks on physical phones | [details](antsy-aphid/accessibility-pass.md) |
@@ -55,7 +55,8 @@ The first public launch: everything that must be done before HatchPhrase is open
 
 | Date | Status | Description | Details |
 |---|---|---|---|
-| 2026-12-01 | open | Verify provider prices again and redeploy both environments before the pricing verification expires (about 2026-12-26, 30 days after 2026-11-26 and 2026-11-27) | [details](antsy-aphid/api-protection.md) |
+| 2026-12-03 | open | Remove manual reconciliation: settlement always releases concurrency, crashed reservations stop counting after their lease, unknown provider calls settle at a per-call bound, and the admission reserve is sized from the actual request | [details](antsy-aphid/api-protection.md) |
+| 2026-12-01 | open | Verify provider prices again and redeploy both environments before the sessions start, so that the pricing verification (30 days, now ending about 2026-12-26) lasts past 2026-12-27 | [details](antsy-aphid/api-protection.md) |
 | 2026-11-30 | open | Accept the 2026-11-30 admission and server changes in protected staging: deploy without `--function`, settlement before the response, gateway size and gzip limits, route body limits against real clients, and the operator commands against real Firestore | [details](antsy-aphid/api-protection.md) |
 | 2026-11-17 | open | Add an npm script for the Firestore emulator ledger suite, re-run it on the merged code, and run the API tests in CI | [details](antsy-aphid/api-protection.md) |
 | 2026-11-17 | open | Audit housekeeping: pin `firebase-admin`, move the monitor image to Node 24, decide `allowScripts` for the Firebase packages | [details](antsy-aphid/api-protection.md) |
@@ -162,6 +163,7 @@ Non-prompt API work that makes `/phrasebook` English generation (DeepSeek v4.1 F
 
 ## Notes
 
+- 2026-12-03: The owner moved the UXR sessions one week, to 2026-12-13 through 2026-12-27, and approved a ledger change before the launch: settlement always releases concurrency, crashed reservations stop counting after their lease, unknown provider calls settle at a per-call bound without an operator, and the admission reserve is sized from the actual request. The first scripted staging run (2026-12-03) showed two provider timeouts holding half the global slots until a manual reconcile.
 - 2026-11-30: The owner chose a web-only launch to the first ten people by private link, with the owner alone deciding to stop generation; the iOS app and store listings are not part of Antsy Aphid. The launch supports the owner's 1:1 UXR sessions with trusted testers from 2026-12-06 to 2026-12-20, on the production URL, under a compatibility freeze. The [draft launch plan](../proposals/antsy-aphid-launch-plan.md) awaits approval; until then the coordinated-release policy of the 2026-11-15 note stands. The rows only the next launch needs moved to [Launch: Busy Beetle](busy-beetle.md) on 2026-12-01: the iOS and store rows and the business model, plus free-text abuse, the load and abuse test and dashboards.
 - 2026-11-15: The API protection baseline is in the repository, undeployed. The rows it implements are in progress until it is deployed and accepted in protected staging, and the provisioning, acceptance and release steps from its plan became rows. Its 2026-11-04 release policy (protected web and migrated native clients together, production generation paused until then) predates the 2026-11-13 web launch and awaits the owner's confirmation ([open questions](antsy-aphid/api-protection.md#open-questions)).
 - 2026-11-14: The public-launch milestone became Launch: Antsy Aphid, split into sections whose rows are concrete tasks; the generation-reliability milestone became its Generation reliability subsection. Every row gates the launch; later work goes to the backlog (owner decisions).

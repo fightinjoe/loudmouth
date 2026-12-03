@@ -223,31 +223,191 @@ test('clear-overshoot needs paused admission and evidence, keeps accounting, and
   assert.equal((await ledger.resume({ now: NOW + 400 })).enabled, true);
 });
 
-test('status lists open reservations for the operator, including released uncertain ones, without caller keys', async () => {
-  const { ledger, logs } = await setup();
-  const active = await ledger.reserve(request('active'));
-  const uncertain = await ledger.reserve(request('uncertain'));
-  await ledger.settle({ reservationId: uncertain.reservationId, attempts: unknown(true), now: NOW + 10 });
-  const held = await ledger.reserve(request('held'));
-  await ledger.settle({ reservationId: held.reservationId, attempts: unknown(false), now: NOW + 10 });
+// One provider attempt as src/protection/work.js records it; by default its outcome is unknown.
+const attempt = overrides => ({ backend: 'gemini-3.5-flash-lite', knownCostMicros: 0, usageComplete: false, terminal: false,
+  unresolved: true, inputBytes: 1000, maxOutputTokens: 100, boundMicros: 300, ...overrides });
+const known = cost => attempt({ knownCostMicros: cost, usageComplete: true, terminal: true, unresolved: false });
+const callerOf = (db, reservationId) => db.read(`protectionCallers/${db.read(`protectionReservations/${reservationId}`).callerKey}`);
+
+test('settlement always releases the slots and charges each unknown attempt its own bound, marked estimated', async () => {
+  const { db, ledger, logs } = await setup();
+  const reservation = await ledger.reserve(request('estimated'));
+  assert.equal(control(db).activeLeases[reservation.reservationId], NOW + LEASE_MS);
+  const result = await ledger.settle({ reservationId: reservation.reservationId, now: NOW + 100, attempts: { items: [
+    known(40),
+    attempt({}), // a timed-out call: unresolved, no usage
+    attempt({ knownCostMicros: 350, terminal: true, unresolved: false }), // a reported charge without complete usage
+  ] } });
+  assert.deepEqual([result.status, result.accountingState, result.concurrencyReleased, result.estimated], ['settled', 'settled', true, true]);
+  assert.deepEqual([result.knownCostMicros, result.estimatedMicros, result.settledMicros], [40, 650, 690]);
+  assert.deepEqual([day(db).reservedMicros, day(db).settledMicros], [0, 690]);
+  assert.deepEqual(control(db).activeReservationIds, []);
+  assert.deepEqual(control(db).activeLeases, {});
+  assert.deepEqual(callerOf(db, reservation.reservationId).activeReservationIds, []);
+  assert.deepEqual(callerOf(db, reservation.reservationId).activeLeases, {});
+  assert.equal(control(db).uncertainReservationCount, 0);
+  const event = logs.find(entry => entry.event === 'reservation_outcome');
+  assert.deepEqual([event.outcome, event.estimated, event.estimatedMicros, event.settledMicros, event.overshoot], ['settled', true, 650, 690, false]);
+  // Complete work stays exact and unmarked.
+  const exact = await ledger.reserve(request('exact'));
+  const settled = await ledger.settle({ reservationId: exact.reservationId, attempts: { items: [known(70)] }, now: NOW + 100 });
+  assert.deepEqual([settled.settledMicros, settled.estimated, settled.estimatedMicros], [70, false, 0]);
+});
+
+test('an unknown outcome without a bound charges the whole reserve as an estimate', async () => {
+  const { db, ledger } = await setup();
+  for (const attempts of [unknown(false), unknown(true), { items: [attempt({ boundMicros: null })] }]) {
+    const reservation = await ledger.reserve(request(`unbounded-${JSON.stringify(attempts).length}`));
+    const result = await ledger.settle({ reservationId: reservation.reservationId, attempts, now: NOW + 100 });
+    assert.deepEqual([result.status, result.concurrencyReleased, result.settledMicros, result.estimated], ['settled', true, 1000, true]);
+  }
+  assert.deepEqual([day(db).reservedMicros, day(db).settledMicros], [0, 3000]);
+  assert.equal(control(db).enabled, true);
+});
+
+test('a bound above the reserve is an overshoot: it is charged in full and pauses admission', async () => {
+  const { db, ledger, logs } = await setup();
+  const reservation = await ledger.reserve(request('bound-overshoot'));
+  await ledger.settle({ reservationId: reservation.reservationId, attempts: { items: [known(200), attempt({ boundMicros: 900 })] }, now: NOW + 100 });
+  assert.equal(day(db).settledMicros, 1100);
+  assert.deepEqual([control(db).overshoot, control(db).enabled, control(db).pauseReason], [true, false, 'RESERVATION_OVERSHOOT']);
+  assert.equal(logs.find(entry => entry.event === 'reservation_outcome').overshoot, true);
+});
+
+test('a crashed request frees its slots when its lease ends, and later admissions settle its full reserve', async () => {
+  const { db, ledger, logs } = await setup();
+  const crashed = [];
+  for (let i = 0; i < 4; i += 1) crashed.push((await ledger.reserve(request('crashed'))).reservationId);
+  await assert.rejects(ledger.reserve(request('other', { now: NOW + LEASE_MS - 1 })), { code: 'GLOBAL_CAPACITY' });
+  await assert.rejects(ledger.reserve(request('crashed', { now: NOW + LEASE_MS - 1 })), { code: 'CALLER_CONCURRENCY' });
+  const later = NOW + LEASE_MS;
+  const before = await ledger.status({ now: later });
+  assert.deepEqual([before.activeReservations, before.staleReservations, before.uncertainReservations], [0, 4, 0]);
+  // The same caller is admitted again: expired reservations count toward neither limit.
+  const admitted = [(await ledger.reserve(request('crashed', { now: later }))).reservationId];
+  const expiredEvent = logs.find(entry => entry.outcome === 'expired');
+  assert.deepEqual([expiredEvent.reservationId, expiredEvent.estimated, expiredEvent.settledMicros, expiredEvent.estimatedMicros], [crashed[0], true, 1000, 1000]);
+  const record = db.read(`protectionReservations/${crashed[0]}`);
+  assert.deepEqual([record.status, record.settledBy, record.estimated, record.concurrencyReleased], ['settled', 'expire', true, true]);
+  for (let i = 0; i < 3; i += 1) admitted.push((await ledger.reserve(request(`other-${i}`, { now: later }))).reservationId);
+  await assert.rejects(ledger.reserve(request('fifth', { now: later })), { code: 'GLOBAL_CAPACITY' });
+  // Each admission settled one expired reservation; nothing waited for an operator.
+  assert.deepEqual(control(db).activeReservationIds, admitted);
+  assert.deepEqual(Object.keys(control(db).activeLeases).sort(), [...admitted].sort());
+  assert.deepEqual(callerOf(db, admitted[0]).activeReservationIds, [admitted[0]]);
+  assert.deepEqual([day(db).reservedMicros, day(db).settledMicros], [4000, 4000]);
+  const after = await ledger.status({ now: later });
+  assert.deepEqual([after.activeReservations, after.staleReservations], [4, 0]);
+  assert.equal(logs.filter(entry => entry.outcome === 'expired').length, 4);
+});
+
+test('a reservation listed without a lease time is read from its record and settled after its lease', async () => {
+  const { db, ledger, logs } = await setup();
+  const legacy = await ledger.reserve(request('legacy'));
+  // The ledger before 2026-12-03 kept no lease times beside the IDs.
+  db.write('protectionControl/current', { ...control(db), activeLeases: undefined });
+  const callerPath = `protectionCallers/${legacy.callerKey}`;
+  db.write(callerPath, { ...db.read(callerPath), activeLeases: undefined });
+  for (let i = 0; i < 3; i += 1) await ledger.reserve(request(`filler-${i}`, { now: NOW + 1 }));
+  await assert.rejects(ledger.reserve(request('blocked', { now: NOW + LEASE_MS - 1 })), { code: 'GLOBAL_CAPACITY' });
+  await ledger.reserve(request('legacy', { now: NOW + LEASE_MS }));
+  assert.equal(logs.find(entry => entry.outcome === 'expired').reservationId, legacy.reservationId);
+  assert.equal(db.read(`protectionReservations/${legacy.reservationId}`).status, 'settled');
+});
+
+test('resume settles expired reservations before it enables admission', async () => {
+  const { db, ledger } = await setup();
+  const reservation = await ledger.reserve(request('before-resume'));
+  await ledger.pause({ now: NOW + 10 });
+  await assert.rejects(ledger.reserve(request('paused', { now: NOW + LEASE_MS })), { code: 'GENERATION_PAUSED' });
+  assert.equal(db.read(`protectionReservations/${reservation.reservationId}`).status, 'active');
+  assert.equal((await ledger.resume({ now: NOW + LEASE_MS })).enabled, true);
+  const record = db.read(`protectionReservations/${reservation.reservationId}`);
+  assert.deepEqual([record.status, record.estimated, record.settledMicros], ['settled', true, 1000]);
+  assert.deepEqual(control(db).activeReservationIds, []);
+});
+
+test('reconcile replaces an estimate with a known cost after the lease, once', async () => {
+  const { db, ledger } = await setup();
+  const reservation = await ledger.reserve(request('replace-estimate'));
+  await ledger.settle({ reservationId: reservation.reservationId, attempts: { items: [attempt({ boundMicros: 300 })] }, now: NOW + 100 });
+  assert.equal(day(db).settledMicros, 300);
+  const reconcile = (knownCostMicros, now) => ledger.reconcile({ reservationId: reservation.reservationId, terminalEvidence: EVIDENCE, knownCostMicros, now });
+  await assert.rejects(reconcile(120, NOW + LEASE_MS - 1), { code: 'RESERVATION_RUNNING' });
+  assert.equal((await ledger.reconcile({ reservationId: reservation.reservationId, terminalEvidence: EVIDENCE, now: NOW + LEASE_MS })).settledMicros, 300,
+    'Without a cost the estimate stays');
+  const result = await reconcile(120, NOW + LEASE_MS);
+  assert.deepEqual([result.settledMicros, result.estimated, result.replacedEstimateMicros, result.reconciledAt], [120, false, 300, NOW + LEASE_MS]);
+  assert.deepEqual([day(db).reservedMicros, day(db).settledMicros], [0, 120]);
+  assert.equal(db.read('protectionBudgets/month-2026-11').settledMicros, 120);
+  assert.equal((await reconcile(50, NOW + LEASE_MS + 1)).settledMicros, 120, 'A known cost is final');
+  assert.equal(day(db).settledMicros, 120);
+  // A known cost above the reserve is an overshoot.
+  const second = await ledger.reserve(request('replace-overshoot'));
+  await ledger.settle({ reservationId: second.reservationId, attempts: unknown(false), now: NOW + 100 });
+  await ledger.reconcile({ reservationId: second.reservationId, terminalEvidence: EVIDENCE, knownCostMicros: 1500, now: NOW + LEASE_MS });
+  assert.deepEqual([day(db).settledMicros, control(db).overshoot, control(db).enabled], [1620, true, false]);
+});
+
+test('reconcile without a cost after the lease settles the full reserve as an estimate', async () => {
+  const { db, ledger } = await setup();
+  const reservation = await ledger.reserve(request('no-cost'));
+  const result = await ledger.reconcile({ reservationId: reservation.reservationId, terminalEvidence: EVIDENCE, now: NOW + LEASE_MS });
+  assert.deepEqual([result.status, result.settledBy, result.settledMicros, result.estimated, result.concurrencyReleased], ['settled', 'operator', 1000, true, true]);
+  assert.deepEqual([day(db).reservedMicros, day(db).settledMicros], [0, 1000]);
+  assert.deepEqual(control(db).activeReservationIds, []);
+});
+
+test('status separates running and stale reservations and lists legacy uncertain ones, without caller keys', async () => {
+  const { db, ledger, logs } = await setup();
+  const stale = await ledger.reserve(request('stale'));
+  const running = await ledger.reserve(request('running', { now: NOW + LEASE_MS - 1000 }));
   const settled = await ledger.reserve(request('settled'));
   await ledger.settle({ reservationId: settled.reservationId, attempts: complete(10), now: NOW + 10 });
+  // A record the ledger left uncertain before 2026-12-03, with its slot already released.
+  const legacy = { ...db.read(`protectionReservations/${settled.reservationId}`), status: 'uncertain', accountingState: 'reserved',
+    concurrencyReleased: true, knownCostMicros: 125, deleteAfter: null };
+  for (const key of ['estimated', 'estimatedMicros', 'settledMicros', 'settledBy', 'updatedAt']) delete legacy[key];
+  db.write('protectionReservations/legacy-uncertain', legacy);
+  db.write('protectionBudgets/day-2026-11-04', { ...day(db), reservedMicros: day(db).reservedMicros + 1000 });
+  db.write('protectionBudgets/month-2026-11', { ...db.read('protectionBudgets/month-2026-11'), reservedMicros: db.read('protectionBudgets/month-2026-11').reservedMicros + 1000 });
+  db.write('protectionControl/current', { ...control(db), uncertainReservationCount: 1 });
 
   const report = await ledger.status({ now: NOW + LEASE_MS, details: true });
   const byId = Object.fromEntries(report.reservations.map(item => [item.reservationId, item]));
-  assert.deepEqual(Object.keys(byId).sort(), [active.reservationId, uncertain.reservationId, held.reservationId].sort());
-  assert.equal(byId[uncertain.reservationId].concurrencyReleased, true);
-  assert.equal(byId[uncertain.reservationId].status, 'uncertain');
-  assert.equal(byId[active.reservationId].leaseExpired, true);
-  assert.equal(byId[active.reservationId].ageSeconds, LEASE_MS / 1000);
+  assert.deepEqual(Object.keys(byId).sort(), [stale.reservationId, running.reservationId, 'legacy-uncertain'].sort());
+  assert.equal(byId[stale.reservationId].leaseExpired, true);
+  assert.equal(byId[stale.reservationId].ageSeconds, LEASE_MS / 1000);
+  assert.equal(byId[running.reservationId].leaseExpired, false);
+  assert.deepEqual([byId['legacy-uncertain'].status, byId['legacy-uncertain'].concurrencyReleased], ['uncertain', true]);
+  assert.deepEqual([report.activeReservations, report.staleReservations, report.uncertainReservations], [1, 1, 1]);
   assert.equal(report.reservationsTruncated, false);
   assert.equal(JSON.stringify(report).includes('callerKey'), false);
-  assert.equal(report.uncertainReservations, 2);
+
+  // The legacy record still reconciles; without a cost it settles at its full reserve as an estimate.
+  const closed = await ledger.reconcile({ reservationId: 'legacy-uncertain', terminalEvidence: EVIDENCE, now: NOW + LEASE_MS });
+  assert.deepEqual([closed.status, closed.settledMicros, closed.estimated], ['settled', 1000, true]);
+  assert.equal(control(db).uncertainReservationCount, 0);
 
   await ledger.status({ now: NOW + LEASE_MS, monitor: true });
   const monitor = logs.find(entry => entry.event === 'protection_monitor');
   assert.equal('reservations' in monitor, false, 'The monitor log stays numeric');
-  assert.equal(JSON.stringify(monitor).includes(active.reservationId), false);
+  assert.equal(JSON.stringify(monitor).includes(stale.reservationId), false);
+});
+
+test('an expiry sweep that fails is logged as a ledger failure and does not refuse the admission', async () => {
+  const { db, ledger, logs } = await setup();
+  const crashed = await ledger.reserve(request('crashed'));
+  db.hooks.beforeCommit = async ({ writes }) => {
+    if (writes.some(write => write.path === `protectionReservations/${crashed.reservationId}`)) throw new Error('Firestore outage');
+  };
+  const admitted = await ledger.reserve(request('next', { now: NOW + LEASE_MS }));
+  assert.ok(admitted.reservationId);
+  assert.deepEqual(logs.find(entry => entry.outcome === 'expire_failed'),
+    { event: 'reservation_outcome', outcome: 'expire_failed', code: 'ADMISSION_UNAVAILABLE', reservationId: crashed.reservationId });
+  db.hooks.beforeCommit = undefined;
+  await ledger.reserve(request('after', { now: NOW + LEASE_MS }));
+  assert.equal(db.read(`protectionReservations/${crashed.reservationId}`).status, 'settled');
 });
 
 test('settlement log events carry the reservation ID', async () => {
