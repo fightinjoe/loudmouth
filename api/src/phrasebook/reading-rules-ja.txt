@@ -3,11 +3,10 @@
   by its hiragana reading in square brackets. Kana and katakana get no
   annotation. Okurigana stay outside the brackets: 抜[ぬ]く, never 抜く[ぬく].
   Example: 出汁[だし]は大丈夫[だいじょうぶ]ですか？
-- Also return "phraseRomanizations" and "wordRomanizations": arrays of strings
-  corresponding exactly by index and count to "phrases" and the "words"
-  objects. Each word romanization describes that object's `target`.
-  Romanize the Japanese you actually wrote, not the English source or a
-  paraphrase.
+- Also romanize every entry. A phrase string adds a second `|` and its
+  romanization: "s0|私[わたし]はビーガンです。|Watashi wa bīgan desu.". A word
+  object adds a "romanization" field for its `target`. Romanize the Japanese
+  you actually wrote, not the English source or a paraphrase.
 - Use modified Hepburn spelling: shi, chi, tsu, fu, ji, sha/shu/sho,
   cha/chu/cho, ja/ju/jo. Preserve loanword sounds such as vi in ヴィ.
 - Separate words and grammatical particles with spaces. Keep inflected word

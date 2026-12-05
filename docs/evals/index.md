@@ -3,7 +3,7 @@ kind: guide
 status: current
 summary: "Evaluation section entry: offline Bun lanes in evals/ versus paid Node runners in api/evals/, how to run them, outcome criteria and data boundaries."
 sources: [evals/pipelines/cli.mjs, evals/pipelines/runner.mjs, evals/rubric.json]
-verified: 2026-11-15
+verified: 2026-12-04
 ---
 
 # Content-quality evaluation
@@ -15,7 +15,7 @@ verified: 2026-11-15
 | Location | Runtime | What it runs | Method page |
 |---|---|---|---|
 | `evals/` | Bun, offline | A/B/C/AB lanes for phrasebook English generation, translation and review; prepares requests and evaluates saved responses, never calls providers. Paid dispatch goes through native Prompt Romp. | This page; [calibration preparation](calibration.md) |
-| `api/evals/` | Node, paid | `eval-phrase-breakdown.js` (phrase-breakdown prompt) and `eval-adversarial.js` (prompt-injection, leakage and baseline cases through setup, generation and translation). Both call providers with `api/.env` credentials. | [Phrase-breakdown evaluation](phrase-breakdown.md); [adversarial eval](../api/operations.md#tests-and-model-evals) |
+| `api/evals/` | Node, paid | `eval-phrase-breakdown.js` (phrase-breakdown prompt), `eval-adversarial.js` (prompt-injection, leakage and baseline cases through setup, generation and translation) and `eval-native-phrasebook.js` (the current pipeline, arm `A`, against the native-first candidate, arm `K-ds-r`, with prompts and requests in `api/evals/native-phrasebook/`; run from `api/src` with `node --env-file=../.env`), with `judge-native-phrasebook.js` (blind reviews with rubric 3.0 through OpenRouter, or packets for a Claude subagent), `judge-native-readings.js` (reading review), `eval-context-safety.js` (Jev-routed `/context` safety section, inputs in `api/evals/context-safety/`), `eval-context-topics.js` (topics revised after the answers) and `eval-translation-keys.js` (`/phrasebook` translation of frozen English topics: output size, time and cost). All call providers with `api/.env` credentials. | [Phrase-breakdown evaluation](phrase-breakdown.md); [adversarial eval](../api/operations.md#tests-and-model-evals); [native-first proposal](../proposals/native-phrasebook-generation.md) |
 
 The [rubric](rubric.md) judges content for every lane. Results of any run go in the [results ledger](results.md), not in method pages.
 
@@ -58,7 +58,7 @@ No credentials, network or default output files. Markdown goes to stdout; `--jso
 - [`fixtures/baseline-phrasebook-english.json`](../../evals/fixtures/baseline-phrasebook-english.json): four self-contained `/phrasebook` requests for English-generation evaluation. Answers and checklist labels come exclusively from the captured setup choices. No authored English or reviewer notes.
 - [`fixtures/captures/baseline-context.json`](../../evals/fixtures/captures/baseline-context.json): three real local HTTP `/context` captures, retained separately from model inputs. The existing CLI still uses the registry below; see [baseline inputs](baseline.md) for selection policy and review scope.
 - [`fixtures/contexts.json`](../../evals/fixtures/contexts.json): canonical request registry for `shoes-zh`, `allergy-ja`, `tea-cs`, `lost-bag-uk` and `pottery-es`. Each contains the exact singleton-topic `/phrasebook` request and ordinary/challenge label; all lanes use these IDs.
-- [`fixtures/pipeline-cases.json`](../../evals/fixtures/pipeline-cases.json): authored v4 English replies stored in the production raw reply shape, flat translations, C controls/defects/unresolved cases, mock replies and expected checks. B freezes this English as the production parser normalizes it; C derives its bilingual input from the same normalized topic. The structural migration uses the first two authored example turns as one exchange and groups existing Words under `Topic vocabulary`. Provenance is `authored-structural-v4-migration`; `historicalReplay`, `modelGenerated` and `linguisticCertification` are false. This is not newly generated content or a fresh review of family quality.
+- [`fixtures/pipeline-cases.json`](../../evals/fixtures/pipeline-cases.json): authored v4 English replies stored in the production raw reply shape, keyed translations, C controls/defects/unresolved cases, mock replies and expected checks. B freezes this English as the production parser normalizes it; C derives its bilingual input from the same normalized topic. The structural migration uses the first two authored example turns as one exchange and groups existing Words under `Topic vocabulary`. Provenance is `authored-structural-v4-migration`; `historicalReplay`, `modelGenerated` and `linguisticCertification` are false. This is not newly generated content or a fresh review of family quality.
 - [`fixtures/regressions.json`](../../evals/fixtures/regressions.json): six distilled regression lessons, including inflected evidence, wrong occurrence selection, ambiguous intent and output-contract errors. Selected examples retain provenance/caveats without retaining complete historical runs.
 
 All subjective expectations are assistant-proposed. Exposed development cases are not unseen holdouts; deliberate challenge frequencies cannot estimate production error prevalence. Meaning, pronunciation and evidence defects can survive schema validation. Broad topic-bucket families and paraphrase-like response options remain possible; continuation after every alternative is unvalidated.
@@ -141,6 +141,6 @@ C remains evaluation-only. `pipelines/review-contract.mjs` owns allowlisted inpu
 
 ## Source and data boundary
 
-`pipelines/production.mjs` and `topic-conversion.mjs` adapt current production contracts. Phrase order is Things to say, exchange/turn/option, then example; Words flatten in family/item order. Source hints use `phraseIndex`. Review conversion retains exchange titles, turn/response indexes, speaker and family title so nested topics can be reconstructed.
+`pipelines/production.mjs` and `topic-conversion.mjs` adapt current production contracts. Phrase order is Things to say, exchange/turn/option, then example; Words flatten in family/item order. Saved translation fixtures use the keyed production reply (`"key|text"` phrases, keyed Words, `phraseKey` source hints). Review conversion retains exchange titles, turn/response indexes, speaker and family title so nested topics can be reconstructed.
 
 Keep reusable source/contracts/tests, small authored fixtures, rubrics and selected regression lessons. Historical raw responses, run reports, approvals, receipts and experiment snapshots are deleted, not archived or replayable. Old execution approvals cannot authorize reruns. Future payloads stay ephemeral in ignored `.prompt-romp/` or `evals/.runs/`; adapters do not default to raw capture. Do not commit whole runs or append experiment diaries; summarize a run as a [results ledger](results.md) row and record. A selected reviewed regression is a fixture, not a copied run.

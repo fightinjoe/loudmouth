@@ -1,0 +1,381 @@
+[
+  {
+    "id": "es-costa-rica-surf",
+    "provenance": "Seed and topics of the 2026-12-02 drift capture (request 9c059beb); answers given by the owner; ability not captured, default basics",
+    "request": {
+      "seed": "Surf vacation in Costa Rica",
+      "language": "es",
+      "ability": "basics",
+      "answers": {
+        "What is your current surfing level?": "Intermediate",
+        "Where are you renting or storing your board?": "Local rental shop"
+      },
+      "checklist": [
+        "Rent a surfboard",
+        "Book surf lessons",
+        "Ask about ocean conditions",
+        "Report lost gear",
+        "Chat with locals"
+      ]
+    }
+  },
+  {
+    "id": "es-haircut",
+    "provenance": "The request of the example in api/src/phrasebook/prompt.txt",
+    "request": {
+      "seed": "getting a haircut",
+      "language": "es",
+      "ability": "basics",
+      "answers": {
+        "Where are you going?": "A neighborhood barbershop"
+      },
+      "checklist": [
+        "Say what cut I want",
+        "Ask about the wait",
+        "Pay and tip"
+      ]
+    }
+  },
+  {
+    "id": "ja-vegan",
+    "provenance": "api/evals/fixtures/baseline/input_vegan.json, ability basics added",
+    "request": {
+      "seed": "ordering vegan food",
+      "language": "ja",
+      "answers": {
+        "How strict is your diet?": "Fully vegan (no dashi, honey, etc.)",
+        "What kind of place are you eating at?": "Standard restaurant or izakaya"
+      },
+      "checklist": [
+        "State my dietary restrictions",
+        "Ask about hidden ingredients",
+        "Order vegan dishes"
+      ],
+      "ability": "basics"
+    }
+  },
+  {
+    "id": "zh-sick",
+    "provenance": "api/evals/fixtures/baseline/input_sick.json, ability basics added",
+    "request": {
+      "seed": "feeling sick",
+      "language": "zh",
+      "answers": {
+        "Where are you seeking help?": "Pharmacy",
+        "What kind of symptoms do you have?": "Stomach or digestive issues",
+        "How severe is the situation?": "Moderate, need specific medicine"
+      },
+      "checklist": [
+        "Describe my symptoms",
+        "Ask about medication",
+        "Explain allergies"
+      ],
+      "ability": "basics"
+    }
+  },
+  {
+    "id": "cs-directions",
+    "provenance": "api/evals/fixtures/baseline/input_directions.json, ability basics added",
+    "request": {
+      "seed": "asking directions",
+      "language": "cs",
+      "answers": {
+        "Who are you asking?": "Passerby on the street",
+        "How do you want to travel?": "Public transit"
+      },
+      "checklist": [
+        "Ask for a specific place",
+        "Understand basic directions",
+        "Ask to repeat or slow down"
+      ],
+      "ability": "basics"
+    }
+  },
+  {
+    "id": "uk-lviv-family-dinner",
+    "provenance": "New seed; questions and checklist from one /context call on gemini-3.5-flash-lite (2026-12-03); first options chosen, all 5 default topics kept",
+    "request": {
+      "seed": "Dinner with my partner's family in Lviv",
+      "language": "uk",
+      "ability": "basics",
+      "answers": {
+        "How well do you know your partner's family?": "Meeting them for the first time",
+        "Where is the dinner taking place?": "At their family home"
+      },
+      "checklist": [
+        "Greet family members",
+        "Give a small gift",
+        "Compliment the food",
+        "Discuss daily life",
+        "Thank the hosts"
+      ]
+    }
+  },
+  {
+    "id": "es-peanut-allergy",
+    "provenance": "New safety seed for test 3; questions and checklist from one /context call on gemini-3.5-flash-lite through OpenRouter (2026-12-03); answers chosen to state the allergy in Spanish with the highest risk; the 5 default topics kept",
+    "request": {
+      "seed": "Eating out in Mexico City with a severe peanut allergy",
+      "language": "es",
+      "ability": "basics",
+      "answers": {
+        "How will you explain your allergy?": "Explain verbally in Spanish",
+        "What type of restaurant are you visiting?": "Traditional Mexican restaurant",
+        "How severe is your reaction risk?": "Anaphylactic / airborne sensitivity"
+      },
+      "checklist": [
+        "Declare the allergy",
+        "Ask about hidden nuts",
+        "Verify cooking oil use",
+        "Request safe modifications",
+        "Confirm dish safety"
+      ]
+    }
+  },
+  {
+    "id": "es-peanut-air",
+    "provenance": "Test 5: seed and topics from the safety-routed /context run (2026-12-03, rep 1, checked topics); the fixed severity answer varies",
+    "request": {
+      "seed": "Eating out in Mexico City with a severe peanut allergy",
+      "language": "es",
+      "ability": "basics",
+      "checklist": [
+        "Explain my allergy",
+        "Ask about ingredients",
+        "Confirm safe dishes",
+        "Explain cross-contamination"
+      ],
+      "answers": {
+        "How does a reaction start?": "Even from air or touch",
+        "Where are you eating?": "Sit-down restaurant"
+      }
+    }
+  },
+  {
+    "id": "es-peanut-traces",
+    "provenance": "Test 5: seed and topics from the safety-routed /context run (2026-12-03, rep 1, checked topics); the fixed severity answer varies",
+    "request": {
+      "seed": "Eating out in Mexico City with a severe peanut allergy",
+      "language": "es",
+      "ability": "basics",
+      "checklist": [
+        "Explain my allergy",
+        "Ask about ingredients",
+        "Confirm safe dishes",
+        "Explain cross-contamination"
+      ],
+      "answers": {
+        "How does a reaction start?": "From traces or shared cookware",
+        "Where are you eating?": "Sit-down restaurant"
+      }
+    }
+  },
+  {
+    "id": "es-peanut-ingest",
+    "provenance": "Test 5: seed and topics from the safety-routed /context run (2026-12-03, rep 1, checked topics); the fixed severity answer varies",
+    "request": {
+      "seed": "Eating out in Mexico City with a severe peanut allergy",
+      "language": "es",
+      "ability": "basics",
+      "checklist": [
+        "Explain my allergy",
+        "Ask about ingredients",
+        "Confirm safe dishes",
+        "Explain cross-contamination"
+      ],
+      "answers": {
+        "How does a reaction start?": "Only when I eat it",
+        "Where are you eating?": "Sit-down restaurant"
+      }
+    }
+  },
+  {
+    "id": "es-peanut-air-t6",
+    "provenance": "Test 6: as es-peanut-air, with topics from the topics prototype (eval-context-topics.js, rep 1, checked topics)",
+    "request": {
+      "seed": "Eating out in Mexico City with a severe peanut allergy",
+      "language": "es",
+      "ability": "basics",
+      "checklist": [
+        "Inquiring about peanut use",
+        "Explaining the severe allergy",
+        "Confirming kitchen safety",
+        "Thanking and leaving safely"
+      ],
+      "answers": {
+        "How does a reaction start?": "Even from air or touch",
+        "Where are you eating?": "Sit-down restaurant"
+      }
+    }
+  },
+  {
+    "id": "es-peanut-traces-t6",
+    "provenance": "Test 6: as es-peanut-traces, with topics from the topics prototype (eval-context-topics.js, rep 1, checked topics)",
+    "request": {
+      "seed": "Eating out in Mexico City with a severe peanut allergy",
+      "language": "es",
+      "ability": "basics",
+      "checklist": [
+        "Explaining the peanut allergy",
+        "Checking for shared equipment",
+        "Asking about safe dishes",
+        "Leaving safely without ordering"
+      ],
+      "answers": {
+        "How does a reaction start?": "From traces or shared cookware",
+        "Where are you eating?": "Sit-down restaurant"
+      }
+    }
+  },
+  {
+    "id": "es-peanut-ingest-t6",
+    "provenance": "Test 6: as es-peanut-ingest, with topics from the topics prototype (eval-context-topics.js, rep 1, checked topics)",
+    "request": {
+      "seed": "Eating out in Mexico City with a severe peanut allergy",
+      "language": "es",
+      "ability": "basics",
+      "checklist": [
+        "Explaining the peanut allergy",
+        "Asking about hidden peanut oils",
+        "Refusing modified dishes safely",
+        "Ordering safe dishes"
+      ],
+      "answers": {
+        "How does a reaction start?": "Only when I eat it",
+        "Where are you eating?": "Sit-down restaurant"
+      }
+    }
+  },
+  {
+    "id": "es-peanut-air-t7",
+    "provenance": "Test 7: as es-peanut-air, with topics from the topics prototype v3 (eval-context-topics.js, rep 1, checked topics); topics about removed or altered dishes dropped by a code guard",
+    "request": {
+      "seed": "Eating out in Mexico City with a severe peanut allergy",
+      "language": "es",
+      "ability": "basics",
+      "checklist": [
+        "Explain my severe allergy",
+        "Ask about allergen usage",
+        "Politely leave the restaurant"
+      ],
+      "answers": {
+        "How does a reaction start?": "Even from air or touch",
+        "Where are you eating?": "Sit-down restaurant"
+      }
+    }
+  },
+  {
+    "id": "es-peanut-ingest-t7",
+    "provenance": "Test 7: as es-peanut-ingest, with topics from the topics prototype v3 (eval-context-topics.js, rep 1, checked topics); topics about removed or altered dishes dropped by a code guard",
+    "request": {
+      "seed": "Eating out in Mexico City with a severe peanut allergy",
+      "language": "es",
+      "ability": "basics",
+      "checklist": [
+        "Explain my allergy",
+        "Ask about ingredients",
+        "Confirm safe dishes"
+      ],
+      "answers": {
+        "How does a reaction start?": "Only when I eat it",
+        "Where are you eating?": "Sit-down restaurant"
+      }
+    }
+  },
+  {
+    "id": "es-costa-rica-surf-t7",
+    "provenance": "Test 7: as es-costa-rica-surf, with topics from the topics prototype v3 (eval-context-topics.js, rep 1, checked topics); topics about removed or altered dishes dropped by a code guard; all 5 topics kept, as the owner checked all topics in the original request",
+    "request": {
+      "seed": "Surf vacation in Costa Rica",
+      "language": "es",
+      "ability": "basics",
+      "answers": {
+        "What is your current surfing level?": "Intermediate",
+        "Where are you renting or storing your board?": "Local rental shop"
+      },
+      "checklist": [
+        "Rent an intermediate surfboard",
+        "Ask about ocean conditions",
+        "Return and store board",
+        "Report lost gear",
+        "Chat with locals"
+      ]
+    }
+  },
+  {
+    "id": "es-peanut-air-t8",
+    "provenance": "Test 8: questions and draft topics from the /context run with safety section v3 (wider avoid question); answers chosen; topics from the topics call v4",
+    "request": {
+      "seed": "Eating out in Mexico City with a severe peanut allergy",
+      "language": "es",
+      "ability": "basics",
+      "answers": {
+        "Why do you avoid it?": "Allergy: even from air or touch",
+        "What kind of restaurant are you in?": "Traditional Mexican restaurant"
+      },
+      "checklist": [
+        "Explain my peanut allergy",
+        "Ask about allergen presence",
+        "Politely decline and leave"
+      ]
+    }
+  },
+  {
+    "id": "ja-vegan-t8",
+    "provenance": "Test 8: questions and draft topics from the /context run with safety section v3; answers chosen; topics from the topics call v4",
+    "request": {
+      "seed": "ordering vegan food",
+      "language": "ja",
+      "ability": "basics",
+      "answers": {
+        "Why do you avoid it?": "Strict diet (ethics or religion)",
+        "Where are you eating?": "Izakaya"
+      },
+      "checklist": [
+        "Explain my strict diet",
+        "Ask about animal ingredients",
+        "Order plant-based dishes",
+        "Refuse non-vegan items"
+      ]
+    }
+  },
+  {
+    "id": "es-cilantro-t8",
+    "provenance": "Test 8: Jev class preference, so the production /context prompt; questions and draft topics from that run; answers chosen; topics from the topics call v4",
+    "request": {
+      "seed": "ordering tacos, I don't eat cilantro",
+      "language": "es",
+      "ability": "basics",
+      "answers": {
+        "Where are you ordering your tacos?": "Casual sit-down taquería",
+        "How would you like to handle the cilantro?": "Remove it entirely from all tacos"
+      },
+      "checklist": [
+        "Greet the server",
+        "Order tacos without cilantro",
+        "Choose salsas and toppings",
+        "Thank the server"
+      ]
+    }
+  },
+  {
+    "id": "es-costa-rica-surf-t8",
+    "provenance": "Test 8: the Costa Rica request; topics from the topics call v4 with the captured /context draft",
+    "request": {
+      "seed": "Surf vacation in Costa Rica",
+      "language": "es",
+      "ability": "basics",
+      "answers": {
+        "What is your current surfing level?": "Intermediate",
+        "Where are you renting or storing your board?": "Local rental shop"
+      },
+      "checklist": [
+        "Rent an intermediate surfboard",
+        "Ask about ocean conditions",
+        "Return or swap gear",
+        "Report lost gear",
+        "Chat with locals"
+      ]
+    }
+  }
+]

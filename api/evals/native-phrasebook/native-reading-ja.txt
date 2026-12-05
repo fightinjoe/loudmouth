@@ -1,0 +1,4 @@
+READINGS (Japanese)
+
+- Write the reading of every kanji inline, in every line and every word: each kanji run is followed immediately by its hiragana reading in square brackets, 漢字[かんじ]. Kana, katakana, numbers and punctuation get no brackets. Okurigana stay outside the brackets: 抜[ぬ]く, never 抜く[ぬく] or 抜[ぬく]く. Example: 出汁[だし]は大丈夫[だいじょうぶ]ですか？
+- Every kanji has a reading, and the reading is how the word is read in this sentence: 一人[ひとり], 今日[きょう], 何[なに]か.

@@ -21,6 +21,7 @@ const {
   validateTranslationResponse,
   assemblePhrasebook,
   flattenTopic,
+  translationKeys,
 } = require('./parse');
 const {
   buildPhrasebookGenerationPrompt,
@@ -455,38 +456,29 @@ async function generateTopics(args) {
  * generated English source so providers cannot omit or add translated items.
  */
 function buildTranslationResponseJsonSchema(topic, language) {
-  const source = flattenTopic(topic);
+  const keys = translationKeys(topic);
   const text = { type: 'string', minLength: 1, maxLength: 2000 };
-  const exactArray = (count, items) => ({ type: 'array', minItems: count, maxItems: count, items });
+  const object = (properties, required) => ({ type: 'object', additionalProperties: false, required, properties });
+  const romanization = language === 'ja' ? { romanization: text } : {};
+  // Each translation carries its English entry's key, so it is matched by key rather than position (owner decision
+  // 2026-12-04). Phrases are compact "key|text" strings (ja: "key|text|romanization"): objects per line cost about
+  // twice the output tokens, and a schema with one property per key is too complex for Vertex on large Japanese
+  // topics. The schema size stays fixed whatever the topic size; code checks keys and completeness.
   const properties = {
-    phrases: exactArray(source.phrases.length, text),
-    words: exactArray(source.words.length, {
-      type: 'object',
-      additionalProperties: false,
-      required: ['target', 'partOfSpeech', 'senseKey'],
-      properties: {
-        target: text,
-        partOfSpeech: { type: 'string', enum: [...PARTS_OF_SPEECH] },
-        senseKey: { type: 'string', minLength: 1, maxLength: 120, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$' },
-        source: {
-          type: 'object',
-          additionalProperties: false,
-          required: ['phraseIndex', 'surface', 'occurrence'],
-          properties: {
-            phraseIndex: { type: 'integer', minimum: 0, maximum: source.phrases.length - 1 },
-            surface: text,
-            occurrence: { type: 'integer', minimum: 0 },
-          },
-        },
-      },
-    }),
+    phrases: { type: 'array', items: { type: 'string', minLength: 3, maxLength: 4200 } },
+    words: { type: 'array', items: object({
+      key: { type: 'string', enum: keys.words.length ? keys.words : ['w0.0'] },
+      target: text,
+      ...romanization,
+      partOfSpeech: { type: 'string', enum: [...PARTS_OF_SPEECH] },
+      senseKey: { type: 'string', minLength: 1, maxLength: 120, pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$' },
+      source: object({
+        phraseKey: { type: 'string', enum: keys.phrases },
+        surface: text,
+        occurrence: { type: 'integer', minimum: 0 },
+      }, ['phraseKey', 'surface', 'occurrence']),
+    }, ['key', 'target', ...Object.keys(romanization), 'partOfSpeech', 'senseKey']) },
   };
-  if (language === 'ja') {
-    for (const [field, count] of [
-      ['phraseRomanizations', source.phrases.length],
-      ['wordRomanizations', source.words.length],
-    ]) properties[field] = exactArray(count, text);
-  }
   return { type: 'object', additionalProperties: false, required: Object.keys(properties), properties };
 }
 
@@ -656,11 +648,18 @@ async function performPhrasebook(
       retryDelaysMs,
       diagnostics,
     });
+    // Translation can drop entries (soft checks); assembly uses each topic as the translation left it, and an
+    // English word-family-merged flag follows its family or is removed with it.
+    const generationFlags = generated.flags.map((flags, topicIndex) => (flags ?? []).flatMap((flag) => {
+      if (flag.code !== 'word-family-merged') return [flag];
+      const familyIndex = translations[topicIndex].familyMap?.get(flag.familyIndex);
+      return familyIndex === undefined ? [] : [{ ...flag, familyIndex }];
+    }));
     const response = assemblePhrasebook({
       seed: parsedRequest.seed,
       language: parsedRequest.language,
-      topics: generated.topics,
-      generationFlags: generated.flags,
+      topics: translations.map((translation, topicIndex) => translation.topic ?? generated.topics[topicIndex]),
+      generationFlags,
       translations,
     });
 

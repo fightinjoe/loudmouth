@@ -16,7 +16,7 @@ Prepare always emits complete JSON requests; --json is optional there.
 Saved responses: {version:1,responses:[{contextId,english?,translation?,reviews?}]}.
 C reviews: [{id,detection,repairs:[{focus:{handle,field,category},response}]}].
 English uses {thingsToSay,likelyExchanges:[{title,turns:[{speaker,say,or?}]}],words,exampleConversation};
-translation uses flat {phrases,words,phraseRomanizations?,wordRomanizations?}.
+translation uses the keyed production reply {phrases:["key|text"],words:[{key,...}]}.
 Live fixtures are authored v4 structural migrations, not historical replay or gold.
 Responses are raw JSON values or JSON strings. No raw files are written.`;
 

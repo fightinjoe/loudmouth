@@ -532,7 +532,8 @@ function derivePhrasebookRequest(seed, language, context) {
 
 function recordPipelineOutput(state, meta, { seed, language, topics, translations }) {
   try {
-    const output = assemblePhrasebook({ seed, language, topics, translations });
+    // Soft checks can drop entries during translation; assembly uses the topic each translation returns.
+    const output = assemblePhrasebook({ seed, language, topics: translations.map((translation, index) => translation.topic ?? topics[index]), translations });
     state.artifact.pipelineOutputs.push({
       caseId: meta.caseId,
       repetition: meta.repetition,

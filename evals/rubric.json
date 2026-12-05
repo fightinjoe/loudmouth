@@ -1,5 +1,5 @@
 {
-  "version": "2.1-proposed",
+  "version": "3.0",
   "source": "../docs/evals/rubric.md",
   "note": "Machine-readable fields only. Rules, outcome classes, priorities, examples and the decision log live in docs/evals/rubric.md.",
   "scale": [
@@ -11,11 +11,9 @@
   ],
   "missingAssessment": null,
   "dimensions": [
-    { "id": "usefulness", "question": "Is every Things to say entry, exchange line, alternative and Word something this learner is likely to say or hear in this situation and would want on a card? Padding, alternatives that only reword another option, low-value Words and material that belongs to another topic lower it. A missing item counts against coverage, not usefulness. An empty Words list can be appropriate.", "lanes": ["a"] },
-    { "id": "correctnessAndFit", "question": "Are meaning, supplied facts, register, learner level and teaching correct and contextually appropriate?", "lanes": ["a", "b", "ab", "c"] },
-    { "id": "coverage", "question": "Can the learner initiate and accomplish this contextual task?", "lanes": ["a", "b", "ab", "c"] },
-    { "id": "naturalnessAndReusability", "question": "Does the English sound natural, and can each Things to say entry and exchange line be lifted and reused on its own?", "lanes": ["a"] },
-    { "id": "conversationFlow", "question": "Are roles, alternatives and progression usable? Repetition alone is not a material failure.", "lanes": ["a", "b", "ab", "c"] },
-    { "id": "vocabularyUsefulness", "question": "Are the dictionary words relevant, reusable, broad and unpadded, with truthful forms, meanings and evidence? An empty list can be appropriate.", "lanes": ["b", "ab", "c"] }
+    { "id": "correctness", "question": "Is the content linguistically right? The target text is grammatical, correctly spelled and in the right script; the English meaning says exactly what the line says; readings and romanization are right. Weighted far above the other dimensions; every material correctness error is reported on its own.", "lanes": ["a", "b", "ab", "c"] },
+    { "id": "orientation", "question": "Does the content fit what this learner asked for? Topics and themes match the situation and answers; every phrase, alternative and Word is something this learner is likely to say or hear here; lines sound natural for the place and can be reused on their own; the learner's facts are stated precisely and not contradicted.", "lanes": ["a", "b", "ab", "c"] },
+    { "id": "coverage", "question": "Do the Words, phrases and conversations cover each topic, so the learner can start, carry on and finish the conversation and understand likely replies?", "lanes": ["a", "b", "ab", "c"] },
+    { "id": "value", "question": "Is the content worth the learner's study time? Roles, alternatives and progression are usable; dictionary words are relevant, reusable, broad and unpadded, with truthful forms, meanings and evidence. An empty Words list can be appropriate. One low-value item is a minor note.", "lanes": ["a", "b", "ab", "c"] }
   ]
 }

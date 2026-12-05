@@ -91,66 +91,71 @@
       },
       "translation": {
         "phrases": [
-          "我平时穿欧码三十九号[wǒ píngshí chuān ōumǎ sānshíjiǔ hào]。",
-          "我可以两只都试穿吗[wǒ kěyǐ liǎng zhī dōu shìchuān ma]？",
-          "有大一码的吗[yǒu dà yī mǎ de ma]？",
-          "这双多少钱[zhè shuāng duōshao qián]？",
-          "可以帮我留着这双鞋吗[kěyǐ bāng wǒ liúzhe zhè shuāng xié ma]？",
-          "你好[nǐ hǎo]，我想买走路穿的舒服的鞋[wǒ xiǎng mǎi zǒulù chuān de shūfu de xié]。",
-          "您平时穿什么尺码[nín píngshí chuān shénme chǐmǎ]？",
-          "你好[nǐ hǎo]，我想买走路穿的舒服的鞋[wǒ xiǎng mǎi zǒulù chuān de shūfu de xié]。",
-          "您平时穿什么尺码[nín píngshí chuān shénme chǐmǎ]？",
-          "欧码三十九号[ōumǎ sānshíjiǔ hào]。我可以两只都试穿吗[wǒ kěyǐ liǎng zhī dōu shìchuān ma]？",
-          "当然可以[dāngrán kěyǐ]。穿着感觉怎么样[chuānzhe gǎnjué zěnmeyàng]？",
-          "有点紧[yǒudiǎn jǐn]。有大一码的吗[yǒu dà yī mǎ de ma]？",
-          "有[yǒu]，这是四十号[zhè shì sìshí hào]。",
-          "这双很舒服[zhè shuāng hěn shūfu]。这双多少钱[zhè shuāng duōshao qián]？",
-          "这双三百九十九元[zhè shuāng sānbǎi jiǔshíjiǔ yuán]。",
-          "谢谢[xièxie]。我想再考虑一下[wǒ xiǎng zài kǎolǜ yīxià]。",
-          "当然[dāngrán]。您慢慢考虑[nín mànmàn kǎolǜ]。"
+          "s0|我平时穿欧码三十九号[wǒ píngshí chuān ōumǎ sānshíjiǔ hào]。",
+          "s1|我可以两只都试穿吗[wǒ kěyǐ liǎng zhī dōu shìchuān ma]？",
+          "s2|有大一码的吗[yǒu dà yī mǎ de ma]？",
+          "s3|这双多少钱[zhè shuāng duōshao qián]？",
+          "s4|可以帮我留着这双鞋吗[kěyǐ bāng wǒ liúzhe zhè shuāng xié ma]？",
+          "x0.0.0|你好[nǐ hǎo]，我想买走路穿的舒服的鞋[wǒ xiǎng mǎi zǒulù chuān de shūfu de xié]。",
+          "x0.1.0|您平时穿什么尺码[nín píngshí chuān shénme chǐmǎ]？",
+          "c0|你好[nǐ hǎo]，我想买走路穿的舒服的鞋[wǒ xiǎng mǎi zǒulù chuān de shūfu de xié]。",
+          "c1|您平时穿什么尺码[nín píngshí chuān shénme chǐmǎ]？",
+          "c2|欧码三十九号[ōumǎ sānshíjiǔ hào]。我可以两只都试穿吗[wǒ kěyǐ liǎng zhī dōu shìchuān ma]？",
+          "c3|当然可以[dāngrán kěyǐ]。穿着感觉怎么样[chuānzhe gǎnjué zěnmeyàng]？",
+          "c4|有点紧[yǒudiǎn jǐn]。有大一码的吗[yǒu dà yī mǎ de ma]？",
+          "c5|有[yǒu]，这是四十号[zhè shì sìshí hào]。",
+          "c6|这双很舒服[zhè shuāng hěn shūfu]。这双多少钱[zhè shuāng duōshao qián]？",
+          "c7|这双三百九十九元[zhè shuāng sānbǎi jiǔshíjiǔ yuán]。",
+          "c8|谢谢[xièxie]。我想再考虑一下[wǒ xiǎng zài kǎolǜ yīxià]。",
+          "c9|当然[dāngrán]。您慢慢考虑[nín mànmàn kǎolǜ]。"
         ],
         "words": [
           {
+            "key": "w0.0",
             "target": "鞋[xié]",
             "partOfSpeech": "noun",
             "senseKey": "shoes",
             "source": {
-              "phraseIndex": 4,
+              "phraseKey": "s4",
               "surface": "鞋",
               "occurrence": 0
             }
           },
           {
+            "key": "w0.1",
             "target": "尺码[chǐmǎ]",
             "partOfSpeech": "noun",
             "senseKey": "shoe-size",
             "source": {
-              "phraseIndex": 8,
+              "phraseKey": "c1",
               "surface": "尺码",
               "occurrence": 0
             }
           },
           {
+            "key": "w0.2",
             "target": "舒服[shūfu]",
             "partOfSpeech": "adjective",
             "senseKey": "comfortable",
             "source": {
-              "phraseIndex": 7,
+              "phraseKey": "c0",
               "surface": "舒服",
               "occurrence": 0
             }
           },
           {
+            "key": "w0.3",
             "target": "试穿[shìchuān]",
             "partOfSpeech": "verb",
             "senseKey": "try-on-clothing",
             "source": {
-              "phraseIndex": 1,
+              "phraseKey": "s1",
               "surface": "试穿",
               "occurrence": 0
             }
           },
           {
+            "key": "w0.4",
             "target": "价格[jiàgé]",
             "partOfSpeech": "noun",
             "senseKey": "price"
@@ -575,97 +580,83 @@
       },
       "translation": {
         "phrases": [
-          "重度[じゅうど]のピーナッツアレルギーがあります。",
-          "少量[しょうりょう]でも食[た]べられません。",
-          "この料理[りょうり]にピーナッツは入[はい]っていますか。",
-          "ピーナッツに触[ふ]れた調理器具[ちょうりきぐ]を使[つか]いますか。",
-          "確認[かくにん]できない場合[ばあい]は、この料理[りょうり]は食[た]べません。",
-          "すみません、重度[じゅうど]のピーナッツアレルギーがあります。",
-          "どの料理[りょうり]をご希望[きぼう]ですか。",
-          "すみません、重度[じゅうど]のピーナッツアレルギーがあります。",
-          "どの料理[りょうり]をご希望[きぼう]ですか。",
-          "この料理[りょうり]です。原材料[げんざいりょう]を確認[かくにん]していただけますか。",
-          "厨房[ちゅうぼう]に確認[かくにん]します。",
-          "少量[しょうりょう]でも食[た]べられません。ピーナッツに触[ふ]れた調理器具[ちょうりきぐ]を使[つか]いますか。",
-          "調理器具[ちょうりきぐ]は共用[きょうよう]なので、ピーナッツに触[ふ]れていないとは確認[かくにん]できません。",
-          "では、この料理[りょうり]は食[た]べません。確認[かくにん]してくださってありがとうございます。",
-          "承知[しょうち]しました。ご注文[ちゅうもん]はお受[う]けしません。"
+          "s0|重度[じゅうど]のピーナッツアレルギーがあります。|Jūdo no pīnattsu arerugī ga arimasu.",
+          "s1|少量[しょうりょう]でも食[た]べられません。|Shōryō demo taberaremasen.",
+          "s2|この料理[りょうり]にピーナッツは入[はい]っていますか。|Kono ryōri ni pīnattsu wa haitte imasu ka.",
+          "s3|ピーナッツに触[ふ]れた調理器具[ちょうりきぐ]を使[つか]いますか。|Pīnattsu ni fureta chōri kigu o tsukaimasu ka.",
+          "s4|確認[かくにん]できない場合[ばあい]は、この料理[りょうり]は食[た]べません。|Kakunin dekinai baai wa, kono ryōri wa tabemasen.",
+          "x0.0.0|すみません、重度[じゅうど]のピーナッツアレルギーがあります。|Sumimasen, jūdo no pīnattsu arerugī ga arimasu.",
+          "x0.1.0|どの料理[りょうり]をご希望[きぼう]ですか。|Dono ryōri o go-kibō desu ka.",
+          "c0|すみません、重度[じゅうど]のピーナッツアレルギーがあります。|Sumimasen, jūdo no pīnattsu arerugī ga arimasu.",
+          "c1|どの料理[りょうり]をご希望[きぼう]ですか。|Dono ryōri o go-kibō desu ka.",
+          "c2|この料理[りょうり]です。原材料[げんざいりょう]を確認[かくにん]していただけますか。|Kono ryōri desu. Genzairyō o kakunin shite itadakemasu ka.",
+          "c3|厨房[ちゅうぼう]に確認[かくにん]します。|Chūbō ni kakunin shimasu.",
+          "c4|少量[しょうりょう]でも食[た]べられません。ピーナッツに触[ふ]れた調理器具[ちょうりきぐ]を使[つか]いますか。|Shōryō demo taberaremasen. Pīnattsu ni fureta chōri kigu o tsukaimasu ka.",
+          "c5|調理器具[ちょうりきぐ]は共用[きょうよう]なので、ピーナッツに触[ふ]れていないとは確認[かくにん]できません。|Chōri kigu wa kyōyō na node, pīnattsu ni furete inai to wa kakunin dekimasen.",
+          "c6|では、この料理[りょうり]は食[た]べません。確認[かくにん]してくださってありがとうございます。|Dewa, kono ryōri wa tabemasen. Kakunin shite kudasatte arigatō gozaimasu.",
+          "c7|承知[しょうち]しました。ご注文[ちゅうもん]はお受[う]けしません。|Shōchi shimashita. Go-chūmon wa o-uke shimasen."
         ],
         "words": [
           {
+            "key": "w0.0",
             "target": "ピーナッツ",
             "partOfSpeech": "noun",
             "senseKey": "peanut",
+            "romanization": "pīnattsu",
             "source": {
-              "phraseIndex": 0,
+              "phraseKey": "s0",
               "surface": "ピーナッツ",
               "occurrence": 0
             }
           },
           {
+            "key": "w0.1",
             "target": "アレルギー",
             "partOfSpeech": "noun",
             "senseKey": "allergy",
+            "romanization": "arerugī",
             "source": {
-              "phraseIndex": 0,
+              "phraseKey": "s0",
               "surface": "アレルギー",
               "occurrence": 0
             }
           },
           {
+            "key": "w0.2",
             "target": "原材料[げんざいりょう]",
             "partOfSpeech": "noun",
             "senseKey": "food-ingredients",
+            "romanization": "genzairyō",
             "source": {
-              "phraseIndex": 9,
+              "phraseKey": "c2",
               "surface": "原材料",
               "occurrence": 0
             }
           },
           {
+            "key": "w0.3",
             "target": "調理器具[ちょうりきぐ]",
             "partOfSpeech": "noun",
             "senseKey": "cooking-utensils",
+            "romanization": "chōri kigu",
             "source": {
-              "phraseIndex": 3,
+              "phraseKey": "s3",
               "surface": "調理器具",
               "occurrence": 0
             }
           },
           {
+            "key": "w0.4",
             "target": "確認[かくにん]する",
             "partOfSpeech": "verb",
             "senseKey": "check-confirm",
+            "romanization": "kakunin suru",
             "source": {
-              "phraseIndex": 9,
+              "phraseKey": "c2",
               "surface": "確認",
               "occurrence": 0
             }
           }
-        ],
-        "phraseRomanizations": [
-          "Jūdo no pīnattsu arerugī ga arimasu.",
-          "Shōryō demo taberaremasen.",
-          "Kono ryōri ni pīnattsu wa haitte imasu ka.",
-          "Pīnattsu ni fureta chōri kigu o tsukaimasu ka.",
-          "Kakunin dekinai baai wa, kono ryōri wa tabemasen.",
-          "Sumimasen, jūdo no pīnattsu arerugī ga arimasu.",
-          "Dono ryōri o go-kibō desu ka.",
-          "Sumimasen, jūdo no pīnattsu arerugī ga arimasu.",
-          "Dono ryōri o go-kibō desu ka.",
-          "Kono ryōri desu. Genzairyō o kakunin shite itadakemasu ka.",
-          "Chūbō ni kakunin shimasu.",
-          "Shōryō demo taberaremasen. Pīnattsu ni fureta chōri kigu o tsukaimasu ka.",
-          "Chōri kigu wa kyōyō na node, pīnattsu ni furete inai to wa kakunin dekimasen.",
-          "Dewa, kono ryōri wa tabemasen. Kakunin shite kudasatte arigatō gozaimasu.",
-          "Shōchi shimashita. Go-chūmon wa o-uke shimasen."
-        ],
-        "wordRomanizations": [
-          "pīnattsu",
-          "arerugī",
-          "genzairyō",
-          "chōri kigu",
-          "kakunin suru"
         ]
       },
       "reviews": [
@@ -898,69 +889,74 @@
       },
       "translation": {
         "phrases": [
-          "Černý čaj bez cukru, prosím.",
-          "Můžu k němu dostat citron?",
-          "Dám si ho tady.",
-          "Kolik to stojí?",
-          "Můžu platit kartou?",
-          "Dobrý den, černý čaj bez cukru, prosím.",
-          "Dáte si k němu citron?",
-          "Dobrý den, černý čaj bez cukru, prosím.",
-          "Dáte si k němu citron?",
-          "Ano, prosím. Kolik to stojí?",
-          "Čtyřicet pět korun. Dáte si ho tady, nebo s sebou?",
-          "Dám si ho tady. Můžu platit kartou?",
-          "Ano. Přiložte prosím kartu sem.",
-          "Děkuji.",
-          "Tady je váš čaj s citronem, bez cukru."
+          "s0|Černý čaj bez cukru, prosím.",
+          "s1|Můžu k němu dostat citron?",
+          "s2|Dám si ho tady.",
+          "s3|Kolik to stojí?",
+          "s4|Můžu platit kartou?",
+          "x0.0.0|Dobrý den, černý čaj bez cukru, prosím.",
+          "x0.1.0|Dáte si k němu citron?",
+          "c0|Dobrý den, černý čaj bez cukru, prosím.",
+          "c1|Dáte si k němu citron?",
+          "c2|Ano, prosím. Kolik to stojí?",
+          "c3|Čtyřicet pět korun. Dáte si ho tady, nebo s sebou?",
+          "c4|Dám si ho tady. Můžu platit kartou?",
+          "c5|Ano. Přiložte prosím kartu sem.",
+          "c6|Děkuji.",
+          "c7|Tady je váš čaj s citronem, bez cukru."
         ],
         "words": [
           {
+            "key": "w0.0",
             "target": "čaj",
             "partOfSpeech": "noun",
             "senseKey": "tea",
             "source": {
-              "phraseIndex": 0,
+              "phraseKey": "s0",
               "surface": "čaj",
               "occurrence": 0
             }
           },
           {
+            "key": "w0.1",
             "target": "cukr",
             "partOfSpeech": "noun",
             "senseKey": "sugar",
             "source": {
-              "phraseIndex": 0,
+              "phraseKey": "s0",
               "surface": "cukru",
               "occurrence": 0
             }
           },
           {
+            "key": "w0.2",
             "target": "citron",
             "partOfSpeech": "noun",
             "senseKey": "lemon",
             "source": {
-              "phraseIndex": 1,
+              "phraseKey": "s1",
               "surface": "citron",
               "occurrence": 0
             }
           },
           {
+            "key": "w0.3",
             "target": "karta",
             "partOfSpeech": "noun",
             "senseKey": "payment-card",
             "source": {
-              "phraseIndex": 4,
+              "phraseKey": "s4",
               "surface": "kartou",
               "occurrence": 0
             }
           },
           {
+            "key": "w0.4",
             "target": "černý",
             "partOfSpeech": "adjective",
             "senseKey": "black-color",
             "source": {
-              "phraseIndex": 0,
+              "phraseKey": "s0",
               "surface": "Černý",
               "occurrence": 0
             }
@@ -1151,69 +1147,74 @@
       },
       "translation": {
         "phrases": [
-          "У поїзді залишилася моя маленька синя сумка.",
-          "Поїзд зі Львова до Києва прибув сьогодні о 14:30.",
-          "Усередині мій паспорт.",
-          "Де бюро знахідок?",
-          "Де можна залишити мій номер телефону?",
-          "Перепрошую, у поїзді залишилася моя сумка.",
-          "У якому поїзді?",
-          "Перепрошую, у поїзді залишилася моя сумка.",
-          "У якому поїзді?",
-          "У поїзді зі Львова до Києва. Він прибув сьогодні о 14:30.",
-          "Як виглядає сумка?",
-          "Вона маленька й синя. Усередині мій паспорт.",
-          "Будь ласка, зверніться до бюро знахідок. Там перевірять, чи знайшли сумку.",
-          "Де воно і де можна залишити мій номер телефону?",
-          "Бюро поруч із квитковою касою. Там можна залишити свій номер."
+          "s0|У поїзді залишилася моя маленька синя сумка.",
+          "s1|Поїзд зі Львова до Києва прибув сьогодні о 14:30.",
+          "s2|Усередині мій паспорт.",
+          "s3|Де бюро знахідок?",
+          "s4|Де можна залишити мій номер телефону?",
+          "x0.0.0|Перепрошую, у поїзді залишилася моя сумка.",
+          "x0.1.0|У якому поїзді?",
+          "c0|Перепрошую, у поїзді залишилася моя сумка.",
+          "c1|У якому поїзді?",
+          "c2|У поїзді зі Львова до Києва. Він прибув сьогодні о 14:30.",
+          "c3|Як виглядає сумка?",
+          "c4|Вона маленька й синя. Усередині мій паспорт.",
+          "c5|Будь ласка, зверніться до бюро знахідок. Там перевірять, чи знайшли сумку.",
+          "c6|Де воно і де можна залишити мій номер телефону?",
+          "c7|Бюро поруч із квитковою касою. Там можна залишити свій номер."
         ],
         "words": [
           {
+            "key": "w0.0",
             "target": "сумка",
             "partOfSpeech": "noun",
             "senseKey": "bag",
             "source": {
-              "phraseIndex": 0,
+              "phraseKey": "s0",
               "surface": "сумка",
               "occurrence": 0
             }
           },
           {
+            "key": "w0.1",
             "target": "синій",
             "partOfSpeech": "adjective",
             "senseKey": "blue-color",
             "source": {
-              "phraseIndex": 0,
+              "phraseKey": "s0",
               "surface": "синя",
               "occurrence": 0
             }
           },
           {
+            "key": "w0.2",
             "target": "поїзд",
             "partOfSpeech": "noun",
             "senseKey": "railway-train",
             "source": {
-              "phraseIndex": 0,
+              "phraseKey": "s0",
               "surface": "поїзді",
               "occurrence": 0
             }
           },
           {
+            "key": "w0.3",
             "target": "паспорт",
             "partOfSpeech": "noun",
             "senseKey": "passport",
             "source": {
-              "phraseIndex": 2,
+              "phraseKey": "s2",
               "surface": "паспорт",
               "occurrence": 0
             }
           },
           {
+            "key": "w0.4",
             "target": "номер телефону",
             "partOfSpeech": "noun",
             "senseKey": "phone-number",
             "source": {
-              "phraseIndex": 4,
+              "phraseKey": "s4",
               "surface": "номер телефону",
               "occurrence": 0
             }
@@ -1412,71 +1413,76 @@
       },
       "translation": {
         "phrases": [
-          "Quisiera reservar una plaza en la clase de cerámica del sábado.",
-          "Nunca he hecho cerámica.",
-          "Quisiera hacer un cuenco pequeño a mano, sin torno.",
-          "¿La arcilla y la cocción están incluidas en el precio?",
-          "¿Cuándo puedo recoger el cuenco terminado?",
-          "Hola, quisiera reservar una plaza en la clase de cerámica del sábado. Nunca he hecho cerámica.",
-          "La clase para principiantes es de diez a doce y cuesta 40 euros.",
-          "Hola, quisiera reservar una plaza en la clase de cerámica del sábado. Nunca he hecho cerámica.",
-          "La clase para principiantes es de diez a doce y cuesta 40 euros.",
-          "Tengo dos horas disponibles. Quisiera hacer un cuenco pequeño a mano, sin torno.",
-          "Perfecto. En esta clase trabajamos a mano.",
-          "¿La arcilla y la cocción están incluidas en el precio?",
-          "Sí, ambas están incluidas.",
-          "¿Cuándo puedo recoger el cuenco terminado?",
-          "Dentro de dos semanas. No se puede recoger el mismo día.",
-          "Me viene bien. Reserve una plaza para el sábado a las diez, por favor.",
-          "Por supuesto. ¿Cómo se llama?"
+          "s0|Quisiera reservar una plaza en la clase de cerámica del sábado.",
+          "s1|Nunca he hecho cerámica.",
+          "s2|Quisiera hacer un cuenco pequeño a mano, sin torno.",
+          "s3|¿La arcilla y la cocción están incluidas en el precio?",
+          "s4|¿Cuándo puedo recoger el cuenco terminado?",
+          "x0.0.0|Hola, quisiera reservar una plaza en la clase de cerámica del sábado. Nunca he hecho cerámica.",
+          "x0.1.0|La clase para principiantes es de diez a doce y cuesta 40 euros.",
+          "c0|Hola, quisiera reservar una plaza en la clase de cerámica del sábado. Nunca he hecho cerámica.",
+          "c1|La clase para principiantes es de diez a doce y cuesta 40 euros.",
+          "c2|Tengo dos horas disponibles. Quisiera hacer un cuenco pequeño a mano, sin torno.",
+          "c3|Perfecto. En esta clase trabajamos a mano.",
+          "c4|¿La arcilla y la cocción están incluidas en el precio?",
+          "c5|Sí, ambas están incluidas.",
+          "c6|¿Cuándo puedo recoger el cuenco terminado?",
+          "c7|Dentro de dos semanas. No se puede recoger el mismo día.",
+          "c8|Me viene bien. Reserve una plaza para el sábado a las diez, por favor.",
+          "c9|Por supuesto. ¿Cómo se llama?"
         ],
         "words": [
           {
+            "key": "w0.0",
             "target": "arcilla",
             "partOfSpeech": "noun",
             "senseKey": "clay",
             "source": {
-              "phraseIndex": 3,
+              "phraseKey": "s3",
               "surface": "arcilla",
               "occurrence": 0
             }
           },
           {
+            "key": "w0.1",
             "target": "cocción",
             "partOfSpeech": "noun",
             "senseKey": "pottery-firing",
             "source": {
-              "phraseIndex": 3,
+              "phraseKey": "s3",
               "surface": "cocción",
               "occurrence": 0
             }
           },
           {
+            "key": "w0.2",
             "target": "cuenco",
             "partOfSpeech": "noun",
             "senseKey": "bowl-vessel",
             "source": {
-              "phraseIndex": 2,
+              "phraseKey": "s2",
               "surface": "cuenco",
               "occurrence": 0
             }
           },
           {
+            "key": "w0.3",
             "target": "torno",
             "partOfSpeech": "noun",
             "senseKey": "pottery-wheel",
             "source": {
-              "phraseIndex": 2,
+              "phraseKey": "s2",
               "surface": "torno",
               "occurrence": 0
             }
           },
           {
+            "key": "w0.4",
             "target": "reservar",
             "partOfSpeech": "verb",
             "senseKey": "book-reserve",
             "source": {
-              "phraseIndex": 0,
+              "phraseKey": "s0",
               "surface": "reservar",
               "occurrence": 0
             }

@@ -34,10 +34,8 @@ test('composed B consumes changed A, rather than the fixed standalone English', 
   assert.equal(composed.results[0].stages[1].status, 'failed');
   const standalone = evaluateResponses(fixtures, 'b', saved, { contextId: 'tea-cs' });
   assert.equal(standalone.results[0].stages[0].status, 'passed');
-  saved.responses[0].translation.phrases.splice(5, 0, 'Přineste prosím také sklenici vody.');
-  for (const word of saved.responses[0].translation.words) {
-    if (word.source?.phraseIndex >= 5) word.source.phraseIndex++;
-  }
+  // The added sixth Things to say line has key s5; translations are matched by key, so nothing else moves.
+  saved.responses[0].translation.phrases.push('s5|Přineste prosím také sklenici vody.');
   const corrected = evaluateResponses(fixtures, 'ab', saved, { contextId: 'tea-cs' });
   assert.equal(corrected.structuralPass, true);
 });

@@ -1,0 +1,5 @@
+Before any section, fill "learnerFacts": the facts from the seed and the answers that every line of this chapter must respect, written in English as short statements, each with what it rules out ("fully vegan: no meat, fish, eggs, dairy, dashi or honey", "intermediate surfer: not a beginner"). Write them in English so that the words in the chapter come from how locals in this place talk, not from the list. Then write every line so it agrees with them:
+- The learner never says, accepts or orders anything a fact rules out.
+- When the learner states their situation, the line says the whole fact, not a weaker version of it ("I'm vegan", not "I'm vegetarian" or "I don't eat meat").
+
+When a line needs something only the learner knows and the answers do not give (their name, where they are from, the name of their hotel), write a placeholder in curly braces with a short English label instead of inventing it: "Me llamo {name}.", "Soy de {country}.". Use a placeholder only for such a fact, and never leave a blank. Placeholders get no readings.

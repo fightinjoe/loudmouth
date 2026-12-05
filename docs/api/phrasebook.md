@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: POST /phrasebook contract, four-section generation and translation pipeline, limits, recovery and quality limitations.
 sources: [api/src/phrasebook/index.js, api/src/phrasebook/parse.js, api/src/phrasebook/prompt.js, api/src/phrasebook/prompt.txt, api/src/phrasebook/translate-prompt.txt, api/src/phrasebook/reading-rules-ja.txt, api/src/phrasebook/reading-rules-zh.txt, api/src/reading.js, api/src/ability.js, api/src/schema/index.ts, api/src/llm-config.js]
-verified: 2026-11-30
+verified: 2026-12-04
 ---
 
 # POST /phrasebook
@@ -81,21 +81,38 @@ Nothing is trimmed or rejected for being too long. Counts above these limits (`P
 | `exampleConversation` | Example conversation lines | 12 |
 | `words` | Words across all families of the topic | 18 |
 
-[`translation.prompt`](#translation) pairs the translation instructions and language reading rules with `{seed,language,ability,answers,topic}` as a JSON string. `topic` is one accepted four-section English topic. The translation model is asked to return translated strings and word descriptions, not cards, IDs or source snapshots:
+[`translation.prompt`](#translation) pairs the translation instructions and language reading rules with `{seed,language,ability,answers,topic}` as a JSON string. `topic` is one accepted four-section English topic in which every phrase and Word is `{key, text}` (`keyedTranslationTopic` in `api/src/phrasebook/parse.js`; exchange turns hold their responses in `options`). Keys follow `translationKeys`: `s<i>` for Things to say, `x<exchange>.<turn>.<option>` for exchange responses, `c<i>` for example lines and `w<family>.<item>` for Words. The translation model is asked to return translated strings and word descriptions, each with its key, not cards, IDs or source snapshots:
 
 ```ts
 type TranslationModelOutput = {
-  phrases: string[];
-  words: {target: string; partOfSpeech: string; senseKey: string;
-          source?: {phraseIndex: number; surface: string; occurrence: number}}[];
-  // Japanese only:
-  phraseRomanizations?: string[]; wordRomanizations?: string[];
+  phrases: string[]; // "key|text", Japanese "key|text|romanization"
+  words: {key: string; target: string; partOfSpeech: string; senseKey: string;
+          romanization?: string; // Japanese only
+          source?: {phraseKey: string; surface: string; occurrence: number}}[];
 };
 ```
 
-Counts must exactly match retained English. Phrase order is thingsToSay, then exchange/turn/response, then exampleConversation; Word order is family/item. IDs and nesting are reconstructed by code. Target strings are trimmed, nonblank and at most 2,000 units, and must remain nonblank after stray reading brackets are removed. Word targets are dictionary forms; POS must be one of `noun`, `verb`, `adjective`, `adverb`, `pronoun`, `determiner`, `preposition`, `postposition`, `conjunction`, `particle`, `interjection`, `numeral`, `expression`, `other`. `senseKey` is an English concept identifier matching `^[a-z0-9]+(?:-[a-z0-9]+)*$`, at most 120 units. English family items supply each Word's displayed translation. Unknown raw fields are rejected outside explicitly recoverable enrichment.
+Each translation is matched to its English entry by key, never by position (owner decision 2026-12-04), so a skipped or reordered entry cannot shift later lines onto the wrong English. Phrases are compact strings because one object per line roughly doubled output tokens, and a schema with one property per key is too complex for Vertex on large Japanese topics; the response schema (`buildTranslationResponseJsonSchema`) has a fixed size whatever the topic size and carries no item counts, and code checks keys and completeness. In a before-and-after test the keyed strings cost about 16% more and added about 0.3 s per Spanish topic ([record](../evals/results/2026-12-04-keyed-translation.md)). IDs and nesting are reconstructed by code. Target strings are trimmed, nonblank and at most 2,000 units, and must remain nonblank after stray reading brackets are removed. Word targets are dictionary forms; POS must be one of `noun`, `verb`, `adjective`, `adverb`, `pronoun`, `determiner`, `preposition`, `postposition`, `conjunction`, `particle`, `interjection`, `numeral`, `expression`, `other`. `senseKey` is an English concept identifier matching `^[a-z0-9]+(?:-[a-z0-9]+)*$`, at most 120 units. English family items supply each Word's displayed translation. Unknown top-level fields are rejected outside explicitly recoverable enrichment.
 
-The native translation schema uses `phrases` and `words`, followed by Japanese romanization arrays when applicable. Native schema constraints do not repair malformed JSON or establish linguistic correctness; adapters without schema support retain prompt/validation handling.
+Translated items are repaired or dropped rather than rejected as a whole (owner decision 2026-12-03: content checks are soft; only a topic with nothing usable fails). `validateTranslationResponse` returns the English topic without the dropped entries, and assembly uses it. Each drop is a response flag; repairs are logged as `phrasebook_translation_repair` at level 1:
+
+| Defect | Handling | Flag |
+|---|---|---|
+| Unreadable reply, unknown top-level field, or `phrases` or `words` not an array | The attempt is rejected. One more attempt if the topic's budget allows | – |
+| Unknown, duplicate or malformed key | Ignored; the first entry for a key wins | – (logged) |
+| English entry whose key is missing | It has no translation and is handled as an invalid entry below | as below |
+| Part of speech in the wrong case, or unknown | Lowercased, or `other` | – (logged) |
+| Malformed or missing `senseKey` | Rebuilt from it, else from the English Word | – (logged) |
+| Word with an invalid target, unknown fields, or (`ja`, `zh`) a Han character without a reading | Dropped | `content-dropped`, section `words`, reason `invalid-entry` |
+| Word family left with one Word | Dropped | `content-dropped`, reason `single-word-family` |
+| Things to say line or alternative exchange response with an invalid target, or (`ja`, `zh`) a Han character without a reading | Dropped | `content-dropped`, reason `invalid-entry`; `section-missing` when Things to say is left empty |
+| Conversation line (an exchange turn's first response or an example line) whose only problem is a Han character without a reading (`ja`, `zh`) | Kept without that reading (interim, owner decision 2026-12-04): dropping it would reject the topic | – (logged) |
+| Conversation line with no usable translation (missing key, blank or invalid target) | The attempt is rejected, as above; a "translation unavailable" display is [planned](../todo/backlog/translation-unavailable.md) instead | – |
+| Word source whose phrase key is unknown or was dropped | Source removed | `vocab-source-missing` |
+
+An English `word-family-merged` flag follows its family's new index, and is removed with the family.
+
+The native translation schema uses `phrases` (keyed strings) and `words` (keyed objects, with a romanization for Japanese). Native schema constraints do not repair malformed JSON or establish linguistic correctness; adapters without schema support retain prompt/validation handling.
 
 ### Wire response and source evidence
 
@@ -136,7 +153,7 @@ There are 1–6 groups in original request order, each with the exact submitted 
 
 Phrase/Word text and English translation are nonblank, at most 2,000 units. Optional romanization is nonblank and at most 2,000 units. Cards carry no storage metadata. `ReadingToken` is exactly `[nonemptyBase, nonblankAnnotation | null]`; a present reading is nonempty and its bases concatenate exactly to card text. Generated Japanese/Chinese Words require their own dictionary-headword-aligned readings; source readings are not an inflection heuristic. See also [shared strict validation](../card-schema.md#strict-validation).
 
-A Word `source` selects a translated phrase in the same topic by its in-range flat `phraseIndex`. Its `surface` is nonblank, at most 2,000 units, unpadded, contains a letter or number, and has no reading markup. Its explicitly supplied nonnegative integer `occurrence` selects a left-to-right **overlapping** exact match after inline readings are normalized. Even a unique surface requires an occurrence; code never guesses positions or inflections or uses English substrings. For example, a unique surface without `occurrence` is unresolved rather than implicitly occurrence 0.
+A Word `source` selects a translated phrase in the same topic by its `phraseKey`, which code maps to the kept phrase's flat index. Its `surface` is nonblank, at most 2,000 units, unpadded, contains a letter or number, and has no reading markup. Its explicitly supplied nonnegative integer `occurrence` selects a left-to-right **overlapping** exact match after inline readings are normalized. Even a unique surface requires an occurrence; code never guesses positions or inflections or uses English substrings. For example, a unique surface without `occurrence` is unresolved rather than implicitly occurrence 0.
 
 Code constructs the exact source snapshot, UTF-16 `[start,end)` span and draft occurrence ref. Evidence must stay within that phrase, select meaningful text, not split surrogate pairs, and cannot cross topics or mismatch snapshots. Refs are advisory; snapshots remain the historical source of truth. Omitted source produces neither evidence nor a flag. Present but unresolved source is dropped with `vocab-source-missing` / `unresolved`, preserving the valid Word; required target/POS/senseKey and reading validation remain strict. `wordIndex` addresses the flattened family/item order, not a family-local index.
 
@@ -146,7 +163,7 @@ Code constructs the exact source snapshot, UTF-16 `[start,end)` span and draft o
 
 Kanji/hanzi `base[reading]` runs become ReadingToken pairs; stray bracket annotations are removed. Japanese kana/katakana are not ruby-annotated, and adjacent unannotated tokens merge. Language reading rules are inserted into `{{READING_RULES}}`; Spanish, Czech and Ukrainian insert an empty string.
 
-Japanese raw translation arrays match the flat phrases/words arrays by index. Nonempty Latin-script entries are retained. Invalid entries use WanaKana conversion of that target's kana and inline readings. Missing or wrong-count arrays are discarded **as a whole** and rebuilt mechanically so shifted model indexes are never trusted. Fallback or omission logs `phrasebook_romanization_fallback`, level 1, without a chunk retry or `502`. If missing kanji readings prevent Latin-script output, the valid card is retained without romanization. Translation text, required readings and section counts remain strict.
+Each Japanese phrase and Word carries its own romanization. Nonempty Latin-script romanizations are retained. A missing or invalid one uses WanaKana conversion of that target's kana and inline readings. Fallback or omission logs `phrasebook_romanization_fallback`, level 1, without a chunk retry or `502`. Japanese and Chinese Words, Things to say lines and alternative responses with a Han character but no reading are dropped; conversation lines are kept without that reading (see the soft-check table above).
 
 The Japanese prompt requires modified Hepburn with learner-readable spacing: particles は/へ/を are `wa`/`e`/`o` by grammatical function, inflected endings stay attached, and `desu` is separate. Long vowels use macrons, including katakana ー, while conventional `ei`/`ii` remain. Small っ doubles consonants (`matcha` before `ch`); syllabic `n` uses an apostrophe before vowels/`y` (`kin'en`, `shin'yō`). Sentence starts and proper names are capitalized. 私はビーガンです。 should become `Watashi wa bīgan desu.`. These are prompt requirements, not schema guarantees.
 
@@ -192,12 +209,16 @@ type ShapedTranslation = {
   // Japanese arrays can have undefined entries when pronunciation cannot be recovered:
   phraseRomanizations?: (string | undefined)[];
   wordRomanizations?: (string | undefined)[];
-  flags: {code: 'vocab-source-missing'; wordIndex: number; reason: 'unresolved'}[];
+  flags: ({code: 'vocab-source-missing'; wordIndex: number; reason: 'unresolved'}
+        | {code: 'content-dropped'; section: Section; reason: 'invalid-entry' | 'single-word-family'}
+        | {code: 'section-missing'; section: 'thingsToSay'})[];
   failureLevel: 0 | 1;
+  topic: EnglishTopic;            // the English topic without dropped entries
+  familyMap: Map<number, number>; // original family index -> kept index
 };
 ```
 
-Its target strings still contain any inline `base[reading]` notation. Optional `source` remains a checked `{phraseIndex,surface,occurrence}` hint, not a source snapshot or card ID. `phrasebook.assemble` turns these strings/hints into cards, reading tokens, IDs and exact source snapshots/spans, returning `{schemaVersion,title,groups,flags}`. The orchestrator adds aggregate `usage`, then checks the complete [phrasebook response](#wire-response-and-source-evidence).
+Its target strings still contain any inline `base[reading]` notation. Optional `source` remains a checked `{phraseIndex,surface,occurrence}` hint, with the index into the kept phrases (code maps the model's `phraseKey`), not a source snapshot or card ID. `phrasebook.assemble` turns these strings/hints into cards, reading tokens, IDs and exact source snapshots/spans, returning `{schemaVersion,title,groups,flags}`. The orchestrator adds aggregate `usage`, then checks the complete [phrasebook response](#wire-response-and-source-evidence).
 
 ### English generation
 
@@ -215,11 +236,11 @@ Its target strings still contain any inline `base[reading]` notation. Optional `
 
 | Step | What happens | Input → output | Outcome boundaries |
 |---|---|---|---|
-| `translation.prompt` — prepare translation model input | Code combines translation instructions with reading rules, serializes the task and complete accepted topic, and builds a response schema with exact flat phrase/word counts. | Task + **EnglishTopic** → **Model input** and provider response schema where supported. | All four English sections travel together; neither the topic nor required counts may be guessed or substituted. |
+| `translation.prompt` — prepare translation model input | Code combines translation instructions with reading rules, serializes the task and the complete accepted topic with a key on every phrase and Word, and builds the fixed-size keyed response schema. | Task + **EnglishTopic** → **Model input** and provider response schema where supported. | All four English sections travel together; the topic is never guessed or substituted. |
 | `translation.call` — ask the translation model | Backend code requests all translated sections for one topic and extracts the returned text/metadata; topic jobs run in parallel. | **Model input** + response schema → **Translation model reply**. | Provider/call/deadline failure fails required work; existing 429 backoff may recover. No extra call merely for optional enrichment. |
 | `translation.decode` — read the translation as JSON | Code parses the model's text into an object without repairing it. | **Translation model reply** text → **Decoded translation**. | Syntax failure rejects the attempt; no fence stripping/repair. An available validation retry may recover. |
-| `translation.validate` — check required translated content | Code checks target strings, exact section counts and dictionary Word fields/readings against the accepted English topic. | **Decoded translation** + **EnglishTopic** → checked translated data, or validation error. | Invalid required cards/counts reject the attempt; optional source/pronunciation recovery cannot excuse them. |
-| `translation.align` — keep source/translation indexes matched | Code associates every translated phrase and Word with the corresponding flat English index. | Flat translated arrays + English topic → checked one-to-one associations. | Never pad/truncate required arrays. Wrong-count Japanese pronunciation arrays are discarded for whole-array fallback, not attached to possibly shifted indexes. |
+| `translation.validate` — check required translated content | Code checks keys, target strings and dictionary Word fields/readings against the accepted English topic, repairing labels and dropping single bad items ([soft checks](#model-tasks-and-raw-authoring-output)). | **Decoded translation** + **EnglishTopic** → checked translated data and the trimmed English topic, or validation error. | An unreadable reply or a conversation line without a usable translation rejects the attempt; other bad items are dropped with flags. |
+| `translation.align` — match translations to their English | Code matches every translated phrase and Word to its English entry by key, then removes dropped entries from both sides together. | Keyed translated entries + English topic → checked one-to-one associations. | Never match by position; a missing key leaves only that entry without a translation. Drops remove an entry from both sides and remap source indexes. Each Japanese romanization stays with its own entry. |
 | `translation.normalize` — shape text and pronunciation | Code trims target strings, checks that their readings can form valid cards, and retains or mechanically rebuilds Japanese pronunciation. | Checked translated data → shaped strings/pronunciation arrays. | Pronunciation fallback/omission is level 1, not another model call. Inline reading notation remains in returned strings until card assembly. |
 | `translation.enrich` — check optional word-source hints | Code checks whether a supplied phraseIndex/surface/occurrence identifies an exact translated phrase occurrence; keeps the hint or drops it with a flag. | Optional raw source hints → checked hints or missing-source flags in **Shaped translation**. | Omitted hints are valid without flags. Present unresolved hints warn at level 1; valid required Word content survives. Snapshots and IDs are built later. |
 | `phrasebook.translation.join` — collect every translation | Code waits for every topic's accepted translation and retains the original topic order. | Per-topic **Shaped translation** → ordered translation array. | Required translation failure aborts sibling work; no partial phrasebook or title/completion-order reassociation. |
@@ -238,7 +259,7 @@ Its target strings still contain any inline `base[reading]` notation. Optional `
 
 - At most four English workers run indexed topics. Translation fanout starts only after the complete English barrier; then one job runs per topic. Every job retains its original request index.
 - Both generation and translation cap each provider call at 6,000 output tokens. DeepSeek has a 120-second adapter budget, a last-resort cap: OpenRouter retries providers that fail or time out, while a slow but still-streaming provider only loses later traffic to the throughput preference. Default Gemini has 15 seconds; alternate adapters keep configured bounds.
-- Each topic may make at most three provider calls per stage (`TOPIC_STAGE_MAX_CALLS` in `api/src/phrasebook/index.js`), whatever the reason: 429 retries, the generation fallback and the bad-reply retry all draw on that one budget ([decision](../decisions.md), 2026-11-17). Every provider call has its own timeout. After a 429 the topic waits about 2 and then 4 seconds (`RATE_LIMIT_RETRY_DELAYS_MS`, each varied by up to a quarter so parallel topics do not retry in step) before calling again; the wait is outside the call timeout. English generation on DeepSeek does not wait: a 429 hands that attempt to Gemini 3.5 Flash Lite (`getPhrasebookGenerationFallbackBackendName` in `api/src/llm-config.js`) for a single call with the same instructions, task and schema under Gemini's own timeout, and a 429 from the fallback fails the topic (owner decisions 2026-11-14 and 2026-11-17). Other topics stay on DeepSeek, and no other error triggers the fallback. The handover logs `phrasebook_generation_fallback` at level 1, and `usage.model` names every model that replied. Because DeepSeek is routed across providers with fallbacks, a 429 reaches the API only when OpenRouter could not place the call. Translation allows one more attempt per topic when a reply fails validation. English allows one more full-topic attempt per topic when a reply is unreadable (including empty or truncated) or leaves a section unusable, starting at the primary backend again; item-level defects are repaired without another call. Either retry needs a call left in the topic's budget. Timeouts, 5xx responses and transport errors are never retried.
+- Each topic may make at most three provider calls per stage (`TOPIC_STAGE_MAX_CALLS` in `api/src/phrasebook/index.js`), whatever the reason: 429 retries, the generation fallback and the bad-reply retry all draw on that one budget ([decision](../decisions.md), 2026-11-17). Every provider call has its own timeout. After a 429 the topic waits about 2 and then 4 seconds (`RATE_LIMIT_RETRY_DELAYS_MS`, each varied by up to a quarter so parallel topics do not retry in step) before calling again; the wait is outside the call timeout. English generation on DeepSeek does not wait: a 429 hands that attempt to Gemini 3.5 Flash Lite (`getPhrasebookGenerationFallbackBackendName` in `api/src/llm-config.js`) for a single call with the same instructions, task and schema under Gemini's own timeout, and a 429 from the fallback fails the topic (owner decisions 2026-11-14 and 2026-11-17). Other topics stay on DeepSeek, and no other error triggers the fallback. The handover logs `phrasebook_generation_fallback` at level 1, and `usage.model` names every model that replied. Because DeepSeek is routed across providers with fallbacks, a 429 reaches the API only when OpenRouter could not place the call. Translation allows one more attempt per topic when a reply is unreadable or a conversation line has no usable translation; single bad items are dropped without another call. English allows one more full-topic attempt per topic when a reply is unreadable (including empty or truncated) or leaves a section unusable, starting at the primary backend again; item-level defects are repaired without another call. Either retry needs a call left in the topic's budget. Timeouts, 5xx responses and transport errors are never retried.
 - The overall 245-second deadline includes queued generation waves and retries; it never resets. Gateway allows 270 seconds and Cloud Run 300 seconds. Required failure cancels sibling work; disconnect aborts work. A request that fails because providers refused a call with 429 returns `503` with code `PROVIDER_BUSY`, a `Retry-After` header and `retryAfterSeconds` (`PROVIDER_BUSY_RETRY_AFTER_SECONDS`); it is still all-or-nothing, with no partial phrasebook. Other exhausted failures return `502`; configuration/programming errors may be `500`.
 - Optional evidence/pronunciation recovery makes no additional model call. Retain failed attempts, known usage, unknown charges and recovered final outcomes separately.
 - Usage includes all requested topics, including those the client later discards.

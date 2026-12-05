@@ -4,7 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { performPhrasebook, handlePhrasebook, buildGenerationResponseJsonSchema } = require('../phrasebook');
-const { parsePhrasebookRequest, validateGenerationResponse, validateTranslationResponse, assemblePhrasebook, flattenTopic } = require('../phrasebook/parse');
+const { parsePhrasebookRequest, validateGenerationResponse, validateTranslationResponse, assemblePhrasebook, flattenTopic, translationKeys } = require('../phrasebook/parse');
 const { cardIdentity } = require('../schema');
 const { computeCostUsd } = require('../pricing');
 
@@ -39,9 +39,46 @@ const secondTranslation = { phrases: ['No como pescado.', '¿Es pescado?', 'Sí.
 const reply = (data, model = backendName, usage = { inputTokens: 10, outputTokens: 5 }) => ({ text: typeof data === 'string' ? data : JSON.stringify(data), model, usage });
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
 const data = prompt => JSON.parse(prompt.input);
+// Translation replies are keyed by English entry: phrases are "key|text" strings ("key|text|romanization" for
+// Japanese) and Words carry a key. Fixtures below stay positional for readability; `toKeyed` turns one into the keyed
+// reply for a topic (source phraseIndex becomes phraseKey, romanization arrays per entry).
+function toKeyed(keys, translation) {
+  if (!Array.isArray(translation?.phrases) || !Array.isArray(translation?.words)) return translation;
+  if (translation.keyed) { const { keyed, ...rest } = translation; return rest; } // already keyed
+  const { phrases, words, phraseRomanizations, wordRomanizations, ...rest } = translation;
+  return {
+    ...rest,
+    phrases: phrases.map((text, i) => (typeof text !== 'string' ? text
+      : `${keys.phrases[i]}|${text}${phraseRomanizations?.[i] === undefined ? '' : `|${phraseRomanizations[i]}`}`)),
+    words: words.map((word, i) => {
+      if (!word || typeof word !== 'object') return word;
+      const { source, ...fields } = word;
+      const keyedSource = source && typeof source === 'object'
+        ? (({ phraseIndex, ...location }) => ({ phraseKey: keys.phrases[phraseIndex], ...location }))(source) : source;
+      return { key: keys.words[i], ...fields, ...(Object.hasOwn(word, 'source') ? { source: keyedSource } : {}), ...(wordRomanizations?.[i] === undefined ? {} : { romanization: wordRomanizations[i] }) };
+    }),
+  };
+}
+// The plain English topic from a keyed translation prompt.
+const plainTopic = keyed => ({
+  title: keyed.title,
+  thingsToSay: keyed.thingsToSay.map(entry => entry.text),
+  likelyExchanges: keyed.likelyExchanges.map(exchange => ({ title: exchange.title, lines: exchange.lines.map(line => ({ speaker: line.speaker, text: line.options.map(option => option.text) })) })),
+  words: keyed.words.map(family => ({ title: family.title, items: family.items.map(item => item.text) })),
+  exampleConversation: keyed.exampleConversation.map(line => ({ speaker: line.speaker, text: line.text })),
+});
+// Wraps a translation stub so a positional fixture reply is keyed for the topic in the prompt.
+const keyedStub = translate => async (prompt, options) => {
+  const result = await translate(prompt, options);
+  if (!result || typeof result.text !== 'string' || !data(prompt).topic || typeof data(prompt).topic !== 'object') return result;
+  if (result.keyed) return result;
+  let body;
+  try { body = JSON.parse(result.text); } catch { return result; }
+  return { ...result, keyed: true, text: JSON.stringify(toKeyed(translationKeys(plainTopic(data(prompt).topic)), body)) };
+};
 const run = (generate, translate, options = {}, request = input) => performPhrasebook(request, {
   [generationBackendName]: generate,
-  [backendName]: translate,
+  [backendName]: keyedStub(translate),
 }, { backendName, generationBackendName, ...options });
 // The model reply for a topic: no title, exchange turns as {speaker, say, or?}.
 const raw = ({ title, likelyExchanges, ...rest }) => ({
@@ -53,13 +90,18 @@ const raw = ({ title, likelyExchanges, ...rest }) => ({
 });
 const isGeneration = prompt => Array.isArray(data(prompt).otherTopics);
 const normalized = topic => validateGenerationResponse(JSON.stringify(raw(topic)), topic.title).topic;
-const assemble = (topic, translation, language = 'es') => assemblePhrasebook({ seed: input.seed, language, topics: [normalized(topic)], translations: [validateTranslationResponse(JSON.stringify(translation), topic, language)] });
+// Assembly uses the topic as the translation left it: soft checks can drop entries.
+const assemble = (topic, translation, language = 'es') => {
+  const english = normalized(topic);
+  const translated = validateTranslationResponse(JSON.stringify(toKeyed(translationKeys(english), translation)), english, language);
+  return assemblePhrasebook({ seed: input.seed, language, topics: [translated.topic], translations: [translated] });
+};
 
 function healthyGeneration(topics = [first, second]) {
   let index = 0;
   return async () => reply(raw(topics[index++]), 'deepseek/deepseek-v4.1-flash');
 }
-const healthyTranslation = async prompt => reply(data(prompt).topic.thingsToSay[0] === first.thingsToSay[0] ? firstTranslation : secondTranslation);
+const healthyTranslation = keyedStub(async prompt => reply(data(prompt).topic.thingsToSay[0].text === first.thingsToSay[0] ? firstTranslation : secondTranslation));
 
 test('duplicate titles remain distinct and out-of-order topics retain all independent sections', async () => {
   let next = 0;
@@ -72,7 +114,7 @@ test('duplicate titles remain distinct and out-of-order topics retain all indepe
     return reply(raw([first, second][index]), 'deepseek/deepseek-v4.1-flash');
   }, async prompt => {
     assert.equal(completedGeneration, 2, 'translation waits for the complete English stage');
-    const isFirst = data(prompt).topic.thingsToSay[0] === first.thingsToSay[0];
+    const isFirst = data(prompt).topic.thingsToSay[0].text === first.thingsToSay[0];
     await pause(isFirst ? 15 : 1);
     finished.push(isFirst ? 0 : 1);
     return reply(isFirst ? firstTranslation : secondTranslation);
@@ -267,7 +309,7 @@ test('English repair drops empty items, merges lone words, keeps repeated speake
 
 test('an unusable section is retried, merged from the next attempt, and otherwise left missing instead of failing', async () => {
   const translate = async prompt => {
-    const source = flattenTopic(data(prompt).topic);
+    const source = flattenTopic(plainTopic(data(prompt).topic));
     return reply({ phrases: source.phrases.map(phrase => `ES ${phrase}`), words: source.words.map((_, i) => ({ target: `palabra ${i}`, partOfSpeech: 'noun', senseKey: `word-${i}` })) });
   };
   const request = { ...input, checklist: [second.title] };
@@ -356,30 +398,159 @@ test('overlapping source matches are counted and UTF-16 surrogate boundaries are
   assert.equal(assemble(topic, split, 'zh').flags[0].reason, 'unresolved');
 });
 
-test('strict translations reject count mismatch, unknown fields and incomplete dictionary readings', () => {
-  for (const invalid of [
-    { ...firstTranslation, phrases: [] }, { ...firstTranslation, words: [] },
-    { ...firstTranslation, lineScores: [5] }, { ...firstTranslation, essentials: [] },
-    { ...firstTranslation, phraseRomanizations: ['bad'] },
-    { ...firstTranslation, words: [{ target: 'tabla' }, ...firstTranslation.words.slice(1)] },
-  ]) assert.throws(() => validateTranslationResponse(JSON.stringify(invalid), first, 'es'));
-  const invalidHan = { phrases: Array(5).fill('はい。'), words: [{ target: '食べる', partOfSpeech: 'verb', senseKey: 'eat' }, { target: 'のむ', partOfSpeech: 'verb', senseKey: 'drink' }] };
-  assert.throws(() => validateTranslationResponse(JSON.stringify(invalidHan), { ...second, words: [{ title: 'Actions', items: ['eat', 'drink'] }] }, 'ja'), /annotate every dictionary-form Han/);
+test('translations still reject unreadable replies and unknown top-level fields', () => {
+  const keys = translationKeys(first);
+  for (const extra of [{ lineScores: [5] }, { essentials: [] }, { phraseRomanizations: ['bad'] }]) {
+    assert.throws(() => validateTranslationResponse(JSON.stringify({ ...toKeyed(keys, firstTranslation), ...extra }), first, 'es'));
+  }
+  assert.throws(() => validateTranslationResponse('{bad', first, 'es'));
+  assert.throws(() => validateTranslationResponse(JSON.stringify({ phrases: {}, words: [] }), first, 'es'), /must be an array/);
 });
 
-test('Japanese romanizations remain aligned across every phrase and family with per-array fallback', () => {
+test('translations are matched by key: order does not matter, and missing, unknown or duplicate keys are handled', () => {
+  const keys = translationKeys(first);
+  assert.deepEqual(keys.phrases, ['s0', 's1', 'x0.0.0', 'x0.1.0', 'x0.1.1', 'x0.2.0', 'x0.2.1', 'c0', 'c1']);
+  assert.deepEqual(keys.words, ['w0.0', 'w0.1', 'w0.2']);
+  const keyed = toKeyed(keys, firstTranslation);
+  assert.equal(keyed.phrases[2], 'x0.0.0|Alquilo tablas.');
+  const reversed = { phrases: [...keyed.phrases].reverse(), words: [...keyed.words].reverse() };
+  const result = validateTranslationResponse(JSON.stringify(reversed), first, 'es');
+  assert.deepEqual(result.phrases, firstTranslation.phrases, 'each translation stays with its English line');
+  assert.deepEqual(result.flags, []);
+
+  // A positional reply carries no keys: no line can be trusted, so the attempt is rejected.
+  assert.throws(() => validateTranslationResponse(JSON.stringify(firstTranslation), first, 'es'), /no usable translation/);
+
+  // The "words" shift seen on 2026-12-03: one line missing and a stray entry at the end.
+  const shifted = { phrases: keyed.phrases.filter(entry => !entry.startsWith('s1|')).concat(['zz|words', 'no key here']), words: keyed.words };
+  const missing = validateTranslationResponse(JSON.stringify(shifted), first, 'es');
+  assert.deepEqual(missing.topic.thingsToSay, ['Is a deposit required?'], 'only the line without a translation is dropped');
+  assert.deepEqual(missing.phrases.slice(1), firstTranslation.phrases.slice(2), 'every later line keeps its own translation');
+  assert.deepEqual(missing.flags.filter(flag => flag.code === 'content-dropped'), [{ code: 'content-dropped', section: 'thingsToSay', reason: 'invalid-entry' }]);
+
+  const duplicated = { phrases: ['s0|Primero', ...keyed.phrases], words: keyed.words };
+  assert.equal(validateTranslationResponse(JSON.stringify(duplicated), first, 'es').phrases[0], 'Primero', 'the first entry for a key wins');
+
+  const noWords = validateTranslationResponse(JSON.stringify({ phrases: keyed.phrases, words: [] }), first, 'es');
+  assert.deepEqual(noWords.topic.words, [], 'Words without a translation are dropped, not the topic');
+});
+
+test('soft checks repair labels and drop single bad Words, keeping the rest of the topic', () => {
+  const repaired = structuredClone(firstTranslation);
+  repaired.words[1] = { ...repaired.words[1], partOfSpeech: 'Noun', senseKey: 'Surf Board!' };
+  repaired.words[0] = { target: 'alquilar', source: repaired.words[0].source };
+  const result = assemble(first, repaired);
+  const items = result.groups[0].words[0].items.map(item => item.card);
+  assert.deepEqual(items.map(card => [card.text, card.partOfSpeech, card.senseKey]), [
+    ['alquilar', 'other', 'rent'], ['tabla', 'noun', 'surf-board'], ['depósito', 'noun', 'deposit'],
+  ]);
+  assert.deepEqual(result.flags, []);
+
+  const invalidHan = { phrases: Array(5).fill('はい。'), words: [{ target: '食べる', partOfSpeech: 'verb', senseKey: 'eat' }, { target: '飲[の]む', partOfSpeech: 'verb', senseKey: 'drink' }] };
+  const topic = { ...second, thingsToSay: ['Yes.'], words: [{ title: 'Actions', items: ['eat', 'drink'] }] };
+  const translated = validateTranslationResponse(JSON.stringify(toKeyed(translationKeys(topic), invalidHan)), topic, 'ja');
+  assert.deepEqual(translated.topic.words, [], 'a family left with one Word is dropped');
+  assert.deepEqual(translated.flags, [
+    { code: 'content-dropped', section: 'words', reason: 'invalid-entry' },
+    { code: 'content-dropped', section: 'words', reason: 'single-word-family' },
+  ]);
+  assert.equal(translated.failureLevel, 1);
+});
+
+test('soft checks drop bad Things to say lines and alternatives and remap word sources', () => {
+  const broken = structuredClone(firstTranslation);
+  broken.phrases[0] = '   ';
+  broken.phrases[4] = '';
+  const result = assemble(first, broken);
+  const group = result.groups[0];
+  assert.deepEqual(group.thingsToSay.map(item => item.card.text), ['Alquilo tablas.']);
+  assert.deepEqual(group.likelyExchanges[0].lines[1].responses.map(item => item.card.text), ['Aquí tiene una tabla.']);
+  assert.deepEqual(group.likelyExchanges[0].lines.map(line => line.responses.length), [1, 1, 2]);
+  const sources = group.words[0].items.map(item => item.sources?.[0]?.snapshot.text);
+  assert.deepEqual(sources, ['Alquilo tablas.', undefined, 'Sí, pague un depósito.'], 'sources follow their phrases; a source in a dropped phrase is unresolved');
+  assert.deepEqual(result.flags, [
+    { code: 'content-dropped', section: 'thingsToSay', reason: 'invalid-entry', groupIndex: 0 },
+    { code: 'content-dropped', section: 'likelyExchanges', reason: 'invalid-entry', groupIndex: 0 },
+    { code: 'vocab-source-missing', wordIndex: 1, reason: 'unresolved', groupIndex: 0 },
+  ]);
+});
+
+test('a Japanese or Chinese phrase without readings is dropped, and an emptied section is flagged', () => {
+  const topic = { ...second, thingsToSay: ['I eat.'], words: [] };
+  const japanese = { phrases: ['私です。', 'はい。', 'いいえ。', 'はい。', 'いいえ。'], words: [], phraseRomanizations: ['Watashi desu.', 'Hai.', 'Iie.', 'Hai.', 'Iie.'], wordRomanizations: [] };
+  const result = assemble(topic, japanese, 'ja');
+  assert.deepEqual(result.groups[0].thingsToSay, []);
+  assert.deepEqual(result.flags, [
+    { code: 'content-dropped', section: 'thingsToSay', reason: 'invalid-entry', groupIndex: 0 },
+    { code: 'section-missing', section: 'thingsToSay', groupIndex: 0 },
+  ]);
+  assert.equal(result.groups[0].likelyExchanges[0].lines[0].responses[0].card.romanization, 'Hai.', 'romanizations stay aligned after a drop');
+});
+
+test('a conversation line whose only problem is a missing reading is kept without it (interim)', () => {
+  const topic = { ...second, thingsToSay: ['I eat.'], words: [] };
+  // s0 and the alternative-free lines: s0 lacks a reading and is dropped; x0.0.0 and c1 lack one and are kept.
+  const japanese = { phrases: ['私です。', '魚ですか。', 'はい。', 'あなたのですか。', '私です。'], words: [], phraseRomanizations: ['Watashi desu.', 'Sakana desu ka.', 'Hai.', 'Anata no desu ka.', 'Watashi desu.'] };
+  const result = assemble(topic, japanese, 'ja');
+  const group = result.groups[0];
+  assert.deepEqual(group.thingsToSay, []);
+  assert.equal(group.likelyExchanges[0].lines[0].responses[0].card.text, '魚ですか。');
+  assert.equal(group.likelyExchanges[0].lines[0].responses[0].card.romanization, 'Sakana desu ka.');
+  assert.equal(group.exampleConversation[1].card.text, '私です。');
+  assert.deepEqual(group.exampleConversation[1].card.reading, [['私です。', null]], 'the card has no reading for the unannotated characters');
+  assert.deepEqual(result.flags, [
+    { code: 'content-dropped', section: 'thingsToSay', reason: 'invalid-entry', groupIndex: 0 },
+    { code: 'section-missing', section: 'thingsToSay', groupIndex: 0 },
+  ]);
+});
+
+test('a broken conversation line still rejects the attempt', () => {
+  for (const index of [2, 3, 7]) {
+    const broken = structuredClone(firstTranslation);
+    broken.phrases[index] = '';
+    assert.throws(() => validateTranslationResponse(JSON.stringify(toKeyed(translationKeys(first), broken)), first, 'es'), /no usable translation/);
+  }
+});
+
+test('one bad card no longer fails the request: the endpoint returns a flagged phrasebook without a retry', async () => {
+  let translations = 0;
+  const request = { ...input, checklist: [first.title] };
+  const bad = structuredClone(firstTranslation);
+  bad.words[2] = { target: '   ', partOfSpeech: 'noun', senseKey: 'deposit' };
+  const result = await run(async () => reply(raw(first)), async () => { translations++; return reply(bad); }, {}, request);
+  assert.equal(translations, 1);
+  assert.deepEqual(result.groups[0].words[0].items.map(item => item.card.text), ['alquilar', 'tabla']);
+  assert.deepEqual(result.flags, [{ code: 'content-dropped', groupIndex: 0, section: 'words', reason: 'invalid-entry' }]);
+});
+
+test('an English word-family-merged flag follows its family when translation drops an earlier family', async () => {
+  const topic = {
+    title: 'Prepare', thingsToSay: ['I rent boards.'],
+    likelyExchanges: [{ title: 'Renting', lines: [{ speaker: 'you', text: ['I rent boards.'] }, { speaker: 'partner', text: ['Here is a board.'] }] }],
+    words: [{ title: 'A', items: ['one', 'two'] }, { title: 'B', items: ['three', 'four'] }, { title: 'C', items: ['five'] }],
+    exampleConversation: [{ speaker: 'you', text: 'Hi.' }, { speaker: 'partner', text: 'Hello.' }],
+  };
+  const english = validateGenerationResponse(JSON.stringify(raw(topic)), topic.title);
+  assert.deepEqual(english.flags, [{ code: 'word-family-merged', section: 'words', familyIndex: 1 }]);
+  const words = flattenTopic(english.topic).words.map((_, i) => ({ target: i === 0 ? '' : `palabra ${i}`, partOfSpeech: 'noun', senseKey: `word-${i}` }));
+  const translation = { phrases: ['Alquilo tablas.', 'Alquilo tablas.', 'Aquí tiene una tabla.', 'Hola.', 'Hola.'], words };
+  const result = await run(async () => reply(raw(topic)), async () => reply(translation), {}, { ...input, checklist: [topic.title] });
+  assert.deepEqual(result.groups[0].words.map(family => family.title), ['B']);
+  assert.deepEqual(result.flags.filter(flag => flag.code === 'word-family-merged'), [{ code: 'word-family-merged', section: 'words', familyIndex: 0, groupIndex: 0 }]);
+});
+
+test('Japanese romanizations stay with their own entries, with a per-entry fallback', () => {
   const topic = { ...second, thingsToSay: ['I eat.'], words: [{ title: 'Actions', items: ['eat', 'drink'] }] };
   const japanese = { phrases: ['食[た]べます。', 'はい。', 'いいえ。', 'はい。', 'いいえ。'], words: [{ target: '食[た]べる', partOfSpeech: 'verb', senseKey: 'eat' }, { target: '飲[の]む', partOfSpeech: 'verb', senseKey: 'drink' }], phraseRomanizations: ['Tabemasu.', 'Hai.', 'Iie.', 'Hai.', 'Iie.'], wordRomanizations: ['taberu', 'nomu'] };
   const good = assemble(topic, japanese, 'ja').groups[0];
   assert.equal(good.thingsToSay[0].card.romanization, 'Tabemasu.');
   assert.equal(good.likelyExchanges[0].lines[0].responses[0].card.romanization, 'Hai.');
   assert.equal(good.words[0].items[1].card.romanization, 'nomu');
-  const shifted = assemble(topic, { ...japanese, phraseRomanizations: ['WRONG'] }, 'ja').groups[0];
-  assert.deepEqual(shifted.exampleConversation.map(item => item.card.romanization), ['Hai.', 'Iie.']);
-  assert.equal(shifted.thingsToSay[0].card.romanization, 'Tabemasu.');
-  const unreadable = assemble(topic, { ...japanese, phrases: ['私です。', ...japanese.phrases.slice(1)], phraseRomanizations: ['私です', ...japanese.phraseRomanizations.slice(1)] }, 'ja').groups[0];
-  assert.equal(unreadable.thingsToSay[0].card.text, '私です。');
-  assert.equal(Object.hasOwn(unreadable.thingsToSay[0].card, 'romanization'), false);
+  const missing = assemble(topic, { ...japanese, phraseRomanizations: [undefined, ...japanese.phraseRomanizations.slice(1)] }, 'ja').groups[0];
+  assert.equal(missing.thingsToSay[0].card.romanization, 'Tabemasu.', 'a missing romanization is rebuilt for that entry only');
+  assert.deepEqual(missing.exampleConversation.map(item => item.card.romanization), ['Hai.', 'Iie.']);
+  const unreadable = assemble(topic, { ...japanese, phraseRomanizations: ['私です', ...japanese.phraseRomanizations.slice(1)] }, 'ja').groups[0];
+  assert.equal(unreadable.thingsToSay[0].card.romanization, 'Tabemasu.', 'a non-Latin romanization falls back to the readings');
 });
 
 test('native Ukrainian cards preserve Cyrillic without fabricated readings', () => {
@@ -402,7 +573,7 @@ test('exhausted generation prevents all translation and cancels outstanding topi
 test('exhausted translation fails the whole request and cancels unfinished siblings', async () => {
   let cancelled = false;
   await assert.rejects(run(healthyGeneration(), async (prompt, { signal }) => {
-    if (data(prompt).topic.thingsToSay[0] === first.thingsToSay[0]) return reply('{bad');
+    if (data(prompt).topic.thingsToSay[0].text === first.thingsToSay[0]) return reply('{bad');
     return new Promise((_resolve, reject) => signal.addEventListener('abort', () => { cancelled = true; reject(signal.reason); }, { once: true }));
   }), error => error.status === 502);
   assert.equal(cancelled, true);

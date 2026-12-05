@@ -1,0 +1,10 @@
+
+ROMANIZATION (Japanese)
+- Each phrase and word in the input also has "reading": its text with the reading of each kanji run in square brackets. Every phrase and word object you return also has "romanization": the whole text in modified Hepburn, following those readings.
+  - shi, chi, tsu, fu, ji, sha/shu/sho, cha/chu/cho, ja/ju/jo. Preserve loanword sounds such as vi in ヴィ.
+  - Separate words and grammatical particles with spaces. Keep inflected word endings attached (tabemasu, tabenai); separate desu, particles and auxiliary iru (tabete imasu). Do not split syllables.
+  - Read particles by grammatical function: topic は = wa, directional へ = e, object を = o. Elsewhere keep ha/he (haha, hana, heya).
+  - Macrons ā ī ū ē ō for long vowels, including katakana ー: ビーガン = bīgan, コーヒー = kōhī. Use ō for a long おう/おお and ū for a long うう (Tōkyō, kūkō). Keep conventional ei and ii (sensei, oishii, iie); do not merge vowels across word or morpheme boundaries (omou, not omō).
+  - Small っ doubles the next consonant (kitte); before ch use tch (matcha). Syllabic ん is n, with an apostrophe before a vowel or y (kin'en, shin'yō); never m.
+  - Capitalize sentence starts and proper names; words stay lowercase unless a proper name. Use Latin punctuation.
+  - Examples: 私[わたし]はビーガンです。 → Watashi wa bīgan desu. 東京[とうきょう]へ行[い]きます。 → Tōkyō e ikimasu.

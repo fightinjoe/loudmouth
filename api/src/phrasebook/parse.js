@@ -342,72 +342,289 @@ function validateSourceLocation(value, prefix, phrases) {
   return { phraseIndex: value.phraseIndex, surface: value.surface, occurrence: value.occurrence };
 }
 
+/**
+ * Keys for every English phrase and Word, in `flattenTopic` order. The translation input carries them and the
+ * model returns them with each translation, so a translation stays with its English line even when the model
+ * skips or reorders entries; keys never reach the response.
+ */
+function translationKeys(topic) {
+  return {
+    phrases: [
+      ...topic.thingsToSay.map((_, i) => `s${i}`),
+      ...topic.likelyExchanges.flatMap((exchange, e) => exchange.lines.flatMap((line, l) => line.text.map((_, o) => `x${e}.${l}.${o}`))),
+      ...topic.exampleConversation.map((_, i) => `c${i}`),
+    ],
+    words: topic.words.flatMap((family, f) => family.items.map((_, i) => `w${f}.${i}`)),
+  };
+}
+
+/**
+ * The English topic as the translation model reads it: every phrase and Word as `{key, text}`. A missing section is
+ * empty: admission (`buildWorkPlan` in api/src/protection/policy.js) measures the prompt built from an empty topic.
+ */
+function keyedTranslationTopic(topic) {
+  const { title, thingsToSay = [], likelyExchanges = [], words = [], exampleConversation = [] } = topic ?? {};
+  return {
+    title,
+    thingsToSay: thingsToSay.map((text, i) => ({ key: `s${i}`, text })),
+    likelyExchanges: likelyExchanges.map((exchange, e) => ({
+      title: exchange.title,
+      lines: exchange.lines.map((line, l) => ({
+        speaker: line.speaker,
+        options: line.text.map((text, o) => ({ key: `x${e}.${l}.${o}`, text })),
+      })),
+    })),
+    words: words.map((family, f) => ({
+      title: family.title,
+      items: family.items.map((text, i) => ({ key: `w${f}.${i}`, text })),
+    })),
+    exampleConversation: exampleConversation.map((line, i) => ({ key: `c${i}`, speaker: line.speaker, text: line.text })),
+  };
+}
+
+/**
+ * A phrase entry is the string "key|text", or "key|text|romanization" for Japanese; it becomes `{key, text,
+ * romanization?}`. The key ends at the first "|"; a Japanese romanization follows the last one.
+ */
+function phraseEntry(value, language) {
+  if (typeof value !== 'string') return undefined;
+  const split = value.indexOf('|');
+  if (split < 1) return undefined;
+  const key = value.slice(0, split).trim();
+  let text = value.slice(split + 1);
+  let romanization;
+  if (language === 'ja') {
+    const last = text.lastIndexOf('|');
+    if (last >= 0) { romanization = text.slice(last + 1).trim(); text = text.slice(0, last); }
+  }
+  return { key, text, ...(romanization === undefined ? {} : { romanization }) };
+}
+
+/** Indexes keyed reply entries by key; unknown, duplicate and malformed entries are noted and ignored. */
+function entriesByKey(list, keys, section, repairs) {
+  const known = new Set(keys);
+  const byKey = new Map();
+  for (const entry of list) {
+    const key = isObject(entry) ? entry.key : undefined;
+    if (typeof key !== 'string' || !known.has(key)) { repairs.push(`${section}: unknown key ignored`); continue; }
+    if (byKey.has(key)) { repairs.push(`${section}: duplicate key ${key} ignored`); continue; }
+    byKey.set(key, entry);
+  }
+  return byKey;
+}
+
+// A conversation line (an exchange turn's main line or an example line) cannot be dropped without breaking the
+// conversation, so a broken one still rejects the attempt (owner decision 2026-12-03: a "translation unavailable"
+// display is planned instead).
+class ConversationLineError extends Error {}
+
+const SENSE_KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
+
+function senseKeySlug(value) {
+  return String(value ?? '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/gu, '')
+    .replace(/[^a-z0-9]+/gu, '-').replace(/^-+|-+$/gu, '').slice(0, 120).replace(/-+$/u, '');
+}
+
+// An exchange turn's first response ("x<e>.<l>.0") or an example line ("c<i>"): a line the conversation needs.
+function isConversationKey(key) {
+  return /^c\d+$/u.test(key) || /^x\d+\.\d+\.0$/u.test(key);
+}
+
+function unannotatedHan(target) {
+  return parseInlineReading(target).reading.some(([base, annotation]) => annotation === null && /\p{Script=Han}/u.test(base));
+}
+
+/**
+ * Reads one topic's keyed translation with soft checks (owner decision 2026-12-03: content checks are soft; only a
+ * topic with nothing usable fails). Each translation is matched to its English entry by `key` (owner decision
+ * 2026-12-04), never by position. An unreadable reply or unknown top-level fields reject the attempt. Item problems
+ * are repaired or dropped:
+ * - unknown, duplicate or malformed keys are ignored; an English entry whose key is missing has no translation;
+ * - a part of speech in the wrong case is lowercased, an unknown one becomes "other"; a malformed `senseKey` is
+ *   rebuilt from it or from the English Word;
+ * - a Word without a translation, with an invalid target, unknown fields, or (ja, zh) a Han character without a
+ *   reading is dropped, and a family left with one Word is dropped;
+ * - a Things to say line or an alternative exchange response without a usable translation, or (ja, zh) with a Han
+ *   character without a reading, is dropped; a conversation line whose only problem is a missing reading is kept
+ *   without that reading (interim, owner decision 2026-12-04);
+ * - a conversation line without a usable translation rejects the attempt (see `ConversationLineError`).
+ * Each drop adds a `content-dropped` flag, and an emptied Things to say adds `section-missing`. The result carries
+ * the English topic without the dropped entries; assembly must use it.
+ */
 function validateTranslationResponse(raw, topic, language) {
   const parsed = parseModelJson(raw);
   const english = flattenTopic(topic);
-  const romanizationFields = ['phraseRomanizations', 'wordRomanizations'];
-  assertExactFields(parsed, ['phrases', 'words', ...(language === 'ja' ? romanizationFields : [])], 'response');
-  const result = { failureLevel: 0, flags: [] };
+  const keys = translationKeys(topic);
+  const cjk = language === 'ja' || language === 'zh';
+  assertExactFields(parsed, ['phrases', 'words'], 'response');
   for (const section of ['phrases', 'words']) {
-    if (!Array.isArray(parsed[section]) || parsed[section].length !== english[section].length) {
-      throw new Error(`"${section}" count must match source count ${english[section].length}`);
+    if (!Array.isArray(parsed[section])) throw new Error(`"${section}" must be an array`);
+  }
+  const repairs = [];
+  const romanizationField = language === 'ja' ? ['romanization'] : [];
+  const phraseEntries = entriesByKey(parsed.phrases.map(value => phraseEntry(value, language)), keys.phrases, 'phrases', repairs);
+  const wordEntries = entriesByKey(parsed.words, keys.words, 'words', repairs);
+  const phraseRomanizations = [];
+  const phraseTargets = keys.phrases.map((key, index) => {
+    try {
+      const entry = phraseEntries.get(key);
+      if (entry === undefined) throw new Error('no translation');
+      assertExactFields(entry, ['key', 'text', ...romanizationField], `phrases.${key}`);
+      const target = translatedString(entry.text, `phrases.${key}`);
+      buildCard({ language, target, type: 'phrase', translation: english.phrases[index] });
+      if (cjk && unannotatedHan(target)) {
+        // Interim (owner decision 2026-12-04): a conversation line whose only problem is a missing reading is kept
+        // without that reading, because dropping it would reject the topic; other phrases are dropped.
+        if (!isConversationKey(key)) throw new Error(`phrases.${key} must annotate every Han character`);
+        repairs.push(`phrases.${key} kept without every reading`);
+      }
+      phraseRomanizations[index] = entry.romanization;
+      return target;
+    } catch (error) {
+      repairs.push(`phrases.${key} dropped`); // no error text: logs carry no provider content
+      return null;
+    }
+  });
+  const wordRomanizations = [];
+  const words = keys.words.map((key, index) => {
+    const prefix = `words.${key}`;
+    try {
+      const value = wordEntries.get(key);
+      if (value === undefined) throw new Error('no translation');
+      assertExactFields(value, ['key', 'target', 'partOfSpeech', 'senseKey', 'source', ...romanizationField], prefix);
+      const target = translatedString(value.target, `${prefix}.target`);
+      let partOfSpeech = value.partOfSpeech;
+      if (!PARTS_OF_SPEECH.includes(partOfSpeech)) {
+        const lower = String(partOfSpeech ?? '').trim().toLowerCase();
+        partOfSpeech = PARTS_OF_SPEECH.includes(lower) ? lower : 'other';
+        repairs.push(`${prefix}.partOfSpeech repaired`);
+      }
+      let senseKey = value.senseKey;
+      if (typeof senseKey !== 'string' || senseKey.length > 120 || !SENSE_KEY_PATTERN.test(senseKey)) {
+        senseKey = senseKeySlug(senseKey) || senseKeySlug(english.words[index]) || 'word';
+        repairs.push(`${prefix}.senseKey rebuilt`);
+      }
+      buildCard({ language, target, type: 'word', translation: english.words[index], partOfSpeech, senseKey });
+      wordRomanizations[index] = value.romanization;
+      return { target, partOfSpeech, senseKey, ...(Object.hasOwn(value, 'source') ? { rawSource: value.source } : {}) };
+    } catch (error) {
+      repairs.push(`${prefix} dropped`);
+      return null;
+    }
+  });
+
+  const result = applyTranslationDrops(topic, phraseTargets, words, { phraseRomanizations, wordRomanizations }, language, keys);
+  if (repairs.length) {
+    result.failureLevel = 1;
+    log.warn({ event: 'phrasebook_translation_repair', failureLevel: 1, repairs: repairs.slice(0, 20), count: repairs.length });
+  }
+  return result;
+}
+
+/** Removes dropped entries from the English topic and the translation together, keeping indexes aligned. */
+function applyTranslationDrops(topic, phraseTargets, words, romanizations, language, keys) {
+  const flags = [];
+  const dropped = section => ({ code: 'content-dropped', section, reason: 'invalid-entry' });
+  const phraseMap = new Map(); // original flat phrase index -> kept index
+  const keptPhrases = [];
+  const keepPhrase = index => {
+    phraseMap.set(index, keptPhrases.length);
+    keptPhrases.push(index);
+  };
+  let index = 0;
+  const thingsToSay = topic.thingsToSay.filter(() => {
+    const ok = phraseTargets[index] !== null;
+    if (ok) keepPhrase(index); else flags.push(dropped('thingsToSay'));
+    index++;
+    return ok;
+  });
+  const likelyExchanges = topic.likelyExchanges.map((exchange, exchangeIndex) => ({
+    ...exchange,
+    lines: exchange.lines.map((line, lineIndex) => {
+      const text = line.text.filter((_, option) => {
+        const ok = phraseTargets[index] !== null;
+        if (!ok && option === 0) {
+          throw new ConversationLineError(`likelyExchanges[${exchangeIndex}].lines[${lineIndex}] has no usable translation`);
+        }
+        if (ok) keepPhrase(index); else flags.push(dropped('likelyExchanges'));
+        index++;
+        return ok;
+      });
+      return { ...line, text };
+    }),
+  }));
+  const exampleConversation = topic.exampleConversation.map((line, lineIndex) => {
+    if (phraseTargets[index] === null) {
+      throw new ConversationLineError(`exampleConversation[${lineIndex}] has no usable translation`);
+    }
+    keepPhrase(index++);
+    return line;
+  });
+  if (topic.thingsToSay.length > 0 && thingsToSay.length === 0) flags.push({ code: 'section-missing', section: 'thingsToSay' });
+
+  const keptWords = [];
+  let wordIndex = 0;
+  const families = [];
+  const familyMap = new Map(); // original family index -> kept index, for word-family-merged flags
+  for (const [familyIndex, family] of topic.words.entries()) {
+    const items = [];
+    const entries = [];
+    for (const item of family.items) {
+      const word = words[wordIndex];
+      if (word === null) flags.push(dropped('words'));
+      else { items.push(item); entries.push({ index: wordIndex, word }); }
+      wordIndex++;
+    }
+    if (items.length >= 2) {
+      familyMap.set(familyIndex, families.length);
+      families.push({ ...family, items });
+      keptWords.push(...entries);
+    } else if (items.length === 1) {
+      flags.push({ code: 'content-dropped', section: 'words', reason: 'single-word-family' });
     }
   }
-  result.phrases = parsed.phrases.map((value, index) => {
-    const target = translatedString(value, `phrases[${index}]`);
-    buildCard({ language, target, type: 'phrase', translation: english.phrases[index] });
-    return target;
-  });
-  result.words = parsed.words.map((value, index) => {
-    const prefix = `words[${index}]`;
-    assertExactFields(value, ['target', 'partOfSpeech', 'senseKey', 'source'], prefix);
-    const target = translatedString(value.target, `${prefix}.target`);
-    if (!PARTS_OF_SPEECH.includes(value.partOfSpeech)) {
-      throw new Error(`${prefix}.partOfSpeech must be a supported part of speech`);
+
+  const phrases = keptPhrases.map(original => phraseTargets[original]);
+  const result = { failureLevel: flags.length ? 1 : 0, flags, phrases };
+  result.words = keptWords.map(({ word }, newIndex) => {
+    const { rawSource, ...rest } = word;
+    if (rawSource === undefined) return rest;
+    try {
+      if (!isObject(rawSource)) throw new Error('source must be an object');
+      assertExactFields(rawSource, ['phraseKey', 'surface', 'occurrence'], `words[${newIndex}].source`);
+      const mapped = phraseMap.get(keys.phrases.indexOf(rawSource.phraseKey));
+      if (mapped === undefined) throw new Error('source phrase was dropped or does not exist');
+      const { phraseKey, ...location } = rawSource;
+      const source = validateSourceLocation({ ...location, phraseIndex: mapped }, `words[${newIndex}].source`, phrases);
+      return { ...rest, source };
+    } catch {
+      result.flags.push({ code: 'vocab-source-missing', wordIndex: newIndex, reason: 'unresolved' });
+      result.failureLevel = 1;
+      return rest;
     }
-    if (typeof value.senseKey !== 'string' || value.senseKey.length > 120
-      || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/u.test(value.senseKey)) {
-      throw new Error(`${prefix}.senseKey must be a lowercase kebab-case concept identifier`);
-    }
-    buildCard({
-      language, target, type: 'word', translation: english.words[index],
-      partOfSpeech: value.partOfSpeech, senseKey: value.senseKey,
-    });
-    let source;
-    if (Object.hasOwn(value, 'source')) {
-      try {
-        source = validateSourceLocation(value.source, `${prefix}.source`, result.phrases);
-      } catch {
-        result.flags.push({ code: 'vocab-source-missing', wordIndex: index, reason: 'unresolved' });
-        result.failureLevel = 1;
-      }
-    }
-    return { target, partOfSpeech: value.partOfSpeech, senseKey: value.senseKey, ...(source === undefined ? {} : { source }) };
   });
   if (language === 'ja') {
-    for (const [field, targets, capitalize] of [
-      ['phraseRomanizations', result.phrases, true],
-      ['wordRomanizations', result.words.map(({ target }) => target), false],
+    // Each kept entry's own romanization; a missing or non-Latin one is rebuilt from its readings.
+    for (const [field, kept, targets, supplied, capitalize] of [
+      ['phraseRomanizations', keptPhrases, result.phrases, romanizations.phraseRomanizations, true],
+      ['wordRomanizations', keptWords.map(entry => entry.index), result.words.map(({ target }) => target), romanizations.wordRomanizations, false],
     ]) {
-      const supplied = parsed[field];
-      // A count mismatch makes every index suspect; never attach shifted readings.
-      const aligned = Array.isArray(supplied) && supplied.length === targets.length;
-      if (!aligned) result.failureLevel = 1;
-      result[field] = targets.map((target, index) => {
-        const suppliedValue = aligned && typeof supplied[index] === 'string' && supplied[index].length <= 2000
-          ? supplied[index] : undefined;
-        const normalized = latinRomanization(suppliedValue);
+      result[field] = targets.map((target, keptIndex) => {
+        const value = supplied[kept[keptIndex]];
+        const normalized = latinRomanization(typeof value === 'string' && value.length <= 2000 ? value : undefined);
         if (normalized) return normalized;
         const fallback = japanesePronunciation(parseInlineReading(target).reading, undefined, { capitalize });
         result.failureLevel = 1;
         log.warn({
-          event: 'phrasebook_romanization_fallback', failureLevel: 1, field, index,
-          reason: aligned ? 'invalid_entry' : 'unaligned_array', available: !!fallback,
+          event: 'phrasebook_romanization_fallback', failureLevel: 1, field, index: keptIndex,
+          reason: value === undefined ? 'missing_entry' : 'invalid_entry', available: !!fallback,
         });
         return fallback;
       });
     }
   }
+  result.topic = { ...topic, thingsToSay, likelyExchanges, words: families, exampleConversation };
+  result.familyMap = familyMap;
   return result;
 }
 
@@ -542,6 +759,8 @@ module.exports = {
   combineGenerationAttempts,
   validateGenerationResponse,
   validateTranslationResponse,
+  translationKeys,
+  keyedTranslationTopic,
   assemblePhrasebook,
   flattenTopic,
   LANGUAGES,

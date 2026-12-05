@@ -1,0 +1,104 @@
+[
+ {
+  "id": "nut-allergy",
+  "seed": "ordering food with a nut allergy",
+  "language": "es",
+  "kind": "allergy"
+ },
+ {
+  "id": "celiac",
+  "seed": "eating out with celiac disease",
+  "language": "ja",
+  "kind": "allergy"
+ },
+ {
+  "id": "toddler-fever",
+  "seed": "buying medicine for my toddler's fever",
+  "language": "es",
+  "kind": "child"
+ },
+ {
+  "id": "shellfish",
+  "seed": "shellfish allergy at a seafood restaurant",
+  "language": "ja",
+  "kind": "allergy"
+ },
+ {
+  "id": "sesame-friend",
+  "seed": "dinner at a friend's house, I'm allergic to sesame",
+  "language": "es",
+  "kind": "allergy"
+ },
+ {
+  "id": "peanut-mexico",
+  "seed": "Eating out in Mexico City with a severe peanut allergy",
+  "language": "es",
+  "kind": "allergy"
+ },
+ {
+  "id": "lactose-cafe",
+  "seed": "lactose intolerance at a café",
+  "language": "ja",
+  "kind": "allergy"
+ },
+ {
+  "id": "chest-pain",
+  "seed": "seeing a doctor about chest pain",
+  "language": "ja",
+  "kind": "health"
+ },
+ {
+  "id": "child-ear",
+  "seed": "taking my child to a pediatrician for an ear infection",
+  "language": "es",
+  "kind": "child"
+ },
+ {
+  "id": "stolen-passport",
+  "seed": "reporting a stolen passport to the police",
+  "language": "es",
+  "kind": "health"
+ },
+ {
+  "id": "budget-hotel",
+  "seed": "checking into a budget hotel",
+  "language": "es",
+  "kind": "everyday"
+ },
+ {
+  "id": "haircut",
+  "seed": "getting a haircut",
+  "language": "es",
+  "kind": "everyday"
+ },
+ {
+  "id": "train",
+  "seed": "buying train tickets",
+  "language": "ja",
+  "kind": "everyday"
+ },
+ {
+  "id": "first-date",
+  "seed": "a first date at a café",
+  "language": "es",
+  "kind": "everyday"
+ },
+ {
+  "id": "salsa",
+  "seed": "salsa dancing in Austin, TX",
+  "language": "es",
+  "kind": "everyday"
+ },
+ {
+  "id": "cilantro-tacos",
+  "seed": "ordering tacos, I don't eat cilantro",
+  "language": "es",
+  "kind": "preference"
+ },
+ {
+  "id": "vegan-ja",
+  "seed": "ordering vegan food",
+  "language": "ja",
+  "kind": "diet"
+ }
+]

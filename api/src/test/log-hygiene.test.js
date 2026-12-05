@@ -108,7 +108,7 @@ test('/phrasebook logs lengths and error kinds, never the seed, replies or error
     words: [],
     exampleConversation: [{ speaker: 'partner', text: 'Next?' }, { speaker: 'you', text: 'Me.' }],
   };
-  const translation = { phrases: ['Necesito esto.', '¿Lo tiene?', 'Sí.', '¿Siguiente?', 'Yo.'], words: [] };
+  const translation = { phrases: ['s0|Necesito esto.', 'x0.0.0|¿Lo tiene?', 'x0.1.0|Sí.', 'c0|¿Siguiente?', 'c1|Yo.'], words: [] };
   const request = { seed: SEED, language: 'es', ability: 'basics', answers: {}, checklist: ['Prepare'] };
   const run = (generate, translate) => performPhrasebook(request, { [generationBackendName]: generate, [BACKEND]: translate }, {
     backendName: BACKEND, generationBackendName, generationFallbackBackendName: null, retryDelaysMs: [],

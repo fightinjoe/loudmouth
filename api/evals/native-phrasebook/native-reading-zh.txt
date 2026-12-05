@@ -1,0 +1,4 @@
+READINGS (Mandarin)
+
+- Write the reading of every Chinese character inline, in every line and every word: each hanzi is followed immediately by its tone-marked pinyin in square brackets, 菜[cài]单[dān]. Only hanzi get brackets, never punctuation, numbers or Latin letters.
+- Every hanzi has a reading, and the reading is how the character is read in this word.

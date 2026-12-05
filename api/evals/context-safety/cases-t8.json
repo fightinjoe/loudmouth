@@ -1,0 +1,154 @@
+[
+ {
+  "id": "es-peanut-air-t8",
+  "provenance": "Test 8: questions and draft topics from the /context run with safety section v3 (wider avoid question); answers chosen; topics from the topics call v4",
+  "request": {
+   "seed": "Eating out in Mexico City with a severe peanut allergy",
+   "language": "es",
+   "ability": "basics",
+   "answers": {
+    "Why do you avoid it?": "Allergy: even from air or touch",
+    "What kind of restaurant are you in?": "Traditional Mexican restaurant"
+   },
+   "checklist": []
+  },
+  "draft": [
+   [
+    "Explain my peanut allergy",
+    true
+   ],
+   [
+    "Ask about hidden ingredients",
+    true
+   ],
+   [
+    "Confirm safe preparation",
+    true
+   ],
+   [
+    "Order a safe dish",
+    true
+   ],
+   [
+    "Express gratitude",
+    false
+   ]
+  ]
+ },
+ {
+  "id": "ja-vegan-t8",
+  "provenance": "Test 8: questions and draft topics from the /context run with safety section v3; answers chosen; topics from the topics call v4",
+  "request": {
+   "seed": "ordering vegan food",
+   "language": "ja",
+   "ability": "basics",
+   "answers": {
+    "Why do you avoid it?": "Strict diet (ethics or religion)",
+    "Where are you eating?": "Izakaya"
+   },
+   "checklist": []
+  },
+  "draft": [
+   [
+    "Explain my diet",
+    true
+   ],
+   [
+    "Ask about ingredients",
+    true
+   ],
+   [
+    "Order a dish",
+    true
+   ],
+   [
+    "Ask for substitutions",
+    true
+   ],
+   [
+    "Handle a mix-up",
+    false
+   ],
+   [
+    "Compliment the food",
+    false
+   ]
+  ]
+ },
+ {
+  "id": "es-cilantro-t8",
+  "provenance": "Test 8: Jev class preference, so the production /context prompt; questions and draft topics from that run; answers chosen; topics from the topics call v4",
+  "request": {
+   "seed": "ordering tacos, I don't eat cilantro",
+   "language": "es",
+   "ability": "basics",
+   "answers": {
+    "Where are you ordering your tacos?": "Casual sit-down taquería",
+    "How would you like to handle the cilantro?": "Remove it entirely from all tacos"
+   },
+   "checklist": []
+  },
+  "draft": [
+   [
+    "Greet the vendor",
+    true
+   ],
+   [
+    "Order specific tacos",
+    true
+   ],
+   [
+    "Request no cilantro",
+    true
+   ],
+   [
+    "Choose salsas and toppings",
+    true
+   ],
+   [
+    "Ask about the bill",
+    false
+   ],
+   [
+    "Thank the server",
+    true
+   ]
+  ]
+ },
+ {
+  "id": "es-costa-rica-surf-t8",
+  "provenance": "Test 8: the Costa Rica request; topics from the topics call v4 with the captured /context draft",
+  "request": {
+   "seed": "Surf vacation in Costa Rica",
+   "language": "es",
+   "ability": "basics",
+   "answers": {
+    "What is your current surfing level?": "Intermediate",
+    "Where are you renting or storing your board?": "Local rental shop"
+   },
+   "checklist": []
+  },
+  "draft": [
+   [
+    "Rent a surfboard",
+    true
+   ],
+   [
+    "Book surf lessons",
+    true
+   ],
+   [
+    "Ask about ocean conditions",
+    true
+   ],
+   [
+    "Report lost gear",
+    false
+   ],
+   [
+    "Chat with locals",
+    false
+   ]
+  ]
+ }
+]

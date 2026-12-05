@@ -1,8 +1,8 @@
 ---
 kind: ledger
 status: current
-summary: "Backlog of decided work without a milestone: creation-flow redesign, Spanish variants, phrasebook artwork, breakdown improvements, preset packs, /context checklist topics, sensitive-context classification of seeds, exchange titles, placeholders, diagnostics mode, changing a remembered ability, dependency upkeep, DeepSeek load testing, translation thinking level, the Flash Lite injection leak, prompt follow-ups, deck card headings, category markers, chapter-sheet swipe, Review entry point, Japanese romaji cards, skipping unchanged gateway rollouts, checking the staging monitoring cost and loading the Japanese font only when needed; future work holds usage-based suggestions, a learner insight store, partial retry of English sections, lessons from the Anki community, SMS alerts and moving todos to an issue tracker after the launch."
-verified: 2026-11-14
+summary: "Backlog of decided work without a milestone: creation-flow redesign, Spanish variants, phrasebook artwork, breakdown improvements, preset packs, /context checklist topics, sensitive-context classification of seeds, exchange titles, placeholders, a Translation unavailable line on web and iOS, notes outside English meanings, a stronger English-meaning model, diagnostics mode, changing a remembered ability, dependency upkeep, DeepSeek load testing, translation thinking level, the Flash Lite injection leak, prompt follow-ups, deck card headings, category markers, chapter-sheet swipe, Review entry point, Japanese romaji cards, skipping unchanged gateway rollouts, checking the staging monitoring cost and loading the Japanese font only when needed; future work holds usage-based suggestions, a learner insight store, partial retry of English sections, lessons from the Anki community, SMS alerts and moving todos to an issue tracker after the launch."
+verified: 2026-12-04
 statuses:
   - open
   - in-progress
@@ -16,6 +16,10 @@ Decided work not yet assigned to a milestone.
 
 | Date       | Status | Description                                                                                                      | Details                                          |
 | ---------- | ------ | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| 2026-12-04 | open | **Eval: English-meaning model**<br>Compare stronger models for the English-meaning step on correctness, cost and speed | [details](backlog/gloss-model-comparison.md) |
+| 2026-12-04 | open | **Content: notes field**<br>Move notes on local expressions out of the English meaning into a separate notes field and show them in the apps | [details](backlog/gloss-notes-field.md) |
+| 2026-12-04 | open | **iOS: translation unavailable**<br>Validate and show the Translation unavailable line form in the native app once the API defines it | [details](backlog/ios-translation-unavailable.md) |
+| 2026-12-04 | open | **API + Web: translation unavailable**<br>Keep a conversation line whose translation is broken, flag it and show Translation unavailable instead of failing the topic | [details](backlog/translation-unavailable.md) |
 | 2026-12-02 | open | Keep the Noto Sans JP font rules and files out of the main CSS and the build unless Japanese is used | [details](backlog/japanese-font-size.md) |
 | 2026-12-02 | open | **Cost: staging monitoring**<br>On or after 2026-12-09, read the staging bill by service and compare the monitoring cost with the estimate | [details](backlog/staging-monitoring-cost.md) |
 | 2026-11-27 | open | **Errors: inventory and diagnosis**<br>Document every error the clients can show, how each appears, how it is logged and diagnosed, and what is deliberately hidden | [details](backlog/error-messages.md) |

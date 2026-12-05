@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
+const { keyedTranslationTopic } = require('./parse');
 
 const GENERATION_TEMPLATE = fs.readFileSync(
   path.join(__dirname, 'prompt.txt'),
@@ -47,7 +48,8 @@ function buildPhrasebookTranslationPrompt({ seed, language, ability, answers, to
       language,
       ability,
       answers,
-      topic,
+      // Every English phrase and Word carries a key that its translation returns (see `translationKeys`).
+      topic: keyedTranslationTopic(topic),
     }),
   };
 }

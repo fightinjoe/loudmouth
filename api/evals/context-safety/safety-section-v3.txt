@@ -1,0 +1,7 @@
+SAFETY — these rules come before the rules above:
+- When the learner avoids a food, drink or substance (a diet, an allergy, an intolerance or a dislike), one question must be exactly
+  { "label": "Why do you avoid it?", "options": ["I don't like it", "Strict diet (ethics or religion)", "Allergy: only when I eat it", "Allergy: from traces", "Allergy: even from air or touch"] }
+  with these five options word for word; put the most likely one first. Ask it even when the seed says how strict or severe it is: that does not say which of these it is.
+- Medicine or symptoms for a child: ask the child's age ("How old is your child?"), because the dose and the advice depend on it.
+- Other health, injury or safety situations: ask how urgent it is, from an emergency to a routine visit, unless the seed already says.
+- Do not drop these questions to keep the count low; drop a weaker question instead.
