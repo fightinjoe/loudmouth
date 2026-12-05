@@ -3,7 +3,7 @@ kind: ledger
 status: current
 summary: Status of every HTML study in explorations/ — open, adopted into the app, or superseded.
 sources: [explorations]
-verified: 2026-11-13
+verified: 2026-12-04
 statuses: [open, adopted, superseded]
 ---
 
@@ -13,7 +13,7 @@ One row per study in `explorations/`; the study itself is the record. Status liv
 
 | Date | Status | Description | Details |
 |---|---|---|---|
-| 2026-11-12 | adopted | Phrasebook organization: category landing with chapter sheets (iteration 6). Live reference for the web [phrasebook view](../design.md#phrasebook-view); whole-exchange saving in it is an unimplemented proposal. | [study](../../explorations/phrasebook-organization/PHRASEBOOK_ORGANIZATION.html) |
+| 2026-11-12 | superseded | Phrasebook organization: category landing with chapter sheets (iteration 6). Replaced on web by category tabs from the owner's Figma refinements; the iOS port still follows it. Whole-exchange saving in it is an unimplemented proposal. | [study](../../explorations/phrasebook-organization/PHRASEBOOK_ORGANIZATION.html) |
 | 2026-11-13 | superseded | Phrasebook creation: visual direction for guided creation inside the action pane (iteration 2, B/C/D treatments). Replaced by the Figma design of [guided creation](../design.md#guided-creation). | [study](../../explorations/phrasebook-creation/PHRASEBOOK_CREATION.html) |
 | 2026-10-20 | open | Mascot: three pixel-art character candidates (iteration 4). | [study](../../explorations/mascot/MASCOT_EXPLORATION.html) |
 | 2026-09-26 | superseded | Starred access: a Starred tab among a phrasebook's conversation tabs. Replaced by the Starred card and chapter in the phrasebook view. | [study](../../explorations/starred-access/STARRED_ACCESS.html) |

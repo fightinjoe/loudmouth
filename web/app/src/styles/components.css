@@ -34,13 +34,13 @@
 
 
 /* ── Edit mode reorder handle ── */
-/* A right-side lane reaches either speaker's reorder grip while leaving the
-   rest of the topic page available for native vertical scrolling. */
+/* A right-side lane below the pinned bar and tabs reaches every row's grip,
+   leaving the rest of the page available for native vertical scrolling. */
 #reorder-handle {
   position: absolute;
-  top: 0;
+  top: calc(var(--phrasebook-titlebar-height) + var(--phrasebook-tabs-height));
   right: 0;
-  bottom: 84px;
+  bottom: 0;
   width: 32%;
   z-index: 50;
   pointer-events: none;
@@ -129,31 +129,64 @@ ruby {
   ruby-position: over;
 }
 
-.card-term[data-has-ruby] .card-term-reading {
-  display: none;
-}
-
 .card-row-wrapper {
   position: relative;
 }
 
-.card-row-wrapper[data-option-separator] {
+/* A group of cards reads as one rounded block split by hairline gaps. */
+.card-stack {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-}
-
-.deck-view-list > .card-row-wrapper + .card-row-wrapper {
-  margin-top: 8px;
+  gap: 3px;
+  overflow: hidden;
+  border-radius: 20px;
 }
 
 .card-row {
   position: relative;
   z-index: 1;
-  padding: 16px 16px 10px;
+  gap: 6px;
+  padding: 20px 16px 10px 20px;
   border: 0;
-  border-radius: 16px;
-  background: hsl(var(--gray-50));
+  background: var(--textbook-card);
+  transition: transform 250ms ease;
+}
+
+.card-row[data-dragging] {
+  transition: none;
+}
+
+/* Conversation sides are told apart by the edge alone: partner left, learner right. */
+[data-speaker="partner"] > .card-row,
+.card-turn[data-speaker="partner"] .card-row {
+  border-left: 3px solid var(--textbook-speaker-edge);
+}
+
+[data-speaker="you"] > .card-row,
+.card-turn[data-speaker="you"] .card-row {
+  border-right: 3px solid var(--textbook-speaker-edge);
+}
+
+.card-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* The star tray sits under the row; a left swipe or keyboard focus slides the row aside. */
+.card-row-tray {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  justify-content: center;
+  width: var(--card-tray-width);
+  background: var(--textbook-blue-soft);
+}
+
+.card-row-wrapper--swiped .card-row,
+.card-row-wrapper:has(.card-row-tray :focus-visible) .card-row {
+  transform: translateX(calc(-1 * var(--card-tray-width)));
 }
 
 #content-pane[data-edit-mode] .card-row {
@@ -184,11 +217,11 @@ ruby {
 
 .card-term-english {
   min-width: 0;
-  padding-right: 32px;
   color: var(--fg-caption);
-  font-family: var(--font-family-manrope);
+  font-family: var(--font-family-translation);
   font-size: 18px;
-  font-weight: 400;
+  font-style: italic;
+  font-weight: 300;
   line-height: 22px;
   letter-spacing: 0;
   overflow-wrap: anywhere;
@@ -202,38 +235,38 @@ ruby {
 }
 
 .card-term-definition {
-  margin-top: 2px;
-  padding-right: 32px;
+  min-width: 0;
   color: var(--fg-caption);
-  font-family: var(--font-family-manrope);
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 1.5;
+  font-family: var(--font-family-translation);
+  font-size: 14px;
+  font-weight: 300;
+  line-height: 20px;
   overflow-wrap: anywhere;
 }
 
+/* Response options share a side; the "or" is kept for assistive technology only. */
 .card-option-separator {
-  color: var(--fg-caption);
-  font-family: var(--font-family-manrope);
-  font-size: 14px;
-  line-height: 16px;
-  text-align: center;
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
-/* The exact Figma star paths live in src/icons. The 24px glyph is centered
-   inside a 44px target pinned ten pixels from the card's visible edges. */
-.card-star {
-  position: absolute;
-  top: 0;
-  right: 0;
+.card-speak {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   padding: 0;
-  background: none;
   border: 0;
-  color: hsl(var(--gray-200));
+  border-radius: 50%;
+  background: transparent;
+  color: var(--textbook-icon);
+}
+
+.card-star {
+  color: var(--textbook-blue);
 }
 
 .card-star .icon {
@@ -242,22 +275,18 @@ ruby {
   height: 24px;
 }
 
-.card-star[data-selected="true"] {
-  color: var(--accent);
+/* Starred rows are tinted wherever they appear, except in the Starred list itself. */
+.card-row-wrapper:has(.card-star[data-selected="true"]) .card-row {
+  background: var(--textbook-blue-soft);
 }
 
-#content-pane[data-edit-mode] .card-star {
+.card-stack--starred .card-row-wrapper .card-row {
+  background: var(--textbook-card);
+}
+
+#content-pane[data-edit-mode] .card-speak,
+#content-pane[data-edit-mode] .card-row-tray {
   display: none;
-}
-
-
-/* Browse rows retain live membership selection colors without rerendering. */
-.deck-view-list .card-row:has(.card-star[data-selected="true"]) {
-  background: var(--bg-blue-tint);
-}
-
-.deck-view-list [data-speaker="you"] .card-row:has(.card-star[data-selected="true"]) {
-  background: var(--bg-speaker);
 }
 
 .deck-view-empty {
@@ -677,36 +706,8 @@ ruby {
 }
 
 
-/* ── Legacy grouped list for browse/system modes ── */
+/* ── Language browse lists ── */
 
 .deck-view-section-header {
-  padding: 16px 20px 6px;
-}
-
-.card-group {
-  flex-shrink: 0;
-}
-
-.card-group-rows {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.deck-view-list .card-row-wrapper[data-speaker] {
-  width: 89%;
-}
-
-.deck-view-list .card-row-wrapper[data-speaker="you"] {
-  align-self: flex-end;
-  margin-left: auto;
-}
-
-.deck-view-list .card-row-wrapper[data-speaker="partner"] {
-  align-self: flex-start;
-  margin-right: auto;
-}
-
-.deck-view-list [data-speaker="you"] .card-row {
-  background: hsl(var(--gray-100));
+  padding: 16px 0 6px;
 }

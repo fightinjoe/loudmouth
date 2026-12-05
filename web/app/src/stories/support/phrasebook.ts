@@ -1,40 +1,37 @@
 import { expect, waitFor } from 'storybook/test';
-import type { StarredTab } from '../../js/phrasebook-chapters';
+import type { TabKey } from '../../js/phrasebook-tabs';
 import { getScenario } from './scenario';
 
-/** Production content owner with a stored or preview phrasebook landing mounted. */
-export async function phrasebookLanding(): Promise<HTMLElement> {
+/** Production content owner with a stored phrasebook's tabbed page mounted. */
+export async function phrasebookPage(): Promise<HTMLElement> {
   let reader: HTMLElement | null = null;
   await waitFor(() => {
     reader = getScenario().root.querySelector<HTMLElement>('#content-pane [data-region="textbook-reader"]');
-    expect(reader?.querySelector('.chapter-card')).toBeTruthy();
+    expect(reader?.querySelector('[data-region="deck-tabs"] .book-tab')).toBeTruthy();
   });
   return reader!;
 }
 
-/** The visible (non-inert) page of the open chapter sheet. */
-export function activeChapterPage(): HTMLElement {
-  const page = getScenario().root.querySelector<HTMLElement>('[data-region="chapter-pager"] .chapter-page:not([inert])');
-  if (!page) throw new Error('No open chapter page');
+/** The tab button for one category (or Starred) in the sticky tab bar. */
+export function tabButton(tab: TabKey): HTMLElement {
+  const button = getScenario().root.querySelector<HTMLElement>(`#content-pane .book-tab[data-tab="${tab}"]`);
+  if (!button) throw new Error(`No ${tab} tab`);
+  return button;
+}
+
+/** The page CSS shows: the one matching the reader's data-active-tab. */
+export function activePage(): HTMLElement {
+  const reader = getScenario().root.querySelector<HTMLElement>('#content-pane [data-region="textbook-reader"]');
+  const page = reader?.querySelector<HTMLElement>(`.book-page[data-tab="${reader.dataset.activeTab}"]`);
+  if (!page) throw new Error('No active phrasebook page');
   return page;
 }
 
-/** Waits until the chapter sheet is open and settled (its slide transition ends). */
-export async function settledChapterSheet(): Promise<HTMLElement> {
-  const { root } = getScenario();
-  await waitFor(() => {
-    expect(root.querySelector('#content-pane')).toHaveAttribute('data-chapter-open');
-    const sheet = root.querySelector<HTMLElement>('[data-region="chapter-sheet"]')!;
-    expect(getComputedStyle(sheet).transform).toBe('none');
-  });
-  return activeChapterPage();
-}
-
-/** Opens a chapter ("category:<c>", "starred" or a collection) through the production
- * transition. Journeys that test the opening controls click them instead. */
-export async function openChapter(chapterKey: string, tab?: StarredTab): Promise<HTMLElement> {
-  await phrasebookLanding();
-  getScenario().app.ui.transition('content/open-chapter', { chapterKey, ...(tab ? { tab } : {}) });
-  await waitFor(() => expect(getScenario().app.ui.get('content').chapterKey).toBe(chapterKey));
-  return settledChapterSheet();
+/** Selects a tab through the production content/set-tab transition and waits for its page.
+ * Journeys that test the tab bar click or key through it instead. */
+export async function openTab(tab: TabKey): Promise<HTMLElement> {
+  const reader = await phrasebookPage();
+  getScenario().app.ui.transition('content/set-tab', { tab });
+  await waitFor(() => expect(reader).toHaveAttribute('data-active-tab', tab));
+  return activePage();
 }

@@ -2,20 +2,20 @@ import type { Meta, StoryObj } from '@storybook/html-vite';
 import { updateDeckName, updateDeckReadingDisplay } from '../../js/db';
 import { appStory, logScenarioEvent, type ScenarioOptions } from '../support/scenario';
 import { LONG_TITLE } from '../support/fixtures';
-import { openChapter } from '../support/phrasebook';
+import { openTab } from '../support/phrasebook';
 
 const meta = {
   title: 'Compositions/Responsive', tags: ['autodocs'], argTypes: {},
-  parameters: { layout: 'fullscreen', docs: { description: { component: 'src/styles/components.css (#app-shell), textbook-content.css and textbook-navigation.css under src/panes/app.ts: mountApp. Native production widths, the fixed title layer, the in-pane chapter sheet and independent scroll containers; no scaled screenshots or cloned templates. Viewport globals set Canvas dimensions. Language and reading specimens open the Key phrases chapter, where readings render. Browser zoom and physical accessibility text sizing still need device review.' } } },
+  parameters: { layout: 'fullscreen', docs: { description: { component: 'src/styles/components.css (#app-shell), textbook-content.css and textbook-navigation.css under src/panes/app.ts: mountApp. Native production widths, the fixed title layer, the sticky category tabs and independent scroll containers; no scaled screenshots or cloned templates. Viewport globals set Canvas dimensions. Language and reading specimens open the Phrases tab, where phrase readings render. Browser zoom and physical accessibility text sizing still need device review.' } } },
 } satisfies Meta;
 export default meta;
 type Story = StoryObj<typeof meta>;
 function scene(viewport: string, options: ScenarioOptions = {}): Story {
   return { ...appStory({ library: 'single', initial: 'textbook', ...options }), globals: { viewport: { value: viewport, isRotated: false } } };
 }
-// Readings render on card rows, which live in the open chapter sheet.
-function chapterScene(viewport: string, options: ScenarioOptions = {}): Story {
-  return { ...scene(viewport, options), play: async () => { await openChapter('category:phrases'); } };
+// Phrase readings render on the Phrases tab.
+function phrasesScene(viewport: string, options: ScenarioOptions = {}): Story {
+  return { ...scene(viewport, options), play: async () => { await openTab('phrases'); } };
 }
 export const Narrow = scene('narrow');
 export const Mobile = scene('mobile');
@@ -34,12 +34,12 @@ export const EnlargedText: Story = {
   } }),
   parameters: { docs: { description: { story: '125% root-font specimen with long persisted title. This changes the root font only, preserving component rules; fixed-pixel text does not scale, so this is not a claim of full browser-zoom or OS Dynamic Type coverage.' } } },
 };
-export const JapaneseNative = chapterScene('mobile', { lang: 'ja' });
-export const JapaneseRomanized = chapterScene('mobile', { lang: 'ja', setup: async ({ deck }) => { await updateDeckReadingDisplay(deck!.id, 'romanization'); } });
-export const ChineseRuby = chapterScene('mobile', { lang: 'zh' });
-export const CzechDiacritics = chapterScene('narrow', { lang: 'cs' });
-export const UkrainianCyrillic = chapterScene('narrow', { lang: 'uk' });
-export const Spanish = chapterScene('mobile', { lang: 'es' });
+export const JapaneseNative = phrasesScene('mobile', { lang: 'ja' });
+export const JapaneseRomanized = phrasesScene('mobile', { lang: 'ja', setup: async ({ deck }) => { await updateDeckReadingDisplay(deck!.id, 'romanization'); } });
+export const ChineseRuby = phrasesScene('mobile', { lang: 'zh' });
+export const CzechDiacritics = phrasesScene('narrow', { lang: 'cs' });
+export const UkrainianCyrillic = phrasesScene('narrow', { lang: 'uk' });
+export const Spanish = phrasesScene('mobile', { lang: 'es' });
 export const ReducedMotion: Story = {
   ...scene('mobile'),
   parameters: { docs: { description: { story: 'Use the actual browser/system reduced-motion setting. Details and reorder transitions honor it; action sheets retain their current animation. No production animation styles are overridden.' } } },

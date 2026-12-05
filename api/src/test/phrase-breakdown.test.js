@@ -448,6 +448,142 @@ test('validates required Word sense, reading, and exact field boundaries', () =>
   }
 });
 
+test('omits absent, null, and empty grammar and examples instead of emitting empty keys', () => {
+  const body = request('es', 'Hola', 'Hello');
+  for (const extras of [{}, { grammar: null, examples: null }, { examples: [] }]) {
+    const result = validatePhraseBreakdownResponse(JSON.stringify({
+      chunks: [{ ...chunk('Hola'), ...extras }],
+    }), body);
+    assert.equal(Object.hasOwn(result.chunks[0], 'grammar'), false);
+    assert.equal(Object.hasOwn(result.chunks[0], 'examples'), false);
+  }
+});
+
+test('returns grammar and examples on the validated wire response and drops Spanish example readings', async () => {
+  const body = request('es', 'Quiero café', 'I want coffee');
+  const grammar = { name: 'querer + noun', note: 'Querer takes the wanted thing as a direct object.' };
+  const res = makeRes();
+  await handlePhraseBreakdown({ body }, res, {
+    [BACKEND]: async () => reply({
+      chunks: [{
+        ...chunk('Quiero café'),
+        grammar,
+        examples: [
+          { text: 'Quiero agua.', translation: 'I want water.', reading: [['Quiero agua.', null]] },
+          { text: 'Quiero un té.', translation: 'I want a tea.', romanization: ' Quiero  un té. ' },
+        ],
+      }],
+    }),
+  });
+
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body.chunks[0].grammar, grammar);
+  assert.deepEqual(res.body.chunks[0].examples, [
+    { text: 'Quiero agua.', translation: 'I want water.' },
+    { text: 'Quiero un té.', translation: 'I want a tea.', romanization: 'Quiero un té.' },
+  ]);
+});
+
+test('requires headword-aligned readings for Japanese examples and derives their romanization', async () => {
+  const body = request('ja', '猫です', 'It is a cat');
+  const reading = [['犬', 'いぬ'], ['です', null]];
+  const example = (fields) => ({ text: '犬です', translation: 'It is a dog', reading, ...fields });
+  const res = makeRes();
+  await handlePhraseBreakdown({ body }, res, {
+    [BACKEND]: async () => reply({ chunks: [{ ...chunk('猫です'), examples: [example()] }] }),
+  });
+
+  assert.equal(res.statusCode, 200);
+  assert.deepEqual(res.body.chunks[0].examples, [
+    { text: '犬です', translation: 'It is a dog', reading, romanization: 'inudesu' },
+  ]);
+
+  for (const [invalid, expected] of [
+    [example({ reading: undefined }), /examples\[0\]\.reading is required/],
+    [example({ reading: [['犬', 'いぬ']] }), /examples\[0\]\.reading bases must concatenate/],
+    [example({ text: '犬[いぬ]です', reading: [['犬[いぬ]です', null]] }), /inline reading notation/],
+  ]) {
+    const dropped = [];
+    const result = validatePhraseBreakdownResponse(JSON.stringify({
+      chunks: [{ ...chunk('猫です'), examples: [invalid] }],
+    }), body, dropped);
+    assert.equal(Object.hasOwn(result.chunks[0], 'examples'), false);
+    assert.equal(dropped.length, 1);
+    assert.match(dropped[0], expected);
+  }
+});
+
+test('drops only the malformed grammar or examples and keeps the analysis and the valid examples', () => {
+  const body = request('es', 'Hola!', 'Hello!');
+  const example = (text) => ({ text, translation: `Means ${text}` });
+  const grammar = { name: 'greeting', note: 'A fixed greeting.' };
+  const punctuation = {
+    text: '!', gloss: '', role: '', explanation: '', equivalentWordIndex: null, words: [],
+  };
+  const validate = (extras, chunks = [{ ...chunk('Hola'), ...extras }, punctuation]) => {
+    const dropped = [];
+    const result = validatePhraseBreakdownResponse(JSON.stringify({ chunks }), body, dropped);
+    return { chunk: result.chunks[0], dropped };
+  };
+
+  for (const [extras, kept, expected] of [
+    [{ examples: ['a', 'b', 'c', 'd', 'e'].map(example) }, ['a', 'b', 'c', 'd'], /examples\[4\] exceeds the limit of 4/],
+    [{ examples: [example('Hola a todos'), example('Hola a todos')] }, ['Hola a todos'], /examples\[1\]\.text duplicates/],
+    [{ examples: [{ ...example('Hola a todos'), note: 'extra' }, example('Buenas')] }, ['Buenas'], /examples\[0\]\.note is not allowed/],
+    [{ examples: [{ text: 'Hola a todos' }] }, undefined, /examples\[0\]\.translation must be a nonblank string/],
+    [{ examples: 'Hola a todos' }, undefined, /examples must be null or an array/],
+  ]) {
+    const result = validate(extras);
+    assert.deepEqual(result.chunk.examples?.map(({ text }) => text), kept);
+    assert.equal(result.dropped.length, 1);
+    assert.match(result.dropped[0], expected);
+  }
+
+  for (const [extras, expected] of [
+    [{ grammar: { ...grammar, name: ' ' } }, /grammar\.name must be a nonblank string/],
+    [{ grammar: { ...grammar, level: 'A1' } }, /grammar\.level is not allowed/],
+    [{ grammar: 'greeting' }, /grammar must be an object or null/],
+  ]) {
+    const result = validate({ ...extras, examples: [example('Buenas')] });
+    assert.equal(Object.hasOwn(result.chunk, 'grammar'), false);
+    assert.deepEqual(result.chunk.examples, [example('Buenas')]);
+    assert.match(result.dropped[0], expected);
+  }
+
+  const result = validate({}, [chunk('Hola'), { ...punctuation, grammar, examples: [example('Hola a todos')] }]);
+  assert.equal(result.chunk.text, 'Hola');
+  assert.deepEqual(result.dropped.map((reason) => reason.replace(/^chunks\[\d+\] /, '')), [
+    'is punctuation-only, so its grammar was dropped',
+    'is punctuation-only, so its examples was dropped',
+  ]);
+});
+
+test('serves an analysis whose examples were all dropped and logs only their count', async () => {
+  const body = request('ja', '猫です', 'It is a cat');
+  const lines = [];
+  const original = { warn: console.warn, log: console.log };
+  console.warn = (line) => lines.push(line);
+  console.log = (line) => lines.push(line);
+  const res = makeRes();
+  try {
+    await handlePhraseBreakdown({ body }, res, {
+      [BACKEND]: async () => reply({
+        chunks: [{ ...chunk('猫です'), examples: [{ text: '犬です', translation: 'It is a dog' }] }],
+      }),
+    });
+  } finally {
+    Object.assign(console, original);
+  }
+  assert.equal(res.statusCode, 200);
+  assert.equal(Object.hasOwn(res.body.chunks[0], 'examples'), false);
+  const events = lines.map((line) => JSON.parse(line));
+  assert.deepEqual(
+    events.find((event) => event.event === 'breakdown_extras_dropped'),
+    { severity: 'WARNING', event: 'breakdown_extras_dropped', route: 'phrase-breakdown', llm: BACKEND, count: 1, failureLevel: 1 },
+  );
+  assert.equal(events.find((event) => event.event === 'usage').failureLevel, 1);
+});
+
 test('calls one provider, preserves request evidence, validates the final v2 wire response, and reports usage', async () => {
   const body = request('cs', '  Děkuji. ', 'Thank you.', {
     source: { ref: { cardId: 'phrase-card', occurrenceId: 'phrase-occurrence' } },

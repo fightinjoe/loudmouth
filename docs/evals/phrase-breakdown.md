@@ -3,7 +3,7 @@ kind: guide
 status: current
 summary: "Phrase-breakdown prompt evaluation: the paid Node runner in api/evals, its fixtures, review workflow and priorities."
 sources: [api/evals/scripts/eval-phrase-breakdown.js, api/evals/fixtures/phrase-breakdown.json, api/src/phrase-breakdown/prompt.txt]
-verified: 2026-11-12
+verified: 2026-12-05
 ---
 
 # Phrase-breakdown evaluation methodology
@@ -26,15 +26,23 @@ node --env-file=api/.env api/evals/scripts/eval-phrase-breakdown.js
 node --env-file=api/.env api/evals/scripts/eval-phrase-breakdown.js \
   --prompt=/tmp/phrase-breakdown-v2-candidate.txt --repetitions=3
 
+# A follow-up round of a revised candidate only, compared with an earlier artifact's production records
+node --env-file=api/.env api/evals/scripts/eval-phrase-breakdown.js \
+  --prompt=/tmp/phrase-breakdown-v2-candidate.txt --candidate-only --repetitions=3
+
 # One fixture; Luna uses the existing chatgpt registry key
 node --env-file=api/.env api/evals/scripts/eval-phrase-breakdown.js \
   --case=ja-meat-fish --backend=chatgpt
+
+# Any OpenRouter model, without a production adapter (eval only; default reasoning, no JSON mode)
+node --env-file=api/.env api/evals/scripts/eval-phrase-breakdown.js \
+  --openrouter-model=openai/gpt-5.6-luna --repetitions=3
 
 # Replay a newly saved current-contract result without model calls or revalidation
 node api/evals/scripts/eval-phrase-breakdown.js --replay=/path/to/current-run.json
 ```
 
-Use `--verbose` for roles, explanations, provenance, and review questions. `--fixtures=PATH` selects another JSON fixture array; `--out=PATH` chooses a new artifact path and refuses overwrites. Without `--prompt`, only production is run. Candidate comparisons always use the production prompt as their reference and alternate production/candidate order by repetition; this reduces fixed ordering bias, not all temporal or provider variation. No temperature/seed control is currently supplied by this runner.
+Use `--verbose` for roles, explanations, provenance, and review questions. `--fixtures=PATH` selects another JSON fixture array; `--out=PATH` chooses a new artifact path and refuses overwrites. Without `--prompt`, only production is run. Candidate comparisons always use the production prompt as their reference and alternate production/candidate order by repetition; this reduces fixed ordering bias, not all temporal or provider variation. No temperature/seed control is currently supplied by this runner. `--reasoning=minimal` or `low` lowers thinking for the Gemini backends and `--openrouter-model`; Vertex rejects `minimal` for Gemini 3.8 Flash, whose lowest level is `low`. Cost uses the provider's reported charge when it gives one (OpenRouter) and the list rates in `api/src/pricing.js` otherwise; reasoning-token counts are saved beside usage. The latest [model comparison](results/2026-12-05-breakdown-model-comparison.md) used these options.
 
 The current contract has nested `chunks[].words`, explicit `equivalentWordIndex`, dictionary-aligned structured readings, and production source-span assembly. Retired output formats and frozen experimental baseline overrides are not supported.
 
@@ -61,7 +69,7 @@ In order:
 5. Useful dictionary-form Words with consistent part of speech and canonical sense keys. Missing secondary vocabulary is less serious than broken segmentation or fabricated source evidence.
 6. Accurate contextual meanings, dictionary-aligned readings, and grammatical explanations. Avoid unsupported exhaustive lists, conflicting literal/contextual glosses, and context-insensitive dictionary sense inventories.
 
-No Pattern section is generated. Local grammar belongs in chunk explanations; a separate on-demand Grammar feature is deferred. No automatic second model call or grammar fan-out is part of this flow.
+Each chunk may carry an optional grammar note and one or two example sentences, generated in the same call ([adopted 2026-12-05](results/2026-12-05-breakdown-grammar-examples.md)); the CLI prints them under the chunk and lists any it dropped as invalid. A separate on-demand Grammar feature, a second model call and grammar fan-out are not part of this flow.
 
 ## Fixtures and artifacts
 

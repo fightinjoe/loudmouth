@@ -3,14 +3,14 @@ kind: spec
 status: current
 summary: Native iOS client — current state, LoudmouthCore package, SwiftData library store, protected request layer, Pane Protocol mapping, and intentional differences from web.
 sources: [ios/LoudmouthCore/Sources/LoudmouthCore, ios/Loudmouth/LoudmouthApp.swift, ios/Loudmouth/App, ios/Loudmouth/Persistence, ios/Loudmouth/Services, ios/Loudmouth/Screens, ios/Loudmouth/Components]
-verified: 2026-12-01
+verified: 2026-12-04
 ---
 
 # iOS architecture
 
 ## Current state
 
-The native iOS app (`ios/Loudmouth/`) is a SwiftUI port of the web experience: guided creation, the phrasebook landing and chapter sheets, phrase breakdown, stars and starred Review, phrasebook settings and JSON export, and language browsing. Behavior is owned by the web [design](../design.md), [journeys](../journeys.md) and [card schema](../card-schema.md); this page owns only how iOS implements them and where it [differs on purpose](#intentional-differences-from-web). The feature set is exactly the web one ([decision](../decisions.md), 2026-11-17): there is no backup export or restore, card-batch import, card editing or Translation action. The app target has not yet been compiled with full Xcode or run ([known gaps](development.md#known-gaps)); the port and its device acceptance are tracked in [iOS port](../todo/busy-beetle/ios-port.md).
+The native iOS app (`ios/Loudmouth/`) is a SwiftUI port of the web experience: guided creation, the phrasebook landing and chapter sheets, phrase breakdown, stars and starred Review, phrasebook settings and JSON export, and language browsing. Behavior is owned by the web [design](../design.md), [journeys](../journeys.md) and [card schema](../card-schema.md); this page owns only how iOS implements them and where it [differs on purpose](#intentional-differences-from-web). The web phrasebook has since replaced the landing and chapter sheets with category tabs, speak buttons on cards and a tap-to-open breakdown, the breakdown gained optional grammar and examples, and the empty web home screen became one speech bubble over a single **Create phrasebook** button without example situations; iOS still implements the earlier landing, chapter sheets, long press and drifting example situations. The feature set is exactly the web one ([decision](../decisions.md), 2026-11-17): there is no backup export or restore, card-batch import, card editing or Translation action. The app target has not yet been compiled with full Xcode or run ([known gaps](development.md#known-gaps)); the port and its device acceptance are tracked in [iOS port](../todo/busy-beetle/ios-port.md).
 
 ## Source layout
 
@@ -23,7 +23,7 @@ The native iOS app (`ios/Loudmouth/`) is a SwiftUI port of the web experience: g
 | `ios/Loudmouth/Screens` | One folder per pane content: Root, Navigation, Phrasebook, LanguageBrowse, Breakdown, Creation, Review, Settings. |
 | `ios/Loudmouth/Components` | Shared views: card rows with source context and wrapping ruby text, the wrapping `FlowLayout` used by card rows, breakdown and Review, and language display names. |
 
-Core mirrors the TypeScript sources rather than replacing them: `api/src/schema/index.ts` for content types and validation, `web/app/src/js/db.ts` and `web/app/src/js/library-types.ts` for the library, `web/app/src/js/phrasebook-chapters.ts` for chapters and `web/app/src/js/phrase-breakdown.ts` for breakdown requests. Generated conformance fixtures hold the validators to the TypeScript results. Text comparisons in Core use exact UTF-16 code units, as JavaScript does, not Swift's canonical string equality; spans and lengths are UTF-16 offsets.
+Core mirrors the TypeScript sources rather than replacing them: `api/src/schema/index.ts` for content types and validation, `web/app/src/js/db.ts` and `web/app/src/js/library-types.ts` for the library, the web chapter model (since replaced on web by the tab model in `web/app/src/js/phrasebook-tabs.ts`) for chapters and `web/app/src/js/phrase-breakdown.ts` for breakdown requests. Generated conformance fixtures hold the validators to the TypeScript results. Text comparisons in Core use exact UTF-16 code units, as JavaScript does, not Swift's canonical string equality; spans and lengths are UTF-16 offsets. Core's breakdown validator (`ios/LoudmouthCore/Sources/LoudmouthCore/Schema/BreakdownValidation.swift`) still allows only the earlier chunk fields, so it rejects the breakdowns the API now returns with `grammar` or `examples` ([phrase breakdown API](../api/phrase-breakdown.md#known-implementation-gaps)).
 
 ## Library storage
 

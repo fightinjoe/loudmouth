@@ -39,6 +39,8 @@ interface DeckSettingsOperations {
   updateDeckReadingDisplay(deckId: string, readingDisplay: ReadingDisplay): Promise<void>;
   deleteDeck(deckId: string): Promise<void>;
   exportJson(): void;
+  /** Closes settings and puts the phrasebook's cards into reorder mode. */
+  reorderCards(): void;
 }
 
 export type DeckSettingsChange =
@@ -75,6 +77,9 @@ function renderBody({ name, mode, order, readingDisplay }: DeckSettingsState): s
         ${escapeHTML(READING_DISPLAY_LABELS[readingDisplay])}
         ${icon("next", { size: "sm", className: "deck-settings-chevron" })}
       </span>
+    </div>
+    <div class="deck-settings-row flex items-center justify-between tappable" id="ds-reorder-row">
+      <span class="deck-settings-label text-body1 font-medium fg-body">Reorder cards</span>
     </div>
     <div class="deck-settings-row flex items-center justify-between tappable" id="ds-export-row">
       <span class="deck-settings-label text-body1 font-medium fg-body">Export JSON</span>
@@ -169,6 +174,10 @@ export function openDeckSettings(
       state.readingDisplay = readingDisplay;
       onChanged({ readingDisplay });
       rerender();
+    });
+
+    panel.querySelector<HTMLElement>("#ds-reorder-row")?.addEventListener("click", () => {
+      if (!disposed) operations.reorderCards();
     });
 
     panel.querySelector<HTMLElement>("#ds-export-row")?.addEventListener("click", () => {

@@ -6,8 +6,8 @@ import { isStoredDeck } from "./content-pane";
 
 export interface RegisterCardActionsOptions {
   host: AppHost;
-  rootEl: HTMLElement;
   isEdit: () => boolean;
+  resetReveal: () => void;
 }
 
 function messageFrom(error: unknown): string {
@@ -30,8 +30,8 @@ function setStarPending(element: HTMLElement, cardId: string, pending: boolean):
   contentRoot(element)?.querySelectorAll<HTMLButtonElement>(".card-star[data-card-id]")
     .forEach((button) => {
       if (button.dataset.cardId !== cardId) return;
-      // Native disabled blurs the focused star before collection reconciliation
-      // can move focus to its successor (or the previous topic on the last star).
+      // Native disabled blurs the focused star before reconciliation can move
+      // focus to its successor (or the Starred page on the last star).
       button.disabled = pending && button !== document.activeElement;
       if (pending) {
         button.setAttribute("aria-busy", "true");
@@ -44,7 +44,7 @@ function setStarPending(element: HTMLElement, cardId: string, pending: boolean):
 }
 
 export function registerCardActions(
-  { host, rootEl, isEdit }: RegisterCardActionsOptions,
+  { host, isEdit, resetReveal }: RegisterCardActionsOptions,
 ): () => void {
   const { ui, delegate } = host;
   if (!delegate) throw new Error("Content card actions require an event delegate");
@@ -60,10 +60,12 @@ export function registerCardActions(
     return ui.get("content").cards.find((entry) => entry.key === entryKey);
   }
 
-  function openDetails(element: HTMLElement): void {
-    if (isEdit() || ui.get("action") || ui.get("details")) return;
-    const entry = entryFor(element);
-    if (entry?.card.type !== "phrase") return;
+  /** Phrases use their pronunciation, Words their headword, Chunks the full preserved source. */
+  function speakEntry(entry: LibraryEntry): void {
+    speak(entry.card.type === "chunk" ? entry.card.source.snapshot.text : ttsText(entry.card), entry.card.lang);
+  }
+
+  function openDetails(element: HTMLElement, entry: LibraryEntry): void {
     const content = ui.get("content");
     const group = entry.occurrence?.groupId
       ? content.groups.find((candidate) => candidate.id === entry.occurrence?.groupId)
@@ -79,102 +81,6 @@ export function registerCardActions(
     });
   }
 
-  // Observe the pointer without capturing it or preventing movement: the pager,
-  // scroll surface and reorder gestures retain ownership.
-  let hold: {
-    element: HTMLElement;
-    pointerId: number;
-    x: number;
-    y: number;
-    timer: number;
-  } | null = null;
-  let suppressedClick: HTMLElement | null = null;
-  const document = rootEl.ownerDocument;
-  const window = document.defaultView!;
-  const listeners = new window.AbortController();
-  const { signal } = listeners;
-
-  function cancelHold(): void {
-    if (hold) window.clearTimeout(hold.timer);
-    hold = null;
-  }
-
-  function cancelInteraction(): void {
-    if (hold) suppressedClick = hold.element;
-    cancelHold();
-  }
-
-  function phraseRow(target: EventTarget | null): HTMLElement | null {
-    if (!(target instanceof Element)
-      || target.closest(".card-row-reorder-handle")) return null;
-    const row = target.closest<HTMLElement>("[data-action]");
-    if (!row || !rootEl.contains(row) || row.dataset.action !== "content/open-card"
-      || entryFor(row)?.card.type !== "phrase") return null;
-    return row;
-  }
-
-  window.addEventListener("pointerdown", cancelInteraction, { signal, capture: true });
-  rootEl.addEventListener("pointerdown", (event) => {
-    cancelHold();
-    suppressedClick = null;
-    const element = phraseRow(event.target);
-    if (!element || isEdit() || ui.get("action") || ui.get("details")
-      || !event.isPrimary || event.button !== 0) return;
-    hold = {
-      element,
-      pointerId: event.pointerId,
-      x: event.clientX,
-      y: event.clientY,
-      timer: window.setTimeout(() => {
-        cancelHold();
-        if (!element.isConnected || !rootEl.contains(element)) return;
-        suppressedClick = element;
-        openDetails(element);
-      }, 500),
-    };
-  }, { signal });
-  window.addEventListener("pointermove", (event) => {
-    if (hold?.pointerId === event.pointerId
-      && Math.hypot(event.clientX - hold.x, event.clientY - hold.y) > 8) {
-      cancelInteraction();
-    }
-  }, { signal, passive: true });
-  window.addEventListener("pointerup", (event) => {
-    if (hold?.pointerId === event.pointerId) cancelHold();
-  }, { signal });
-  window.addEventListener("pointercancel", cancelInteraction, { signal });
-  window.addEventListener("lostpointercapture", cancelInteraction, { signal });
-  window.addEventListener("blur", cancelInteraction, { signal });
-  document.addEventListener("visibilitychange", cancelInteraction, { signal });
-  document.addEventListener("scroll", cancelInteraction, { signal, capture: true, passive: true });
-  rootEl.addEventListener("click", (event) => {
-    if (!(event.target instanceof Node) || !suppressedClick?.contains(event.target)) return;
-    suppressedClick = null;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-  }, { signal, capture: true });
-  rootEl.addEventListener("contextmenu", (event) => {
-    const element = phraseRow(event.target);
-    if (!element || isEdit()) return;
-    event.preventDefault();
-    if (suppressedClick === element) return;
-    cancelHold();
-    suppressedClick = element;
-    openDetails(element);
-  }, { signal });
-  rootEl.addEventListener("keydown", (event) => {
-    cancelHold();
-    suppressedClick = null;
-    if (!(event.key === "F10" && event.shiftKey) && event.key !== "ContextMenu") return;
-    const element = phraseRow(event.target);
-    if (!element || isEdit()) return;
-    event.preventDefault();
-    suppressedClick = element;
-    openDetails(element);
-  }, { signal });
-  const unsubscribe = (["content", "nav", "shell", "action", "details"] as const)
-    .map((slice) => ui.subscribe(slice, cancelInteraction));
-
   const starCard = async (_event: MouseEvent, element: HTMLElement): Promise<void> => {
     if (isEdit() || element.getAttribute("aria-busy") === "true") return;
     const slice = ui.get("content");
@@ -186,7 +92,7 @@ export function registerCardActions(
     const originDeckId = deck.id;
     const version = ownerVersion;
     const cardId = entry.cardId;
-    // A successful unstar can remove the clicked collection row.
+    // A successful unstar can remove the clicked Starred row.
     const actionRoot = contentRoot(element) ?? element;
     showInlineError(element, null);
     setStarPending(actionRoot, cardId, true);
@@ -216,15 +122,22 @@ export function registerCardActions(
   const actions: Array<readonly [string, (event: MouseEvent, element: HTMLElement) => void]> = [
     ["content/star-card", (event, element) => { void starCard(event, element); }],
 
+    ["content/speak-card", (_event, element) => {
+      const entry = entryFor(element);
+      if (entry && !isEdit()) speakEntry(entry);
+    }],
+
+    // The row explains a Phrase; every other card type has only its sound.
     ["content/open-card", (_event, element) => {
       if (isEdit()) return;
+      if (element.closest(".card-row-wrapper--swiped")) {
+        resetReveal();
+        return;
+      }
       const entry = entryFor(element);
-      if (!entry) return;
-      if (ui.get("action") || ui.get("details")) return;
-      const text = entry.card.type === "chunk"
-        ? entry.card.source.snapshot.text
-        : ttsText(entry.card);
-      speak(text, entry.card.lang);
+      if (!entry || ui.get("action") || ui.get("details")) return;
+      if (entry.card.type === "phrase") openDetails(element, entry);
+      else speakEntry(entry);
     }],
   ];
 
@@ -234,10 +147,6 @@ export function registerCardActions(
     if (disposed) return;
     disposed = true;
     unsubscribeOwner();
-    cancelHold();
-    suppressedClick = null;
-    listeners.abort();
-    unsubscribe.forEach((stop) => stop());
     for (const [name] of actions) delegate.unregister(name);
   };
 }

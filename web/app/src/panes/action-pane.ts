@@ -55,6 +55,11 @@ function openKind(
               payload: { title: deck.name, jsonString: toImportJson(cards) },
             });
           },
+          reorderCards: () => {
+            if (isDisposed()) return;
+            ui.transition("action/close");
+            ui.transition("content/enter-edit");
+          },
         },
         (change) => {
           if (isDisposed()) return;

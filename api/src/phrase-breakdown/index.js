@@ -18,6 +18,7 @@ const { japanesePronunciation, latinRomanization, parseInlineReading } = require
 const MAX_TEXT_LENGTH = 2000;
 const MAX_CHUNKS = 32;
 const MAX_WORDS = 32;
+const MAX_EXAMPLES = 4;
 const PHRASE_BREAKDOWN_MAX_TOKENS = 4096;
 const PHRASE_BREAKDOWN_TIMEOUT_MS = 15000;
 
@@ -28,6 +29,11 @@ const FIELD_LIMITS = Object.freeze({
   wordSurface: 2000,
   wordText: 2000,
   wordTranslation: 500,
+  grammarName: 80,
+  grammarNote: 1000,
+  exampleText: 500,
+  exampleTranslation: 500,
+  exampleRomanization: 2000,
 });
 
 class PhraseBreakdownTimeoutError extends Error {}
@@ -143,6 +149,16 @@ function meaningfulBounds(text, start, end) {
   return { start: start + leading, end: end - trailing };
 }
 
+function usesReadings(lang) {
+  return lang === 'ja' || lang === 'zh';
+}
+
+function deriveRomanization(lang, reading, supplied) {
+  return lang === 'ja' && reading !== undefined
+    ? japanesePronunciation(reading, supplied)
+    : latinRomanization(supplied);
+}
+
 function buildWordCandidate(item, itemIndex, chunk, request) {
   const prefix = `chunks[${chunk.index}].words[${itemIndex}]`;
   if (!isPlainObject(item)) throw new Error(`${prefix} must be an object`);
@@ -153,8 +169,7 @@ function buildWordCandidate(item, itemIndex, chunk, request) {
   );
 
   const text = boundedString(item.text, `${prefix}.text`, FIELD_LIMITS.wordText);
-  if ((request.source.snapshot.lang === 'ja' || request.source.snapshot.lang === 'zh')
-    && parseInlineReading(text).text !== text) {
+  if (usesReadings(request.source.snapshot.lang) && parseInlineReading(text).text !== text) {
     throw new Error(`${prefix}.text must use the reading field instead of inline reading notation`);
   }
   const translation = boundedString(
@@ -171,19 +186,14 @@ function buildWordCandidate(item, itemIndex, chunk, request) {
     partOfSpeech: item.partOfSpeech,
     senseKey: item.senseKey,
   };
-  if (card.lang === 'ja' || card.lang === 'zh') {
+  if (usesReadings(card.lang)) {
     if (!Object.hasOwn(item, 'reading')) {
       throw new Error(`${prefix}.reading is required for generated ${card.lang} words`);
     }
     card.reading = validateReadingTokens(item.reading, text, `${prefix}.reading`);
   }
 
-  let romanization;
-  if (card.lang === 'ja' && card.reading !== undefined) {
-    romanization = japanesePronunciation(card.reading, item.romanization);
-  } else if (Object.hasOwn(item, 'romanization')) {
-    romanization = latinRomanization(item.romanization);
-  }
+  const romanization = deriveRomanization(card.lang, card.reading, item.romanization);
   if (romanization !== undefined) card.romanization = romanization;
 
   // Source hints enrich a valid dictionary Word; they do not define its identity.
@@ -229,7 +239,90 @@ function isEquivalentWord(index, words, chunk, sourceText) {
   return normalizeIdentityText(word.card.text) === normalizeIdentityText(encountered);
 }
 
-function validatePhraseBreakdownResponse(raw, requestValue) {
+/**
+ * Optional teaching extras never fail the analysis: an invalid grammar note or
+ * example is dropped and its reason (field path and rule, never content) recorded.
+ */
+function buildGrammar(value, prefix, dropped) {
+  if (value === undefined || value === null) return undefined;
+  try {
+    if (!isPlainObject(value)) throw new Error(`${prefix} must be an object or null`);
+    assertExactFields(value, ['name', 'note'], prefix);
+    return {
+      name: boundedString(value.name, `${prefix}.name`, FIELD_LIMITS.grammarName),
+      note: boundedString(value.note, `${prefix}.note`, FIELD_LIMITS.grammarNote),
+    };
+  } catch (error) {
+    dropped.push(error.message);
+    return undefined;
+  }
+}
+
+function buildExample(item, itemPrefix, lang) {
+  if (!isPlainObject(item)) throw new Error(`${itemPrefix} must be an object`);
+  assertExactFields(item, ['text', 'translation', 'reading', 'romanization'], itemPrefix);
+
+  const text = boundedString(item.text, `${itemPrefix}.text`, FIELD_LIMITS.exampleText);
+  if (usesReadings(lang) && parseInlineReading(text).text !== text) {
+    throw new Error(`${itemPrefix}.text must use the reading field instead of inline reading notation`);
+  }
+  const example = {
+    text,
+    translation: boundedString(
+      item.translation,
+      `${itemPrefix}.translation`,
+      FIELD_LIMITS.exampleTranslation,
+    ),
+  };
+  if (usesReadings(lang)) {
+    if (!Object.hasOwn(item, 'reading')) {
+      throw new Error(`${itemPrefix}.reading is required for generated ${lang} examples`);
+    }
+    example.reading = validateReadingTokens(item.reading, text, `${itemPrefix}.reading`);
+  }
+  const romanization = deriveRomanization(lang, example.reading, item.romanization);
+  if (romanization !== undefined) {
+    example.romanization = boundedString(
+      romanization,
+      `${itemPrefix}.romanization`,
+      FIELD_LIMITS.exampleRomanization,
+    );
+  }
+  return example;
+}
+
+/** Keeps the first valid, distinct examples up to the limit; drops the rest with their reasons. */
+function buildExamples(value, prefix, lang, dropped) {
+  if (value === undefined || value === null) return undefined;
+  if (!Array.isArray(value)) {
+    dropped.push(`${prefix} must be null or an array`);
+    return undefined;
+  }
+  const examples = [];
+  for (const [itemIndex, item] of value.entries()) {
+    const itemPrefix = `${prefix}[${itemIndex}]`;
+    if (examples.length === MAX_EXAMPLES) {
+      dropped.push(`${itemPrefix} exceeds the limit of ${MAX_EXAMPLES} examples`);
+      continue;
+    }
+    try {
+      const example = buildExample(item, itemPrefix, lang);
+      if (examples.some((kept) => kept.text === example.text)) {
+        throw new Error(`${itemPrefix}.text duplicates an earlier example`);
+      }
+      examples.push(example);
+    } catch (error) {
+      dropped.push(error.message);
+    }
+  }
+  return examples.length ? examples : undefined;
+}
+
+/**
+ * `dropped` collects why optional grammar or examples were left out; the
+ * returned analysis is valid without them.
+ */
+function validatePhraseBreakdownResponse(raw, requestValue, dropped = []) {
   const request = validateBreakdownRequest(requestValue);
   const data = parseModelResponse(raw);
   const sourceText = request.source.snapshot.text;
@@ -237,7 +330,7 @@ function validatePhraseBreakdownResponse(raw, requestValue) {
     if (!isPlainObject(value)) throw new Error(`chunks[${index}] must be an object`);
     assertExactFields(
       value,
-      ['text', 'gloss', 'role', 'explanation', 'equivalentWordIndex', 'words'],
+      ['text', 'gloss', 'role', 'explanation', 'equivalentWordIndex', 'words', 'grammar', 'examples'],
       `chunks[${index}]`,
     );
     if (typeof value.text !== 'string' || value.text.length === 0) {
@@ -262,13 +355,25 @@ function validatePhraseBreakdownResponse(raw, requestValue) {
         || value.equivalentWordIndex < 0)) {
       throw new Error(`chunks[${index}].equivalentWordIndex must be a nonnegative integer or null`);
     }
-
     if (!hasMeaningfulContent(aligned.text)) {
       if (value.words.length !== 0 || value.equivalentWordIndex !== null) {
         throw new Error(`chunks[${index}] is punctuation-only and cannot have words or a target`);
       }
+      for (const field of ['grammar', 'examples']) {
+        const extra = value[field];
+        if (extra != null && !(Array.isArray(extra) && extra.length === 0)) {
+          dropped.push(`chunks[${index}] is punctuation-only, so its ${field} was dropped`);
+        }
+      }
       continue;
     }
+    const grammar = buildGrammar(value.grammar, `chunks[${index}].grammar`, dropped);
+    const examples = buildExamples(
+      value.examples,
+      `chunks[${index}].examples`,
+      request.source.snapshot.lang,
+      dropped,
+    );
 
     const gloss = boundedString(value.gloss, `chunks[${index}].gloss`, FIELD_LIMITS.gloss);
     const role = boundedString(value.role, `chunks[${index}].role`, FIELD_LIMITS.role);
@@ -327,6 +432,8 @@ function validatePhraseBreakdownResponse(raw, requestValue) {
       explanation,
       words,
       target,
+      ...(grammar === undefined ? {} : { grammar }),
+      ...(examples === undefined ? {} : { examples }),
     });
   }
 
@@ -372,11 +479,16 @@ async function performPhraseBreakdown(
   const durationMs = performance.now() - startedAt;
 
   try {
-    const result = validatePhraseBreakdownResponse(reply && reply.text, parsedRequest);
+    const dropped = [];
+    const result = validatePhraseBreakdownResponse(reply && reply.text, parsedRequest, dropped);
     const usage = buildUsageReport(reply.model, reply.usage, durationMs);
     const response = { ...result, usage };
     validateBreakdownResponse(response, parsedRequest);
-    log.info({ event: 'usage', route: 'phrase-breakdown', llm: backendName, ...usage, failureLevel: response.flags.length > 0 ? 1 : 0 });
+    // Only the count is logged: logs never carry model output, and the reasons name its fields.
+    if (dropped.length) {
+      log.warn({ event: 'breakdown_extras_dropped', route: 'phrase-breakdown', llm: backendName, count: dropped.length, failureLevel: 1 });
+    }
+    log.info({ event: 'usage', route: 'phrase-breakdown', llm: backendName, ...usage, failureLevel: response.flags.length > 0 || dropped.length > 0 ? 1 : 0 });
     return response;
   } catch (error) {
     log.error({

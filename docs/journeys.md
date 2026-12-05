@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: Step-by-step web user journeys — guided creation, browsing and starring a phrasebook, and starred-card Review.
 sources: [web/app/src/panes/action-pane.ts, web/app/src/panes/content-pane.ts]
-verified: 2026-11-13
+verified: 2026-12-05
 ---
 
 # User journeys
@@ -30,14 +30,14 @@ Content names describe what a pane renders; they do not create new pane componen
 ### Step by step
 
 1. **Start from navigation.**
-   - First use offers **New phrasebook** and slowly moving, clickable example situations.
+   - First use shows the empty home screen: a speech bubble over the frog pattern and one large **Create phrasebook** button.
    - Returning users start from the library's creation bubble or separate creation button.
-   - Every entry opens the same full-height action pane; landing examples prefill the situation field without submitting or saving automatically.
+   - Every entry opens the same full-height action pane on an empty situation field, whose Suggestions list offers example situations.
 
 2. **Check the language.**
    - The language is a dropdown in the pane header. The first run (no remembered language and no saved phrasebooks) opens it expanded with Japanese selected.
    - Otherwise the pane starts on the situation field with the last confirmed language, or the newest saved phrasebook's language when no preference exists.
-   - Tapping the dropdown expands the picker from it. Choosing a language closes it and is remembered; an outside tap or Escape closes it unchanged. The typed situation is kept.
+   - Tapping the dropdown grows a full-width picker headed "Choose new phrasebook language" out of it. Choosing a language closes it and is remembered; an outside tap or Escape closes it unchanged. The typed situation is kept.
    - Remembered ability is reused per language; otherwise creation asks for it before the context questions.
 
 3. **Enter the situation.**
@@ -84,28 +84,26 @@ Content names describe what a pane renders; they do not create new pane componen
 
 **One-line:** The learner opens a phrasebook, browses conversations and vocabulary, and stars the cards they want in the review set.
 
-**Panes traversed:** Navigation *(library)* → Content *(phrasebook landing → chapter sheet)*, optionally Details *(card)*.
+**Panes traversed:** Navigation *(library)* → Content *(phrasebook)*, optionally Details *(card)*.
 
 ### Step by step
 
-1. **Open a phrasebook.** Selecting a recent or language-grouped phrasebook opens its illustrated landing, as does completing creation. The bubble title collapses to a slim bar as the landing scrolls.
+1. **Open a phrasebook.** Selecting a recent or language-grouped phrasebook opens its illustrated page, as does completing creation. The bubble title collapses to a slim bar as the page scrolls, and the category tabs pin beneath it.
 2. **Choose a category.**
-   - A **Starred** card leads the landing once the phrasebook has stars; it is absent at zero.
-   - Each category with content — **Words**, **Key phrases**, **Exchanges**, **Conversation** — has one card with its glyph and count. Words and Exchanges rows hold one card per family or exchange, headed by its title and clustered by topic; Key phrases and Conversation rows hold one card per topic, headed by the topic title, including topics with equal titles. Swipe or drag a row sideways while the landing scrolls vertically.
-   - Unplaced entries appear as supplemental **Translations**, **Words**, or **Chunks** cards after the categories.
-   - **Review starred cards** stays in the landing's tray and is disabled until the phrasebook has stars.
-3. **Open the chapter sheet.** A category header opens that category from the top; a deck card opens it scrolled to that family, exchange, or topic, briefly highlighting an exchange. The category is one page covering every topic: Words and Exchanges sections are headed by family or exchange title with the topic underneath, Key phrases and Conversation sections by topic, and headings stay pinned while their section scrolls. The sheet title is a chapter menu for switching to Starred, another category, or a collection without closing the sheet. Back, the scrim, or Escape returns to the landing.
-4. **Read an exchange or example.** Exchanges read top to bottom: learner turns left on gray, partner turns right on white. Each titled exchange has explicit response options within a turn, separated by “or”; Example conversation is a separate linear sequence without alternative separators.
-5. **Use a card.** On web, tapping a card in the sheet speaks it. Long-press a phrase for 500 ms to open its breakdown; right-click or Shift+F10 provides the same action. Select a phrase part or use **SHOW ALL** to inspect every explanation; optional patterns include notes and another example. The source stays visible during generation and errors, with Retry after a failure.
-6. **Prioritize.** The star affordance changes the review set without opening details or speaking. Starred cards take the phrasebook accent tint; the Starred sheet deduplicates memberships in Review order under **Words** and **Phrases** tabs, remembering the tab for this phrasebook during the session, and each row's **In context ›** opens its category at that card.
-7. **Return or maintain content.** Close, Escape, or the scrim returns to the original card and scroll position. Settings open from the title bar; **Reorder cards** sits in the chapter sheet header. Neither edits card content. Reorder stays within one topic's section, one exchange turn's response options, or one Word family, and closing the sheet discards an unsaved reorder. Opening another pane dismisses the breakdown rather than stacking task interfaces.
+   - **Words**, **Phrases**, **Exchanges** and **Conversation** tabs are always present; a star **Starred** tab follows once the phrasebook has stars and is absent at zero. The selected tab carries over to the next phrasebook, except Starred.
+   - Each category gathers every topic: Words sections are word families, Phrases sections each topic's Things to say, Exchanges sections exchanges, and Conversation sections each topic's example conversation, including topics with equal titles. Section headings stay pinned while their section scrolls, and tapping one collapses or expands it.
+   - Unplaced entries appear as **Saved words** and **Saved chunks** on Words and **Translations** on Phrases.
+3. **Read an exchange or example.** Exchanges read top to bottom; partner cards have a gray left edge and the learner's a gray right edge. Each titled exchange has explicit response options within a turn, and its heading's sound control plays the exchange; Example conversation is a separate linear sequence without alternatives.
+4. **Use a card.** Every card's sound control speaks it, and tapping a Word or Chunk also speaks it. Tapping a phrase opens its breakdown. Select a phrase part or use **SHOW ALL** to inspect every part, with its words, an optional grammar note and optional example sentences. The source stays visible during generation and errors, with Retry after a failure.
+5. **Prioritize.** Swipe a card left (or focus its star) to reveal the star, which changes the review set without opening details or speaking. Starred cards are tinted; the Starred tab deduplicates memberships in Review order under **Words** and **Phrases**, and each row's **In context ›** switches to its category at that card.
+6. **Return or maintain content.** Close, Escape, the scrim, or swiping the breakdown down from its top returns to the original card and scroll position. Settings open from the title bar and hold **Reorder cards**, which shows Cancel and Done in the title bar. Neither edits card content. Reorder stays within one topic's section, one exchange turn's response options, or one Word family. Opening another pane dismisses the breakdown rather than stacking task interfaces.
 
 ### Key rules
 
 - Occurrences retain group, section, speaker when applicable, and translation through persistence. Exchange options retain exchange ID and turn index; Word placements retain family ownership. Exchange/family titles and ordering survive reload and backup.
 - Conversation order and titled Word families come from generated groups; the learner is not asked to file generated cards. Shared Words keep their placements in every topic/family.
 - Starring is bounded binary emphasis, not a score or progress state.
-- **Review starred cards** remains available from the landing and is disabled without stars. Extending an existing phrasebook is not part of the current flow.
+- **Review starred cards** heads the Starred tab. Extending an existing phrasebook is not part of the current flow.
 
 ## Journey 3 — Reviewing starred cards
 
@@ -115,7 +113,7 @@ Content names describe what a pane renders; they do not create new pane componen
 
 ### Entry
 
-The learner taps **Review starred cards** in the phrasebook landing's tray with at least one starred card. Review receives every starred card in phrasebook order. At zero, the Starred card disappears from the landing and Review is disabled. Removing the final star does not navigate away; an open Starred sheet shows its empty state.
+The learner opens the Starred tab, which exists once at least one card is starred, and taps **Review starred cards**. Review receives every starred card in phrasebook order. Removing the final star does not navigate away; the open Starred tab shows its empty state with Review disabled, and the tab disappears once the learner leaves it.
 
 ### Review states
 

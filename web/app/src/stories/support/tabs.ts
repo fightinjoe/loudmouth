@@ -1,26 +1,20 @@
 import type { Lang } from '@catchphrase/card-schema';
 import type { Deck, Group, LibraryEntry } from '../../js/library-types';
-import {
-  getDeckChapters,
-  type CategoryChapter,
-  type CategoryKey,
-  type CollectionKindChapter,
-  type DeckChapter,
-  type StarredChapter,
-} from '../../js/phrasebook-chapters';
-import { entryContextLabel } from '../../panes/content-pane-render';
+import { getDeckTabs, getTopics, type DeckTab, type TabKey, type Topic } from '../../js/phrasebook-tabs';
+import type { SectionRenderOptions } from '../../panes/content-pane-render';
 import { fixtureBackup } from './fixtures';
 
 export interface FixtureBook {
   deck: Deck;
   entries: LibraryEntry[];
   groups: Group[];
-  chapters: DeckChapter[];
+  topics: Topic[];
+  tabs: DeckTab[];
 }
 
 /** Projects the single-book fixture graph to library entries in memory for
- * render-only specimens; the real getDeckChapters builds the chapters. Stories
- * that need persisted ordering or star behavior mount appStory instead. */
+ * render-only specimens; the real getDeckTabs builds the tabs. Stories that
+ * need persisted ordering or star behavior mount appStory instead. */
 export function fixtureBook(options: { lang?: Lang; starred?: boolean } = {}): FixtureBook {
   const backup = fixtureBackup({ library: 'single', lang: options.lang, starred: options.starred });
   const deck = backup.decks[0]!;
@@ -43,22 +37,16 @@ export function fixtureBook(options: { lang?: Lang; starred?: boolean } = {}): F
       : [{ key: JSON.stringify([deck.id, membership.cardId]), cardId: membership.cardId, card, membership, sources: sources(membership.cardId) }];
   });
   const entries = [...phrases, ...words, ...unplaced];
-  return { deck, entries, groups: backup.groups, chapters: getDeckChapters(entries, backup.groups) };
+  return { deck, entries, groups: backup.groups, topics: getTopics(entries, backup.groups), tabs: getDeckTabs(entries, backup.groups) };
 }
 
-export function categoryChapter(book: FixtureBook, category: CategoryKey): CategoryChapter {
-  return book.chapters.find((chapter): chapter is CategoryChapter => chapter.kind === 'category' && chapter.category === category)!;
+export function bookTab(book: FixtureBook, key: TabKey): DeckTab {
+  const tab = book.tabs.find((candidate) => candidate.key === key);
+  if (!tab) throw new Error(`Fixture book has no ${key} tab`);
+  return tab;
 }
 
-export function starredChapter(book: FixtureBook): StarredChapter {
-  return book.chapters.find((chapter): chapter is StarredChapter => chapter.kind === 'starred')!;
-}
-
-export function collectionChapters(book: FixtureBook): CollectionKindChapter[] {
-  return book.chapters.filter((chapter): chapter is CollectionKindChapter => chapter.kind !== 'category' && chapter.kind !== 'starred');
-}
-
-/** The Starred context label the content pane supplies, e.g. "Ordering drinks · Drinks". */
-export function contextFor(book: FixtureBook): (entry: LibraryEntry) => string {
-  return (entry) => entryContextLabel(entry, book.chapters);
+/** The section options the content pane supplies: reading display and topic labels for Starred rows. */
+export function sectionOptions(book: FixtureBook): SectionRenderOptions {
+  return { readingDisplay: book.deck.readingDisplay, topics: book.topics };
 }

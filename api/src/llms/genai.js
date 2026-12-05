@@ -37,8 +37,10 @@ function buildGenerationConfig(maxOutputTokens, signal, responseJsonSchema, syst
     responseMimeType: 'application/json',
     systemInstruction,
     ...(responseJsonSchema ? { responseJsonSchema } : {}),
-    // Only callers that ask for minimal reasoning set a level; others keep the model default.
-    ...(reasoning === 'minimal' ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } } : {}),
+    // Only callers that ask for reduced reasoning set a level; others keep the model default.
+    // Gemini 3.8 Flash rejects MINIMAL (400); LOW is its lowest level.
+    ...(reasoning === 'minimal' ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } }
+      : reasoning === 'low' ? { thinkingConfig: { thinkingLevel: ThinkingLevel.LOW } } : {}),
     ...(signal ? { abortSignal: signal } : {}),
   };
 }
@@ -46,7 +48,7 @@ function buildGenerationConfig(maxOutputTokens, signal, responseJsonSchema, syst
 /**
  * @param {string} model
  * @param {{ instructions: string, input: string }} prompt
- * @param {{ maxOutputTokens?: number, signal?: AbortSignal, responseJsonSchema?: object, reasoning?: 'minimal' }} options
+ * @param {{ maxOutputTokens?: number, signal?: AbortSignal, responseJsonSchema?: object, reasoning?: 'minimal' | 'low' }} options
  */
 async function callGenAIModel(model, prompt, { maxOutputTokens = 1024, signal, responseJsonSchema, reasoning } = {}) {
   const ai = getClient();

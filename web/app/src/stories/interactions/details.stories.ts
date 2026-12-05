@@ -1,12 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test';
 import { validateBreakdownRequest, validateBreakdownResponse } from '@catchphrase/card-schema';
-import { db, getCards, getReviewCards, restoreAllData, toggleCardStar } from '../../js/db';
+import { db, getReviewCards, restoreAllData, toggleCardStar } from '../../js/db';
 import { cardRequest, readCache } from '../../js/phrase-breakdown';
 import type { LibraryEntry } from '../../js/library-types';
 import { toImportJson } from '../../components/json-panel';
 import { appStory, getScenario, logScenarioEvent } from '../support/scenario';
-import { activeChapterPage, openChapter } from '../support/phrasebook';
+import { activePage, openTab } from '../support/phrasebook';
 import { breakdownResponse, fixtureBackup } from '../support/fixtures';
 import { allowLateResponse, requests, resolvePending, setOutcome, setResponseFactory } from '../support/transport';
 import { speechEvents, ttsText } from '../support/speech';
@@ -35,16 +35,15 @@ const query = <T extends HTMLElement = HTMLElement>(selector: string): T => {
 };
 const apiCount = () => requests.filter((request) => request.endpoint === '/phrase-breakdown').length;
 const spoken = () => speechEvents.filter((event) => event.kind === 'speak');
-/** A Phrase row on the visible page of the open chapter sheet; opens Key phrases when none is open. */
+/** A Phrase row on the Phrases tab; selects the tab when another is shown. */
 async function phrase(): Promise<{ row: HTMLElement; opener: HTMLButtonElement; entry: LibraryEntry }> {
-  // Initial navigation refresh legitimately cancels any active hold. Start gestures
-  // only after both independently loaded production panes have mounted their data.
+  // Start only after both independently loaded production panes have mounted their data.
   await waitFor(() => expect(getScenario().app.ui.get('nav').items.length).toBeGreaterThan(0));
-  if (getScenario().app.ui.get('content').chapterKey === null) await openChapter('category:phrases');
+  if (getScenario().app.ui.get('content').tab !== 'phrases') await openTab('phrases');
   let result: { row: HTMLElement; opener: HTMLButtonElement; entry: LibraryEntry } | undefined;
   await waitFor(() => {
     const { app } = getScenario();
-    for (const row of activeChapterPage().querySelectorAll<HTMLElement>('[data-action="content/open-card"]')) {
+    for (const row of activePage().querySelectorAll<HTMLElement>('[data-action="content/open-card"]')) {
       const entry = app.ui.get('content').cards.find((candidate) => candidate.key === row.dataset.entryKey);
       const opener = row.querySelector<HTMLButtonElement>('.card-term');
       if (entry?.card.type === 'phrase' && opener) { result = { row, opener, entry }; break; }
@@ -58,17 +57,13 @@ async function ready(): Promise<void> {
   await waitFor(() => expect(query('#details-explanations').children.length).toBeGreaterThan(0));
   await waitFor(() => expect(query('#details-layer')).toHaveAttribute('data-details-state', 'open'));
 }
-async function open(method: 'keyboard' | 'context' = 'keyboard') {
+/** Keyboard activates the focused "Phrase details" button; pointer taps the row. */
+async function open(method: 'keyboard' | 'pointer' = 'keyboard') {
   const origin = await phrase();
-  origin.opener.focus({ preventScroll: true });
-  if (method === 'keyboard') await fireEvent.keyDown(origin.opener, { key: 'F10', shiftKey: true });
-  else {
-    // A real secondary click starts with pointerdown, clearing the preceding
-    // keyboard/hold click suppression before contextmenu is delivered.
-    await fireEvent.pointerDown(origin.opener, { pointerId: 42, pointerType: 'mouse', isPrimary: true, button: 2 });
-    await fireEvent.contextMenu(origin.opener);
-    await fireEvent.pointerUp(origin.opener, { pointerId: 42, pointerType: 'mouse', isPrimary: true, button: 2 });
-  }
+  if (method === 'keyboard') {
+    origin.opener.focus({ preventScroll: true });
+    await userEvent.keyboard('{Enter}');
+  } else await userEvent.click(origin.opener);
   await waitFor(() => expect(query('#details-layer')).toHaveAttribute('data-details-state', 'open'));
   await expect(query('.details-surface')).toBeVisible();
   return origin;
@@ -91,16 +86,14 @@ async function allParts(): Promise<void> {
   if (toggle.getAttribute('aria-pressed') !== 'true') await userEvent.click(toggle);
   await waitFor(() => expect(query('#details-explanations').children.length).toBeGreaterThan(1));
 }
-function pointer(element: HTMLElement | Window, type: string, x = 40): void {
-  element.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 41, pointerType: 'touch', isPrimary: true, button: 0, clientX: x, clientY: 80 }));
-}
+const reader = () => query('[data-region="textbook-reader"]');
 
 export const KeyboardFocusAndCloseRestoration: Story = {
   ...scene(),
   play: async () => {
     const { root } = getScenario();
     const origin = await phrase();
-    const scroll = activeChapterPage();
+    const scroll = reader();
     scroll.scrollTop = 40;
     const originalScroll = scroll.scrollTop;
     await expect(originalScroll).toBeGreaterThan(0);
@@ -119,89 +112,60 @@ export const KeyboardFocusAndCloseRestoration: Story = {
     await expect(origin.opener).toHaveFocus();
     await expect(scroll.scrollTop).toBe(originalScroll);
     await expect(query('#app-shell')).toHaveProperty('inert', false);
-    await open('context'); await ready(); await close('scrim');
+    await open('pointer'); await ready(); await close('scrim');
     await expect(origin.opener).toHaveFocus();
     await open(); await ready(); await close('button');
     await expect(origin.opener).toHaveFocus();
     await expect(root.querySelectorAll('.details-surface')).toHaveLength(1);
-    logScenarioEvent('Keyboard/context opening and all close paths restore focus and scroll');
+    logScenarioEvent('Keyboard/pointer opening and all close paths restore focus and scroll');
   },
 };
 
-export const ShortTapSpeaksHoldDoesNot: Story = {
+export const SpeakButtonSpeaksRowOpensDetails: Story = {
   ...scene(),
+  parameters: { docs: { description: { story: 'A phrase row\'s trailing button speaks it without opening details; tapping the row itself opens the breakdown without speaking. Inside details, the source and every chunk card have their own speak buttons.' } } },
   play: async () => {
-    const { opener, entry } = await phrase();
-    await userEvent.click(opener);
+    const { row, opener, entry } = await phrase();
+    await userEvent.click(row.querySelector<HTMLElement>('[data-action="content/speak-card"]')!);
     await expect(spoken()).toHaveLength(1);
     await expect(spoken()[0]).toMatchObject({ text: ttsText(entry.card), lang: entry.card.lang });
     await expect(getScenario().app.ui.get('details')).toBeNull();
-    // Flush the click's native focus/scroll events before beginning a new hold;
-    // scrolling during a hold is intentionally a cancellation path in production.
-    await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-    pointer(opener, 'pointerdown');
-    await waitFor(() => expect(query('.details-surface')).toBeVisible(), { timeout: 1500 });
-    pointer(window, 'pointerup');
-    await fireEvent.click(opener);
+    await userEvent.click(opener);
     await ready();
     await expect(spoken()).toHaveLength(1);
     await userEvent.click(query('[data-action="details/play-audio"]'));
     await expect(spoken()).toHaveLength(2);
     await expect(spoken()[1]).toMatchObject({ text: ttsText(entry.card), lang: entry.card.lang });
-    logScenarioEvent('Short tap speaks; 500ms hold and release do not; details audio uses real ttsText');
+    const slice = getScenario().app.ui.get('details');
+    if (slice?.status !== 'ready') throw new Error('Expected a ready breakdown');
+    const chunk = slice.breakdown.chunks[0]!;
+    const word = chunk.words[0]!.card;
+    await userEvent.click(query('#details-explanations [data-action="details/speak"][data-speak-kind="word"]'));
+    await expect(spoken()[2]).toMatchObject({ text: ttsText({ lang: entry.card.lang, text: word.text, reading: word.reading }), lang: entry.card.lang });
+    logScenarioEvent('Speak button speaks, row tap opens details silently; details audio uses real ttsText');
   },
 };
 
-export const MovementScrollAndCancellationPreventHold: Story = {
+export const RowTapOpensPhraseOnly: Story = {
   ...scene(),
-  play: async () => {
-    const { opener } = await phrase();
-    for (const cancellation of ['movement', 'scroll', 'cancel'] as const) {
-      pointer(opener, 'pointerdown');
-      if (cancellation === 'movement') pointer(window, 'pointermove', 65);
-      else if (cancellation === 'scroll') await fireEvent.scroll(opener.closest('.card-row-wrapper')!);
-      else pointer(window, 'pointercancel');
-      // Deliberately cross the real 500ms production hold threshold.
-      await pause(550);
-      pointer(window, 'pointerup');
-      await fireEvent.click(opener);
-      await expect(getScenario().app.ui.get('details')).toBeNull();
-      await expect(spoken()).toHaveLength(0);
-    }
-    await open(); await ready();
-    logScenarioEvent('Movement, scroll and pointercancel cancel hold without stray speech');
-  },
-};
-
-export const ContextKeyOpensPhraseOnly: Story = {
-  ...scene(),
+  parameters: { docs: { description: { story: 'On the Words tab, tapping a Word row (a word family or Saved words) or a Saved chunks row speaks it and never opens details; a Chunk speaks its full preserved source. Only Phrase rows open the breakdown.' } } },
   play: async () => {
     const { app } = getScenario();
     await phrase();
-    // The real Starred chapter can be empty; use saved membership operations to populate all types.
-    const { data } = getScenario();
-    const entries = await getCards(data.deck!.id);
+    const page = await openTab('words');
     for (const kind of ['word', 'chunk'] as const) {
-      const entry = entries.find((candidate) => candidate.card.type === kind)!;
-      await toggleCardStar(data.deck!.id, { cardId: entry.cardId });
-    }
-    app.ui.transition('content/cards-changed', { deckId: data.deck!.id, cards: await getCards(data.deck!.id) });
-    for (const kind of ['word', 'chunk'] as const) {
-      await openChapter('starred', kind === 'word' ? 'words' : 'phrases');
-      let row: HTMLElement | undefined;
-      await waitFor(() => {
-        row = [...activeChapterPage().querySelectorAll<HTMLElement>('[data-action="content/open-card"]')].find((element) => app.ui.get('content').cards.find((entry) => entry.key === element.dataset.entryKey)?.card.type === kind);
-        expect(row).toBeDefined();
-      });
-      await fireEvent.contextMenu(row!);
-      await fireEvent.keyDown(row!, { key: 'ContextMenu' });
+      const row = [...page.querySelectorAll<HTMLElement>('[data-action="content/open-card"]')]
+        .find((element) => app.ui.get('content').cards.find((entry) => entry.key === element.dataset.entryKey)?.card.type === kind)!;
+      const entry = app.ui.get('content').cards.find((candidate) => candidate.key === row.dataset.entryKey)!;
+      const before = spoken().length;
+      await userEvent.click(row.querySelector<HTMLElement>('.card-term')!);
+      await expect(spoken()).toHaveLength(before + 1);
+      await expect(spoken().at(-1)?.text).toBe(entry.card.type === 'chunk' ? entry.card.source.snapshot.text : ttsText(entry.card));
       await expect(app.ui.get('details')).toBeNull();
     }
-    await openChapter('category:phrases');
-    const origin = await phrase();
-    await fireEvent.keyDown(origin.opener, { key: 'ContextMenu' });
+    await open('pointer');
     await ready();
-    logScenarioEvent('ContextMenu opens Phrase only, never Word or Chunk');
+    logScenarioEvent('Word and Chunk rows speak; only Phrase rows open details');
   },
 };
 
@@ -362,7 +326,7 @@ export const ExactContextCacheHitAndMiss: Story = {
 
 export const ActionAndContentSwitchReleaseFocus: Story = {
   ...scene(),
-  parameters: { docs: { description: { story: 'Replaces details with the real JSON action and focuses its Back button. Settings currently consists of non-focusable div rows, so it is not used as a keyboard-focus destination. Then a content chapter switch must also cancel details without deferred focus theft.' } } },
+  parameters: { docs: { description: { story: 'Replaces details with the real JSON action and focuses its Back button. Settings currently consists of non-focusable div rows, so it is not used as a keyboard-focus destination. Then a content tab switch (to an empty Starred tab) must also cancel details without deferred focus theft.' } } },
   play: async () => {
     await open(); await ready();
     const { app, data, root } = getScenario();
@@ -377,9 +341,9 @@ export const ActionAndContentSwitchReleaseFocus: Story = {
     app.ui.transition('action/close');
     await waitFor(() => expect(root.querySelector('.json-pane-back')).toBeNull());
     await open(); await ready();
-    await openChapter('starred');
+    await openTab('starred');
     await expect(query('#details-layer')).toHaveAttribute('data-details-state', 'closed');
-    const destination = root.querySelector<HTMLElement>('#content-pane .chapter-sheet-back');
+    const destination = root.querySelector<HTMLElement>('#content-pane .book-tab[data-tab="starred"]');
     if (!destination) throw new Error('Content switch needs a focus destination');
     destination.focus();
     await pause(550);

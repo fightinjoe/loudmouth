@@ -1,12 +1,13 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
-import { expect, waitFor } from 'storybook/test';
+import { expect, userEvent, waitFor } from 'storybook/test';
 import { validateBreakdownRequest, validateBreakdownResponse } from '@catchphrase/card-schema';
 import type { ReadingDisplay } from '../../js/library-types';
-import { entryChapterKey } from '../../js/phrasebook-chapters';
+import { entryTab } from '../../js/phrasebook-tabs';
 import type { DetailsReadyState } from '../../panes/details-pane';
 import { appStory, getScenario, logScenarioEvent, type ScenarioOptions } from '../support/scenario';
 import { breakdownResponse } from '../support/fixtures';
 import { setOutcome, setResponseFactory, type Outcome } from '../support/transport';
+import { speechEvents, ttsText } from '../support/speech';
 
 type Args = { readingDisplay: ReadingDisplay; showReadings: boolean; showEnglish: boolean };
 const defaults: Args = { readingDisplay: 'reading', showReadings: true, showEnglish: true };
@@ -23,7 +24,7 @@ const meta = {
 } satisfies Meta<Args>;
 export default meta;
 type Story = StoryObj<Args>;
-type Variant = { outcome?: Outcome; all?: boolean; selected?: number; noDeck?: boolean; target?: 'unresolved' | 'pending' | 'error'; regeneration?: Outcome; single?: boolean; starred?: boolean; lang?: ScenarioOptions['lang'] };
+type Variant = { outcome?: Outcome; all?: boolean; selected?: number; noDeck?: boolean; target?: 'unresolved' | 'pending' | 'error'; regeneration?: Outcome; single?: boolean; starred?: boolean; lang?: ScenarioOptions['lang']; teaching?: boolean };
 
 function specimen(variant: Variant = {}): Story {
   let controls = defaults;
@@ -31,6 +32,7 @@ function specimen(variant: Variant = {}): Story {
     library: 'single', initial: 'textbook', lang: variant.lang, starred: variant.starred,
     outcomes: { '/phrase-breakdown': variant.outcome ?? 'success' },
     setup() {
+      if (variant.teaching) setResponseFactory('/phrase-breakdown', (body) => breakdownResponse(validateBreakdownRequest(body), { teaching: true }));
       if (variant.single) setResponseFactory('/phrase-breakdown', (body) => {
         const request = validateBreakdownRequest(body);
         const response = breakdownResponse(request);
@@ -48,19 +50,18 @@ function specimen(variant: Variant = {}): Story {
     mount(root, data, app) {
       let opened = false;
       let decorated = false;
-      let chapterRequested = false;
+      let tabRequested = false;
       const open = (): void => {
         if (opened) return;
         const content = app.ui.get('content');
         const entry = content.cards.find((candidate) => candidate.card.type === 'phrase');
         if (!entry) return;
-        // Card rows live in the chapter sheet: open the entry's chapter first.
+        // The opener must be on the shown tab so details can grow from its geometry.
         // Deferred so the content owner finishes this notification before the next transition.
-        if (content.chapterKey === null) {
-          if (!chapterRequested) {
-            chapterRequested = true;
-            const chapterKey = entryChapterKey(entry);
-            queueMicrotask(() => app.ui.transition('content/open-chapter', { chapterKey }));
+        if (content.tab !== entryTab(entry)) {
+          if (!tabRequested) {
+            tabRequested = true;
+            queueMicrotask(() => app.ui.transition('content/set-tab', { tab: entryTab(entry) }));
           }
           return;
         }
@@ -107,6 +108,19 @@ function specimen(variant: Variant = {}): Story {
       if (variant.outcome !== 'pending') {
         await waitFor(() => expect(getScenario().app.ui.get('details')?.status).toBe(variant.outcome === 'error' || variant.outcome === 'invalid' ? 'error' : 'ready'));
       }
+      if (variant.teaching) {
+        const { root, app } = getScenario();
+        const slice = app.ui.get('details');
+        if (slice?.status !== 'ready') throw new Error('Teaching specimen needs a ready breakdown');
+        const [example] = slice.breakdown.chunks[0]!.examples!;
+        const grammar = root.querySelector<HTMLDetailsElement>('#details-explanations .details-grammar')!;
+        await expect(grammar).not.toHaveAttribute('open');
+        await userEvent.click(grammar.querySelector('summary')!);
+        await expect(grammar).toHaveAttribute('open');
+        await expect(root.querySelectorAll('#details-explanations .details-example')).toHaveLength(slice.breakdown.chunks[0]!.examples!.length);
+        await userEvent.click(root.querySelector<HTMLElement>('.details-example [data-action="details/speak"][data-speak-kind="example"]')!);
+        await expect(speechEvents.filter((event) => event.kind === 'speak').at(-1)).toMatchObject({ text: ttsText({ lang: slice.entry.card.lang, text: example!.text, reading: example!.reading }), lang: slice.entry.card.lang });
+      }
       logScenarioEvent('Breakdown specimen ready', variant.target ? `${variant.target} target state specimen` : 'Production details owner');
     },
   };
@@ -132,3 +146,7 @@ export const NoDeckSavingUnavailable: Story = specimen({ noDeck: true, all: true
 export const RegeneratingRetainsTeaching: Story = specimen({ regeneration: 'pending', all: true });
 export const RegenerationFailureRetainsTeaching: Story = specimen({ regeneration: 'error', all: true });
 export const RegeneratedTeaching: Story = specimen({ regeneration: 'success', all: true });
+const teachingDocs = (story: string) => ({ docs: { description: { story } } });
+export const GrammarAndExamples: Story = { ...specimen({ teaching: true }), parameters: teachingDocs('The opening chunk carries the optional grammar point and usage examples. Grammar is a closed disclosure under the chunk\'s Word card; the play opens it. Examples are their own card stack, each with ruby readings and a speak button (details/speak, data-speak-kind="example") that speaks its reading-aware text.') };
+export const GrammarAndExamplesRomanized: Story = { ...specimen({ teaching: true }), args: { readingDisplay: 'romanization' }, parameters: teachingDocs('Romanization display: examples show script with their romanization beneath instead of ruby.') };
+export const GrammarAndExamplesWithoutReadings: Story = { ...specimen({ teaching: true, lang: 'es' }), parameters: teachingDocs('Spanish teaching: examples have no readings (the validator forbids them outside Japanese and Chinese).') };

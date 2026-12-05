@@ -2,13 +2,13 @@ import { cardIdentity } from "@catchphrase/card-schema";
 import type {
   BreakdownChunk,
   Candidate,
+  ReadingToken,
   Snapshot,
-  Word,
 } from "@catchphrase/card-schema";
 import type { DetailsReadyState, DetailsState } from "../panes/details-pane";
 import { escapeHTML } from "../js/utils";
 import { icon } from "./icon";
-import { renderRuby } from "./card";
+import { renderCardCopy, renderRuby, type CardCopy } from "./card";
 import { readingTokens, renderRange } from "./source-context";
 
 function sourceSnapshot(slice: DetailsState): Snapshot {
@@ -51,13 +51,15 @@ export function renderSource(slice: DetailsState): string {
   const reading = slice.showReadings && slice.readingDisplay === "romanization"
     ? snapshot.romanization ?? ""
     : "";
-  return `<div class="details-source-card card-term flex-col">
-    ${slice.showEnglish
-      ? `<span class="card-term-english fg-secondary">${escapeHTML(snapshot.translation)}</span>`
-      : ""}
-    <span class="card-term-target fg-body" lang="${escapeHTML(snapshot.lang)}">${renderPhrase(slice)}</span>
-    ${reading ? `<span class="card-term-reading">${escapeHTML(reading)}</span>` : ""}
-    <button type="button" class="details-audio" data-action="details/play-audio"
+  return `<div class="details-source-card card-row flex-row items-start">
+    <div class="card-term flex-col flex-1 min-w-0">
+      <span class="card-term-target fg-body" lang="${escapeHTML(snapshot.lang)}">${renderPhrase(slice)}</span>
+      ${reading ? `<span class="card-term-reading">${escapeHTML(reading)}</span>` : ""}
+      ${slice.showEnglish
+        ? `<span class="card-term-english">${escapeHTML(snapshot.translation)}</span>`
+        : ""}
+    </div>
+    <button type="button" class="card-speak" data-action="details/play-audio"
       aria-label="Play pronunciation: ${escapeHTML(snapshot.translation)}">${icon("sound")}</button>
   </div>`;
 }
@@ -93,84 +95,112 @@ function targetControl(
   </span>`;
 }
 
-function wordForm(word: Word, slice: DetailsReadyState): string {
-  if (slice.showReadings && slice.readingDisplay === "reading" && word.reading) {
-    return renderRuby(word.reading);
+function speakControl(
+  kind: "chunk" | "word" | "example",
+  chunkIndex: number,
+  label: string,
+  itemIndex?: number,
+): string {
+  return `<button type="button" class="card-speak" data-action="details/speak"
+    data-speak-kind="${kind}" data-chunk-index="${chunkIndex}"
+    ${itemIndex === undefined ? "" : `data-item-index="${itemIndex}"`}
+    aria-label="Play pronunciation: ${escapeHTML(label)}">${icon("sound")}</button>`;
+}
+
+function renderCard(className: string, copy: CardCopy, controls: string, primary = false): string {
+  return `<div class="${className} card-row flex-row items-start"${primary ? " data-primary-target" : ""}>
+    <div class="card-term flex-col flex-1 min-w-0">${renderCardCopy(copy)}</div>
+    ${controls}
+  </div>`;
+}
+
+/** Ruby when the phrasebook shows readings; otherwise script with any romanization beneath. */
+function readable(
+  slice: DetailsReadyState,
+  item: { text: string; reading?: ReadingToken[]; romanization?: string },
+): Pick<CardCopy, "target" | "reading"> {
+  if (slice.showReadings && slice.readingDisplay === "reading" && item.reading) {
+    return { target: renderRuby(item.reading) };
   }
-  return escapeHTML(word.text);
+  return {
+    target: escapeHTML(item.text),
+    reading: slice.showReadings && slice.readingDisplay === "romanization"
+      ? item.romanization
+      : undefined,
+  };
 }
 
 function renderWord(
   slice: DetailsReadyState,
-  candidate: Candidate,
+  chunk: BreakdownChunk,
   chunkIndex: number,
   wordIndex: number,
-  primary: boolean,
 ): string {
+  const candidate = chunk.words[wordIndex];
   if (candidate.card.type !== "word") return "";
   const word = candidate.card;
-  const secondaryReading = slice.showReadings && slice.readingDisplay === "romanization"
-    ? word.romanization ?? ""
-    : "";
-  return `<li class="details-word" ${primary ? "data-primary-target" : ""}>
-    <div class="details-word-copy">
-      <span class="details-word-translation">${escapeHTML(word.translation)}</span>
-      <span class="details-word-target" lang="${escapeHTML(word.lang)}">${wordForm(word, slice)}</span>
-      ${secondaryReading
-        ? `<span class="details-word-reading">${escapeHTML(secondaryReading)}</span>`
-        : ""}
-      <span class="details-word-pos">${escapeHTML(word.partOfSpeech)}</span>
-    </div>
-    ${targetControl(slice, candidate, chunkIndex, "word", wordIndex)}
-  </li>`;
+  const primary = chunk.target.kind === "word" && chunk.target.index === wordIndex;
+  return renderCard("details-word", {
+    ...readable(slice, word),
+    lang: word.lang,
+    translation: `${word.translation} (${word.partOfSpeech})`,
+    // A Word that is the whole chunk carries the chunk's teaching.
+    description: primary ? `${chunk.role} — ${chunk.explanation}` : undefined,
+  }, targetControl(slice, candidate, chunkIndex, "word", wordIndex)
+    + speakControl("word", chunkIndex, word.translation, wordIndex), primary);
 }
 
 function renderChunkTarget(
   slice: DetailsReadyState,
+  snapshot: Snapshot,
   chunk: BreakdownChunk,
   chunkIndex: number,
 ): string {
   if (chunk.target.kind !== "chunk") return "";
-  const candidate: Candidate = { card: chunk.target.card };
-  return `<div class="details-chunk-target" data-primary-target>
-    <span class="details-target-kind">Learning chunk</span>
-    <span class="details-chunk-target-translation">${escapeHTML(candidate.card.translation)}</span>
-    ${targetControl(slice, candidate, chunkIndex, "chunk")}
-  </div>`;
+  return renderCard("details-chunk-target", {
+    target: renderRange(snapshot, chunk.start, chunk.end, readingTokens(
+      snapshot,
+      slice.showReadings && slice.readingDisplay === "reading",
+    )),
+    lang: snapshot.lang,
+    translation: chunk.gloss,
+    description: `${chunk.role} — ${chunk.explanation}`,
+  }, targetControl(slice, { card: chunk.target.card }, chunkIndex, "chunk")
+    + speakControl("chunk", chunkIndex, chunk.gloss), true);
 }
 
+/**
+ * One chunk teaches in two blocks: what it is (the target, its grammar point,
+ * and its dictionary Words), then how it is used (example sentences).
+ */
 export function renderExplanations(
   slice: DetailsReadyState,
   chunks: readonly BreakdownChunk[],
 ): string {
   const snapshot = sourceSnapshot(slice);
-  const tokens = readingTokens(
-    snapshot,
-    slice.showReadings && slice.readingDisplay === "reading",
-  );
   return chunks.map((chunk) => {
     const chunkIndex = slice.breakdown.chunks.indexOf(chunk);
-    const words = chunk.words.map((candidate, wordIndex) => renderWord(
-      slice,
-      candidate,
-      chunkIndex,
-      wordIndex,
-      chunk.target.kind === "word" && chunk.target.index === wordIndex,
-    )).join("");
-    return `<section class="details-explanation">
-      <h3>${escapeHTML(chunk.gloss)}</h3>
-      <div class="details-fragment" lang="${escapeHTML(snapshot.lang)}">${renderRange(
-        snapshot,
-        chunk.start,
-        chunk.end,
-        tokens,
-      )}</div>
-      <div class="details-role">${escapeHTML(chunk.role)}</div>
-      <p>${escapeHTML(chunk.explanation)}</p>
-      ${renderChunkTarget(slice, chunk, chunkIndex)}
-      ${words
-        ? `<div class="details-words"><h4>Words</h4><ul>${words}</ul></div>`
-        : ""}
+    const primaryWord = chunk.target.kind === "word" ? chunk.target.index : -1;
+    const words = chunk.words.map((_candidate, wordIndex) => wordIndex === primaryWord
+      ? ""
+      : renderWord(slice, chunk, chunkIndex, wordIndex)).join("");
+    const examples = (chunk.examples ?? []).map((example, exampleIndex) => renderCard("details-example", {
+      ...readable(slice, example),
+      lang: snapshot.lang,
+      translation: example.translation,
+    }, speakControl("example", chunkIndex, example.translation, exampleIndex))).join("");
+    return `<section class="details-explanation" aria-label="${escapeHTML(chunk.gloss)}">
+      <div class="card-stack">
+        ${primaryWord < 0
+          ? renderChunkTarget(slice, snapshot, chunk, chunkIndex)
+          : renderWord(slice, chunk, chunkIndex, primaryWord)}
+        ${chunk.grammar ? `<details class="details-grammar">
+          <summary><span>Grammar: ${escapeHTML(chunk.grammar.name)}</span>${icon("next")}</summary>
+          <p>${escapeHTML(chunk.grammar.note)}</p>
+        </details>` : ""}
+        ${words}
+      </div>
+      ${examples ? `<div class="card-stack" role="group" aria-label="Examples">${examples}</div>` : ""}
     </section>`;
   }).join("");
 }

@@ -1,13 +1,14 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
-import { userEvent } from 'storybook/test';
+import { expect, userEvent, waitFor } from 'storybook/test';
 import { db, getCards, updateDeckEntryOrder } from '../../js/db';
-import type { CategoryKey, StarredTab } from '../../js/phrasebook-chapters';
+import type { TabKey } from '../../js/phrasebook-tabs';
 import { appStory, getScenario, type ScenarioOptions } from '../support/scenario';
-import { openChapter, phrasebookLanding, settledChapterSheet } from '../support/phrasebook';
+import { FIXTURE_TOPICS } from '../support/fixtures';
+import { activePage, openTab, phrasebookPage, tabButton } from '../support/phrasebook';
 
 const meta = {
   title: 'Compositions/Phrasebook', tags: ['autodocs'], argTypes: {},
-  parameters: { layout: 'fullscreen', docs: { description: { component: 'src/panes/content-pane.ts and content-pane-render.ts: renderDeckBody under the real content owner, composing src/components/phrasebook-title.ts, chapter-card.ts and chapter-sheet.ts. Three topics, each with Words (one family), Key phrases, an Exchange with alternative responses and a Conversation, organized into four category chapters, then supplemental Translations/Words/Chunks collections and Starred. Stories open chapters by clicking the landing controls or through the production content/open-chapter transition; stars, speech, the chapter menu and reordering remain live against isolated IndexedDB.' } } },
+  parameters: { layout: 'fullscreen', docs: { description: { component: 'src/panes/content-pane.ts and content-pane-render.ts: renderDeckBody under the real content owner, composing src/components/phrasebook-title.ts and card.ts. The title layer sits over a scroller whose cover and language pill give way to sticky category tabs (Words, Phrases, Exchanges, Conversation, then a star-icon Starred tab while anything is starred). Each tab is a page of sticky, collapsible section headings over rounded card stacks: word families then Saved words/chunks; each topic\'s phrases then Translations; one section per exchange with its speaker turns and a play-all button; each topic\'s conversation. The fixture has three topics, each with one word family, phrases, an exchange with alternative responses and a conversation, plus unplaced Translations, Saved words and Saved chunks. Stories select tabs by clicking them or through the production content/set-tab transition; stars, speech, collapsing and reordering remain live against isolated IndexedDB.' } } },
 } satisfies Meta;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -15,55 +16,92 @@ const scene = (options: ScenarioOptions, description: string): Story => ({
   ...appStory({ initial: 'textbook', library: 'single', ...options }),
   parameters: { docs: { description: { story: description } } },
 });
-const open = (chapterKey: string, tab?: StarredTab): Story['play'] => async () => { await openChapter(chapterKey, tab); };
-/** Clicks a category card's header or its last deck card, as a reader would. */
-const openFrom = (category: CategoryKey, control: 'header' | 'last deck card'): Story['play'] => async () => {
-  const reader = await phrasebookLanding();
-  const card = reader.querySelector<HTMLElement>(`.chapter-card[data-category="${category}"]`)!;
-  await userEvent.click(control === 'header' ? card.querySelector<HTMLElement>('.chapter-card-header')! : [...card.querySelectorAll<HTMLElement>('.deck-card')].at(-1)!);
-  await settledChapterSheet();
-};
+const sectionKeys = (page: HTMLElement) => [...page.querySelectorAll<HTMLElement>('.book-group')].map((group) => group.dataset.sectionKey!);
+/** Clicks a tab as a reader would and checks it is the one selected and shown. */
+async function clickTab(tab: TabKey): Promise<void> {
+  const reader = await phrasebookPage();
+  await userEvent.click(tabButton(tab));
+  await waitFor(() => expect(reader).toHaveAttribute('data-active-tab', tab));
+  await expect(tabButton(tab)).toHaveAttribute('aria-selected', 'true');
+}
+/** Scrolls a section's heading up to the sticky tab bar, as the reader would. */
+async function showSection(tab: TabKey, sectionKey: string): Promise<void> {
+  const page = await openTab(tab);
+  const reader = await phrasebookPage();
+  const section = page.querySelector<HTMLElement>(`.book-group[data-section-key="${sectionKey}"]`)!;
+  reader.scrollTop += section.getBoundingClientRect().top - reader.querySelector('.book-tabs')!.getBoundingClientRect().bottom;
+}
 
-export const Landing = scene({}, 'Landing: collapsing title bubble over the cover, then one card per category (Words, Key phrases, Exchanges, Conversation) whose snapping rows hold a deck card per word family, topic or exchange, then the Translations/Words/Chunks collections. Nothing is starred, so no Starred card leads the list and Review is disabled.');
-export const StarredLanding = scene({ starred: true }, 'Every membership starred: the Starred card leads the categories, grouping starred Words by family and phrases/chunks under Phrases. Review is enabled.');
-export const OpenWords: Story = { ...scene({}, 'Words header opened: every topic\'s word families at the top of one page, each pinned family heading with its topic beneath.'), play: openFrom('words', 'header') };
-export const OpenKeyPhrases: Story = { ...scene({}, 'Key phrases header opened: one section per topic with its Things to say.'), play: openFrom('phrases', 'header') };
-export const OpenExchanges: Story = { ...scene({}, 'Exchanges header opened: one section per exchange with its topic beneath; alternatives stay inside their speaker turn, with the production "or" separator.'), play: openFrom('exchanges', 'header') };
-export const OpenConversation: Story = { ...scene({}, 'Conversation header opened: one section per topic with speaker-aligned lines.'), play: openFrom('conversation', 'header') };
-export const WordsFromDeckCard: Story = { ...scene({}, 'The last topic\'s word-family deck card opens Words scrolled to that family, without a highlight.'), play: openFrom('words', 'last deck card') };
-export const KeyPhrasesFromDeckCard: Story = { ...scene({}, 'The last topic\'s Key phrases deck card opens Key phrases scrolled to that topic, without a highlight.'), play: openFrom('phrases', 'last deck card') };
-export const ExchangeFromDeckCard: Story = { ...scene({}, 'The last exchange deck card opens Exchanges scrolled to that exchange and briefly highlights it.'), play: openFrom('exchanges', 'last deck card') };
-export const ConversationFromDeckCard: Story = { ...scene({}, 'The last topic\'s Conversation deck card opens Conversation scrolled to that topic.'), play: openFrom('conversation', 'last deck card') };
-export const ChapterMenu: Story = {
-  ...scene({ starred: true }, 'Open chapter menu: Starred first while anything is starred, then the categories with content and the collections; the current chapter is checked.'),
+export const WordsTab: Story = {
+  ...scene({}, 'Words, the default tab: one section per word family, its topic\'s Drinks, then the Saved words and Saved chunks collections. Nothing is starred, so the tab bar has no Starred tab.'),
   play: async () => {
-    await openChapter('category:exchanges');
-    await userEvent.click(getScenario().root.querySelector<HTMLElement>('.chapter-sheet-switch')!);
+    await phrasebookPage();
+    await expect(getScenario().app.ui.get('content').tab).toBe('words');
+    await expect(getScenario().root.querySelectorAll('.book-tab')).toHaveLength(4);
+    await expect(sectionKeys(activePage()).slice(-2)).toEqual(['words', 'chunks']);
   },
 };
-export const RepeatedTopicTitles: Story = {
+export const PhrasesTab: Story = { ...scene({}, 'Phrases tab: one section per topic with its things to say, then the Translations collection. Tapping a phrase row opens its breakdown; its trailing button speaks it.'), play: async () => { await clickTab('phrases'); } };
+export const ExchangesTab: Story = { ...scene({}, 'Exchanges tab: one section per exchange. Turns align by speaker; alternatives stay inside their turn, announced as "or". The heading\'s speaker button plays the exchange turn by turn.'), play: async () => { await clickTab('exchanges'); } };
+export const ConversationTab: Story = { ...scene({}, 'Conversation tab: one section per topic with speaker-aligned lines.'), play: async () => { await clickTab('conversation'); } };
+export const StarredTab: Story = {
+  ...scene({ starred: true }, 'Every membership starred: the compact star-icon Starred tab (its accessible name carries the count) follows the categories. Its page starts with Review, then Words and Phrases sections; each item names its topic and family and links back "In context ›". Starred deduplicates repeated membership occurrences and retains mixed Phrase, Word and Chunk entries.'),
+  play: async () => {
+    await clickTab('starred');
+    await expect(sectionKeys(activePage())).toEqual(['starred:words', 'starred:phrases']);
+    await expect(activePage().querySelector('[data-action="content/review"]')).toBeEnabled();
+  },
+};
+export const EmptyStarredKeptOpen: Story = {
+  ...scene({ starred: true }, 'Starred stays open after its last star is removed: the page shows its empty message, Review is disabled and focus stays on the page. Leaving the tab removes it.'),
+  play: async () => {
+    const page = await openTab('starred');
+    for (let star = page.querySelector<HTMLElement>('.card-star'); star; star = page.querySelector<HTMLElement>('.card-star')) {
+      const remaining = page.querySelectorAll('.starred-item').length;
+      star.focus();
+      await userEvent.keyboard('{Enter}');
+      await waitFor(() => expect(page.querySelectorAll('.starred-item').length).toBeLessThan(remaining));
+    }
+    await expect(getScenario().app.ui.get('content').tab).toBe('starred');
+    await expect(page.querySelector('.book-page-empty')).toBeVisible();
+    await expect(page.querySelector('[data-action="content/review"]')).toBeDisabled();
+  },
+};
+export const DuplicateTopicTitles: Story = {
   ...scene({ setup: async ({ groups }) => {
     for (const group of groups) await db.groups.update(group.id, { title: 'At the café' });
-  } }, 'Identical topic titles retain distinct persisted IDs: Key phrases shows one section per topic, each keyed by its group, and the deck cards open their own section. Reorder boundaries follow identity, not title text.'),
-  play: open('category:phrases'),
-};
-export const StarredPane: Story = { ...scene({ starred: true }, 'Starred pane: Words and Phrases tabs only. Each item names its topic and family and links back "In context". Starred deduplicates repeated membership occurrences and retains mixed Phrase, Word and Chunk entries.'), play: open('starred') };
-export const EmptyStarred: Story = { ...scene({}, 'Starred stays open after its last star is removed: both tabs show their empty messages. With nothing starred the landing has no Starred card, the chapter menu omits Starred and Review is disabled.'), play: open('starred') };
-export const EmptyPhrasebook: Story = {
-  ...scene({}, 'Controller state specimen with existing groups and no entries: the landing has no category or collection cards, and an open category keeps each family heading with its empty message. Production wording is retained.'),
+  } }, 'Identical topic titles retain distinct persisted IDs: Phrases shows one section per topic, each keyed by its group. Reorder boundaries follow identity, not title text.'),
   play: async () => {
-    await phrasebookLanding();
-    const { app, data } = getScenario();
-    app.ui.transition('content/cards-changed', { cards: [], groups: data.groups, deckId: data.deck!.id });
-    app.ui.transition('content/open-chapter', { chapterKey: 'category:words' });
-    await settledChapterSheet();
+    const page = await openTab('phrases');
+    const topics = sectionKeys(page).filter((key) => key.startsWith('topic:'));
+    await expect(topics).toHaveLength(FIXTURE_TOPICS.length);
+    await expect(new Set(topics).size).toBe(FIXTURE_TOPICS.length);
   },
 };
-export const CollectionTranslations: Story = { ...scene({}, 'Ungrouped Phrase occurrences open as the single-page Translations collection, separate from topic placement; the tab bar is hidden.'), play: open('translations') };
-export const CollectionWords: Story = { ...scene({}, 'An unplaced Word with preserved source evidence opens in the Words collection.'), play: open('words') };
-export const CollectionChunks: Story = { ...scene({}, 'Saved Chunk with its exact source snapshot opens in the Chunks collection.'), play: open('chunks') };
+export const CollapsedSection: Story = {
+  ...scene({}, 'The first word family collapsed from its heading: the chevron turns and its cards hide, while the other sections stay open.'),
+  play: async () => {
+    await phrasebookPage();
+    const label = activePage().querySelector<HTMLElement>('.book-group-label')!;
+    await userEvent.click(label);
+    await expect(label).toHaveAttribute('aria-expanded', 'false');
+    await expect(label.closest('.book-group')!.querySelector('.card-stack')).not.toBeVisible();
+  },
+};
+export const EmptyPhrasebook: Story = {
+  ...scene({}, 'Controller state specimen with existing groups and no entries: every category page shows its empty message, and there is no Starred tab. Production wording is retained.'),
+  play: async () => {
+    await phrasebookPage();
+    const { app, data } = getScenario();
+    app.ui.transition('content/cards-changed', { cards: [], groups: data.groups, deckId: data.deck!.id });
+    await waitFor(() => expect(activePage().querySelector('.book-group')).toBeNull());
+    await expect(activePage().querySelector('.book-page-empty')).toBeVisible();
+  },
+};
+export const Translations: Story = { ...scene({}, 'Ungrouped Phrase occurrences close the Phrases tab as the Translations collection, separate from topic placement.'), play: async () => { await showSection('phrases', 'translations'); } };
+export const SavedWordsAndChunks: Story = { ...scene({}, 'An unplaced Word with preserved source evidence (Saved words) and a saved Chunk with its exact source snapshot (Saved chunks) close the Words tab.'), play: async () => { await showSection('words', 'words'); } };
 export const ReadyCover = scene({ illustration: 'ready' }, 'Real persisted ready image envelope. The cover behind the title uses the local image, not the fallback texture.');
-export const FallbackCover = scene({ illustration: 'failed' }, 'Failed generated cover uses the existing /textbook/frogs.png fallback; category cards stay usable.');
+export const FallbackCover = scene({ illustration: 'failed' }, 'Failed generated cover uses the existing /textbook/frogs.png fallback; the tabs stay usable.');
 export const Reordered: Story = {
   ...scene({ setup: async ({ deck }) => {
     const entries = await getCards(deck!.id);
@@ -72,6 +110,16 @@ export const Reordered: Story = {
     const replacements = section.map((entry) => entry.key).reverse();
     const keys = new Set(replacements);
     await updateDeckEntryOrder(deck!.id, entries.map((entry) => keys.has(entry.key) ? replacements.shift()! : entry.key));
-  } }, 'Persisted reverse order in the first topic\'s Key phrases only; its Key phrases deck card previews the new first phrase, while the other topics, exchange turns and word families keep their original ordering.'),
-  play: open('category:phrases'),
+  } }, 'Persisted reverse order in the first topic\'s phrases only; the other topics, exchange turns and word families keep their original ordering.'),
+  play: async () => { await openTab('phrases'); },
+};
+export const ReorderMode: Story = {
+  ...scene({}, 'Reorder mode, entered from Settings → Reorder cards: the title layer swaps Settings for Cancel and Done, rows show their drag handles and the star trays are hidden.'),
+  play: async () => {
+    await openTab('phrases');
+    await userEvent.click(getScenario().root.querySelector<HTMLElement>('[data-action="content/menu-settings"]')!);
+    await waitFor(() => expect(getScenario().root.querySelector('#ds-reorder-row')).not.toBeNull());
+    await userEvent.click(getScenario().root.querySelector<HTMLElement>('#ds-reorder-row')!);
+    await waitFor(() => expect(getScenario().root.querySelector('#content-pane')).toHaveAttribute('data-edit-mode'));
+  },
 };

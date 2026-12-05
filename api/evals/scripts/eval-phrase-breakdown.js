@@ -22,9 +22,14 @@ From the repository root:
 
 Options:
   --prompt=PATH           Compare a candidate against production (otherwise production only)
+  --candidate-only        With --prompt, skip the production reference (e.g. a follow-up round
+                          compared with an earlier artifact); halves the paid calls
   --fixtures=PATH         Fixture array (default: evals/fixtures/phrase-breakdown.json)
   --case=ID               Run one fixture
   --backend=NAME          Provider registry key (default: server configuration)
+  --openrouter-model=ID   Instead of --backend, any OpenRouter model ID (eval only), e.g. openai/gpt-5.6-luna
+  --reasoning=LEVEL       minimal or low thinking: Gemini adapters (thinking level; Gemini 3.8 Flash
+                          accepts only low) and --openrouter-model (reasoning effort)
   --repetitions=N         Samples per phrase and prompt (default: 1)
   --out=PATH              New artifact file; never overwrite an existing run
   --replay=PATH           Print saved results without model calls or revalidation
@@ -42,7 +47,11 @@ async function callModel(handler, prompt, options) {
   let timer;
   try {
     return await Promise.race([
-      handler(prompt, { maxOutputTokens: options.maxOutputTokens, signal: controller.signal }),
+      handler(prompt, {
+        maxOutputTokens: options.maxOutputTokens,
+        signal: controller.signal,
+        ...(options.reasoning ? { reasoning: options.reasoning } : {}),
+      }),
       new Promise((_, reject) => {
         timer = setTimeout(() => {
           const error = new Error(`Model call exceeded ${options.timeoutMs}ms`);
@@ -56,6 +65,50 @@ async function callModel(handler, prompt, options) {
   }
 }
 
+/**
+ * Eval-only OpenRouter call for a model without a production adapter, in the production
+ * adapters' reply shape. Default reasoning, no JSON mode and no stored prompts, like `chatgpt`.
+ */
+function openRouterHandler(model) {
+  const handler = async (prompt, { maxOutputTokens, signal, reasoning }) => {
+    const key = process.env.OPENROUTER_API_KEY;
+    if (!key) throw new Error('OPENROUTER_API_KEY environment variable is not set');
+    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      signal,
+      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        max_tokens: maxOutputTokens,
+        ...(reasoning ? { reasoning: { effort: reasoning } } : {}),
+        provider: { data_collection: 'deny' },
+        messages: [
+          { role: 'system', content: prompt.instructions },
+          { role: 'user', content: prompt.input },
+        ],
+      }),
+    });
+    const data = await response.json();
+    const choice = data?.choices?.[0];
+    if (!response.ok || data?.error || !choice?.message?.content) {
+      throw new Error(`OpenRouter ${response.status}: ${data?.error?.message ?? choice?.finish_reason ?? 'no content'}`);
+    }
+    const usage = data.usage ?? {};
+    return {
+      model: data.model ?? model,
+      text: choice.message.content,
+      usage: {
+        inputTokens: usage.prompt_tokens,
+        outputTokens: usage.completion_tokens,
+        reasoningTokens: usage.completion_tokens_details?.reasoning_tokens,
+        ...(Number.isFinite(usage.cost) ? { costUsd: usage.cost } : {}),
+      },
+    };
+  };
+  handler.timeoutMs = 60000;
+  return handler;
+}
+
 function printRecord(record, verbose = false) {
   const usage = record.usage;
   const snapshot = record.request.source.snapshot;
@@ -66,6 +119,7 @@ function printRecord(record, verbose = false) {
       ? record.request.context : JSON.stringify(record.request.context)}`);
   }
   for (const finding of record.findings) console.log(`! ${finding}`);
+  for (const reason of record.droppedExtras ?? []) console.log(`~ dropped extra: ${reason}`);
   if (verbose && record.provenance) console.log(`Provenance: ${record.provenance}`);
   if (record.raw != null) {
     try {
@@ -93,6 +147,12 @@ function printRecord(record, verbose = false) {
               ? 'chunk' : Number.isSafeInteger(rawTarget) ? `word[${rawTarget}]` : 'missing');
           console.log(`     Target: ${target}`);
         }
+        if (chunk.grammar) console.log(`     Grammar: ${chunk.grammar.name} — ${chunk.grammar.note}`);
+        for (const example of chunk.examples ?? []) {
+          const reading = Array.isArray(example.reading)
+            ? ` [${example.reading.map(([base, annotation]) => annotation ? `${base}(${annotation})` : base).join('')}]` : '';
+          console.log(`     Example: ${example.text}${reading} → ${example.translation}`);
+        }
         if (verbose) {
           console.log(`     Role: ${chunk.role}`);
           console.log(`     Explanation: ${chunk.explanation}`);
@@ -114,6 +174,8 @@ async function main() {
     fixtures: { type: 'string' }, case: { type: 'string' }, backend: { type: 'string' },
     repetitions: { type: 'string', default: '1' }, out: { type: 'string' },
     replay: { type: 'string' }, verbose: { type: 'boolean', default: false }, help: { type: 'boolean' },
+    'candidate-only': { type: 'boolean', default: false }, 'openrouter-model': { type: 'string' },
+    reasoning: { type: 'string' },
   } });
   if (values.help) return console.log(HELP);
   if (values.replay) {
@@ -123,12 +185,14 @@ async function main() {
   }
   const repetitions = Number(values.repetitions);
   if (!Number.isSafeInteger(repetitions) || repetitions < 1) throw new Error('--repetitions must be a positive integer');
-  const backend = values.backend ?? getBackendName();
-  if (!Object.hasOwn(LLM_REGISTRY, backend)) throw new Error(`Unknown backend: ${backend}`);
-  const handler = LLM_REGISTRY[backend];
+  if (values.backend && values['openrouter-model']) throw new Error('Use either --backend or --openrouter-model');
+  const backend = values['openrouter-model'] ? `openrouter:${values['openrouter-model']}` : values.backend ?? getBackendName();
+  if (!values['openrouter-model'] && !Object.hasOwn(LLM_REGISTRY, backend)) throw new Error(`Unknown backend: ${backend}`);
+  const handler = values['openrouter-model'] ? openRouterHandler(values['openrouter-model']) : LLM_REGISTRY[backend];
   const promptPath = values.prompt ? path.resolve(values.prompt) : null;
   const candidate = promptPath ? fs.readFileSync(promptPath, 'utf8') : null;
   if (candidate !== null && !candidate.trim()) throw new Error('Candidate prompt must not be blank');
+  if (values['candidate-only'] && candidate === null) throw new Error('--candidate-only requires --prompt');
   const fixturesPath = path.resolve(values.fixtures ?? path.join(EVALS, 'fixtures/phrase-breakdown.json'));
   const fixtures = JSON.parse(fs.readFileSync(fixturesPath, 'utf8'));
   if (!Array.isArray(fixtures)) throw new Error('Fixtures must be an array');
@@ -143,18 +207,25 @@ async function main() {
     if (parsed.error) throw new Error(`${fixture.id}: ${parsed.error}`);
     fixture.request = parsed.value;
   }
+  if (values.reasoning !== undefined && !['minimal', 'low'].includes(values.reasoning)) throw new Error('--reasoning accepts minimal or low');
+  if (values.reasoning && !values['openrouter-model'] && !['gemini-3.5-flash-lite', 'g-flash'].includes(backend)) {
+    throw new Error(`--reasoning is not supported by backend ${backend}`);
+  }
   const options = {
     maxOutputTokens: Math.min(PHRASE_BREAKDOWN_MAX_TOKENS, handler.maxOutputTokens ?? Infinity),
     timeoutMs: handler.timeoutMs || PHRASE_BREAKDOWN_TIMEOUT_MS,
+    ...(values.reasoning ? { reasoning: values.reasoning } : {}),
   };
   const artifact = { startedAt: new Date().toISOString(), backend, promptPath, fixturesPath, options, records: [] };
   const outputPath = path.resolve(values.out ?? path.join(EVALS, 'artifacts', `phrase-breakdown-${artifact.startedAt.replace(/[:.]/gu, '-')}.json`));
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   fs.writeFileSync(outputPath, JSON.stringify(artifact, null, 2) + '\n', { flag: 'wx' });
-  console.log(`Running ${selected.length * repetitions * (candidate === null ? 1 : 2)} provider calls. Artifact: ${outputPath}`);
+  const perRepetition = candidate === null || values['candidate-only'] ? 1 : 2;
+  console.log(`Running ${selected.length * repetitions * perRepetition} provider calls. Artifact: ${outputPath}`);
   for (const fixture of selected) {
     for (let repetition = 1; repetition <= repetitions; repetition++) {
       const variants = candidate === null ? ['production']
+        : values['candidate-only'] ? ['candidate']
         : repetition % 2 ? ['production', 'candidate'] : ['candidate', 'production'];
       for (const variant of variants) {
         const prompt = buildPhraseBreakdownPrompt(fixture.request);
@@ -162,13 +233,19 @@ async function main() {
         const record = {
           caseId: fixture.id, provenance: fixture.provenance, request: fixture.request,
           itemFormat: 'v2-candidates', variant, repetition, prompt, review: fixture.review,
-          findings: [], rawFindings: [],
+          findings: [], rawFindings: [], droppedExtras: [],
         };
         const start = performance.now();
         try {
           const reply = await callModel(handler, prompt, options);
           record.raw = reply.text;
-          record.usage = buildUsageReport(reply.model, reply.usage, performance.now() - start);
+          // A provider-reported charge (OpenRouter) is the actual cost; otherwise list rates apply.
+          // Reasoning tokens stay beside usage: the wire usage block has exact fields.
+          record.usage = {
+            ...buildUsageReport(reply.model, reply.usage, performance.now() - start),
+            ...(Number.isFinite(reply.usage?.costUsd) ? { costUsd: reply.usage.costUsd } : {}),
+          };
+          if (Number.isFinite(reply.usage?.reasoningTokens)) record.reasoningTokens = reply.usage.reasoningTokens;
           const normalizationStart = performance.now();
           try {
             const raw = JSON.parse(reply.text);
@@ -182,7 +259,7 @@ async function main() {
                 record.rawFindings.push(`chunks[${index}] is punctuation/whitespace-only: ${JSON.stringify(chunk.text)}`);
               } else indexMap.push(kept++);
             }
-            const assembled = validatePhraseBreakdownResponse(reply.text, fixture.request);
+            const assembled = validatePhraseBreakdownResponse(reply.text, fixture.request, record.droppedExtras);
             record.normalized = validateBreakdownResponse(
               { ...assembled, usage: record.usage },
               fixture.request,

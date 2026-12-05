@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: Normative v2 common card/exchange contract and v4 four-section phrasebook, library, identity, star and backup lifecycle.
 sources: [api/src/schema/index.ts, web/app/src/js/db.ts, web/app/src/js/library-types.ts, web/app/src/js/storage-config.ts, web/app/src/js/preferences.ts]
-verified: 2026-11-27
+verified: 2026-12-04
 ---
 
 # Card schema and lifecycle
@@ -79,7 +79,7 @@ Translation is keyed: every English phrase and Word has a key, and the model ret
 
 `/phrase-breakdown` accepts `{schemaVersion:2,source:PhraseSource,context?}`. Context may contain `generation:{seed,ability,answers}`, `groupTitle`, and `speaker`. Seed ≤200; ability is `none|basics|conversational`; at most five answers with labels ≤200 and values ≤500; group title ≤500. The source includes the active occurrence translation and current phrase form. IDs are not sent to the model.
 
-Breakdown returns `{schemaVersion:2,chunks,flags,usage}`, with 1–32 ordered meaningful chunks covering all meaningful source text. Each contains `{start,end,text,gloss,role,explanation,words:Candidate[],target}`. Words are Word-only, 0–32 per chunk. `target` is `{kind:'word',index}` or `{kind:'chunk',card:Chunk}`. Word evidence is optional; every present Evidence and every mandatory Chunk snapshot/ref must match the request, with Word spans inside their containing chunk. Source alignment tolerates uncovered punctuation/whitespace, never surrogate splits or guessed repeated-word offsets. Gloss and model Word translation are at most 500 units.
+Breakdown returns `{schemaVersion:2,chunks,flags,usage}`, with 1–32 ordered meaningful chunks covering all meaningful source text. Each contains `{start,end,text,gloss,role,explanation,words:Candidate[],target,grammar?,examples?}`, with optional [teaching extras](api/phrase-breakdown.md#wire-response-alignment-and-evidence). Words are Word-only, 0–32 per chunk. `target` is `{kind:'word',index}` or `{kind:'chunk',card:Chunk}`. Word evidence is optional; every present Evidence and every mandatory Chunk snapshot/ref must match the request, with Word spans inside their containing chunk. Source alignment tolerates uncovered punctuation/whitespace, never surrogate splits or guessed repeated-word offsets. Gloss and model Word translation are at most 500 units.
 
 Every breakdown Word without `sources` has exactly one flag `{code:'word-source-missing',chunkIndex,wordIndex,reason:'omitted'|'unresolved'}`. Indices refer to the returned chunk/Word arrays; `flags` is required and may be empty. Invalid indices, duplicate flags, flags for evidenced Words, and unflagged missing evidence are rejected. Missing or unresolved model surface/occurrence hints do not invalidate an otherwise valid dictionary Word. Present evidence is still validated, never silently discarded at the wire boundary.
 

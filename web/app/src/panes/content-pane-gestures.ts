@@ -1,6 +1,6 @@
 import type { AppUI } from "../js/app-types";
 
-/** Native horizontal scrollers (landing rows, Starred pager) share the pane with shell and section-local reorder handles. */
+/** Static-handle gestures for the content pane: shell edge, row tray reveal, and section-local reorder. */
 export interface WireContentGesturesOptions {
   rootEl: HTMLElement;
   handleEl: HTMLElement;
@@ -12,12 +12,13 @@ export interface WireContentGesturesOptions {
 
 /** Imperative gesture state retained by the content pane between renders. */
 export interface ContentGesturesHandle {
+  resetReveal: () => void;
   dispose: () => void;
 }
 
 type Axis = "h" | "v";
 
-
+type Point = { x: number; y: number };
 
 type ReorderState = {
   region: HTMLElement;
@@ -34,12 +35,14 @@ type ReorderState = {
 
 const OPEN_THRESHOLD = 100;
 const CARD_WRAPPER_SEL = ".card-row-wrapper";
+const ROW_SEL = ".card-row";
+/** Matches --card-tray-width: the star tray beside a row. */
+const REVEAL_WIDTH = 64;
+const REVEAL_THRESHOLD = 40;
+const SWIPED_CLASS = "card-row-wrapper--swiped";
 const REORDER_THRESHOLD_PX = 4;
 const REORDER_PLACEHOLDER_CLASS = "card-row-reorder-placeholder";
-const REORDER_REORDERING_CLASS = "chapter-list--reordering";
-/** Landing rows take arrow keys; rows and the sheet pager take mouse drags. */
-const ROW_SEL = ".chapter-row";
-const DRAG_SEL = ".chapter-row, .chapter-pager";
+const REORDER_REORDERING_CLASS = "card-stack--reordering";
 const REORDER_GHOST_CLASS = "card-row-reorder-ghost";
 
 function closestHTMLElement(target: EventTarget | null, selector: string): HTMLElement | null {
@@ -52,7 +55,7 @@ function firstTouch(touches: TouchList): Touch | null {
   return touches.item(0);
 }
 
-/** Scroller touches stay native; only mouse drags (rows, pager) and focused-row arrow keys are handled. */
+/** Vertical scrolling stays native; rows answer only an axis-locked horizontal drag. */
 export function wireContentGestures({
   rootEl,
   handleEl,
@@ -125,57 +128,83 @@ export function wireContentGestures({
     shellAxis = null;
   }, { passive: true, signal });
 
-  let shelfDrag: { shelf: HTMLElement; pointerId: number; x: number; y: number; left: number; active: boolean } | null = null;
-  let suppressShelfClick = false;
-  let shelfClickTimer: number | undefined;
+  // ── Row tray reveal ─────────────────────────────────────────────────────
+  let revealStart: Point | null = null;
+  let revealAxis: Axis | null = null;
+  let revealTarget: HTMLElement | null = null;
+  let activeSwiped: HTMLElement | null = null;
 
-  rootEl.addEventListener("keydown", (event) => {
-    const shelf = closestHTMLElement(event.target, ROW_SEL);
-    if (!shelf || event.target !== shelf || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key) || isEdit()) return;
-    event.preventDefault();
-    const left = event.key === "Home" ? 0 : event.key === "End" ? shelf.scrollWidth
-      : shelf.scrollLeft + (event.key === "ArrowRight" ? 1 : -1) * shelf.clientWidth * 0.75;
-    shelf.scrollLeft = Math.max(0, left);
-  }, { signal });
+  const cardRow = (wrapper: HTMLElement): HTMLElement | null => wrapper.querySelector<HTMLElement>(ROW_SEL);
 
-  rootEl.addEventListener("pointerdown", (event) => {
-    const shelf = closestHTMLElement(event.target, DRAG_SEL);
-    if (!shelf || event.pointerType !== "mouse" || event.button !== 0 || isEdit()) return;
-    shelfDrag = { shelf, pointerId: event.pointerId, x: event.clientX, y: event.clientY, left: shelf.scrollLeft, active: false };
-  }, { signal });
-  rootEl.addEventListener("pointermove", (event) => {
-    if (!shelfDrag || shelfDrag.pointerId !== event.pointerId) return;
-    const dx = event.clientX - shelfDrag.x;
-    const dy = event.clientY - shelfDrag.y;
-    if (!shelfDrag.active) {
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < 6) return;
-      if (Math.abs(dy) > Math.abs(dx)) { shelfDrag = null; return; }
-      shelfDrag.active = true;
-      shelfDrag.shelf.dataset.dragging = "";
-      rootEl.setPointerCapture?.(event.pointerId);
+  function resetReveal(): void {
+    if (!activeSwiped) return;
+    activeSwiped.classList.remove(SWIPED_CLASS);
+    const row = cardRow(activeSwiped);
+    if (row) row.style.transform = "";
+    activeSwiped = null;
+  }
+
+  function clearReveal(): void {
+    const row = revealTarget && cardRow(revealTarget);
+    if (row) {
+      delete row.dataset.dragging;
+      row.style.transform = "";
+    }
+    revealTarget = null;
+    revealStart = null;
+    revealAxis = null;
+  }
+
+  rootEl.addEventListener("touchstart", (event) => {
+    if (isEdit()) return;
+    const touch = firstTouch(event.touches);
+    const wrapper = closestHTMLElement(event.target, CARD_WRAPPER_SEL);
+    // Rows without a membership have no tray to reveal.
+    if (!touch || !wrapper?.querySelector(".card-row-tray")) return;
+    const row = cardRow(wrapper);
+    if (!row) return;
+    revealStart = { x: touch.clientX, y: touch.clientY };
+    revealTarget = wrapper;
+    revealAxis = null;
+    row.dataset.dragging = "";
+  }, { passive: true, signal });
+
+  rootEl.addEventListener("touchmove", (event) => {
+    const touch = firstTouch(event.touches);
+    if (!revealTarget || !revealStart || !touch) return;
+    const dx = touch.clientX - revealStart.x;
+    const dy = touch.clientY - revealStart.y;
+    const row = cardRow(revealTarget);
+    if (!row) { clearReveal(); return; }
+    if (!revealAxis) {
+      if (Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+      revealAxis = Math.abs(dx) > Math.abs(dy) ? "h" : "v";
+      if (revealAxis !== "h") { clearReveal(); return; }
     }
     event.preventDefault();
-    shelfDrag.shelf.scrollLeft = shelfDrag.left - dx;
+    const base = revealTarget.classList.contains(SWIPED_CLASS) ? -REVEAL_WIDTH : 0;
+    row.style.transform = `translateX(${Math.max(-REVEAL_WIDTH, Math.min(0, base + dx))}px)`;
+  }, { passive: false, signal });
+
+  rootEl.addEventListener("touchend", (event) => {
+    const touch = firstTouch(event.changedTouches);
+    const target = revealTarget;
+    if (!target || !revealStart || !touch) return;
+    if (revealAxis === "h") {
+      const base = target.classList.contains(SWIPED_CLASS) ? -REVEAL_WIDTH : 0;
+      if (base + touch.clientX - revealStart.x < -REVEAL_THRESHOLD) {
+        if (activeSwiped !== target) resetReveal();
+        target.classList.add(SWIPED_CLASS);
+        activeSwiped = target;
+      } else {
+        target.classList.remove(SWIPED_CLASS);
+        if (activeSwiped === target) activeSwiped = null;
+      }
+    }
+    clearReveal();
   }, { signal });
-  const endShelfDrag = (event: PointerEvent): void => {
-    if (!shelfDrag || shelfDrag.pointerId !== event.pointerId) return;
-    suppressShelfClick = shelfDrag.active;
-    delete shelfDrag.shelf.dataset.dragging;
-    shelfDrag = null;
-    if (rootEl.hasPointerCapture?.(event.pointerId)) rootEl.releasePointerCapture(event.pointerId);
-    window.clearTimeout(shelfClickTimer);
-    shelfClickTimer = window.setTimeout(() => {
-      shelfClickTimer = undefined;
-      suppressShelfClick = false;
-    }, 0);
-  };
-  rootEl.addEventListener("pointerup", endShelfDrag, { signal });
-  rootEl.addEventListener("pointercancel", endShelfDrag, { signal });
-  rootEl.addEventListener("click", (event) => {
-    if (!suppressShelfClick) return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-  }, { signal, capture: true });
+
+  rootEl.addEventListener("touchcancel", clearReveal, { signal });
 
   // ── Edit-mode reorder ──────────────────────────────────────────────────
   let reorderState: ReorderState | null = null;
@@ -307,18 +336,12 @@ export function wireContentGestures({
   reorderHandleEl.addEventListener("touchcancel", cancelReorder, { signal });
 
   return {
+    resetReveal,
     dispose: () => {
       listeners.abort();
       cancelReorder();
-      window.clearTimeout(shelfClickTimer);
-      shelfClickTimer = undefined;
-      suppressShelfClick = false;
-      if (shelfDrag) {
-        const { shelf, pointerId } = shelfDrag;
-        shelfDrag = null;
-        delete shelf.dataset.dragging;
-        if (rootEl.hasPointerCapture?.(pointerId)) rootEl.releasePointerCapture(pointerId);
-      }
+      clearReveal();
+      resetReveal();
       delete rootEl.dataset.dragging;
       rootEl.style.transform = "";
       shellStartX = null;

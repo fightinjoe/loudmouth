@@ -23,6 +23,17 @@
   --phrasebook-bubble-bottom: color-mix(in oklab, var(--phrasebook-accent) 24%, white);
   /* Where the white reading surface starts below the illustration. */
   --phrasebook-content-top: 360px;
+  /* Figma refinement: quiet card rows, speaker edges, icons, and breakdown highlight. */
+  --textbook-card: hsl(var(--gray-50));
+  --textbook-sheet: #eaecf1;
+  --textbook-rule: hsl(var(--gray-200));
+  --textbook-speaker-edge: #acb6c8;
+  --textbook-icon: #6f7f9f;
+  --textbook-highlight: #b8dfff;
+  --textbook-highlight-edge: hsl(var(--blue-500));
+  --phrasebook-titlebar-height: calc(env(safe-area-inset-top) + 64px);
+  --phrasebook-tabs-height: 41px;
+  --card-tray-width: 64px;
 }
 
 body {
@@ -43,7 +54,7 @@ button:not(:disabled) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .nav-examples, .textbook-scroll, .chapter-row, .chapter-pager {
+  .textbook-scroll {
     scroll-behavior: auto;
   }
 }

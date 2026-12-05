@@ -104,6 +104,49 @@ test('wire breakdown permits flagged Words without evidence but never unvalidate
   }
 });
 
+test('wire breakdown accepts optional grammar and examples but rejects malformed or unaligned extras', () => {
+  const wire = (lang, text, extras) => {
+    const snapshot = {lang,text,translation:'gloss'};
+    return [{
+      schemaVersion:2,
+      chunks:[{
+        start:0,end:text.length,text,gloss:'gloss',role:'role',explanation:'Explains the chunk.',words:[],
+        target:{kind:'chunk',card:{
+          type:'chunk',lang,text,translation:'gloss',
+          source:{snapshot,span:{start:0,end:text.length}},role:'role',explanation:'Explains the chunk.',
+        }},
+        ...extras,
+      }],
+      flags:[],usage,
+    }, {schemaVersion:2,source:{snapshot}}];
+  };
+  const grammar = {name:'～ません',note:'Polite negative of a verb.'};
+  const japanese = {text:'飲みません',translation:'I do not drink.',reading:[['飲','の'],['みません',null]],romanization:'nomimasen'};
+  const spanish = {text:'No como carne.',translation:'I do not eat meat.'};
+
+  const [accepted, acceptedRequest] = wire('ja','食べません。',{grammar,examples:[japanese]});
+  assert.deepEqual(validateBreakdownResponse(accepted,acceptedRequest).chunks[0].examples,[japanese]);
+  validateBreakdownResponse(...wire('es','No como.',{examples:[spanish,{...spanish,text:'No bebo.'}]}));
+  validateBreakdownResponse(...wire('es','No como.',{grammar}));
+
+  for (const [lang, text, extras] of [
+    ['ja','食べません。',{examples:[]}],
+    ['ja','食べません。',{examples:[{text:japanese.text,translation:japanese.translation}]}],
+    ['ja','食べません。',{examples:[{...japanese,reading:[['飲','の']]}]}],
+    ['ja','食べません。',{examples:[{...japanese,audio:'clip'}]}],
+    ['es','No como.',{examples:[{...spanish,reading:[[spanish.text,null]]}]}],
+    ['es','No como.',{examples:[spanish,{...spanish}]}],
+    ['es','No como.',{examples:['a','b','c','d','e'].map(letter => ({...spanish,text:letter}))}],
+    ['es','No como.',{examples:[{...spanish,translation:''}]}],
+    ['es','No como.',{grammar:{...grammar,level:'A1'}}],
+    ['es','No como.',{grammar:{...grammar,name:' '}}],
+    ['es','No como.',{grammar:{...grammar,name:'x'.repeat(81)}}],
+    ['es','No como.',{grammar:null}],
+  ]) {
+    assert.throws(() => validateBreakdownResponse(...wire(lang,text,extras)));
+  }
+});
+
 test('v4 phrasebook evidence stays in its topic across options and examples, with strict structural bounds', () => {
   const uuid = index => `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
   const snapshot = source.snapshot;

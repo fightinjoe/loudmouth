@@ -30,6 +30,8 @@ import type {
 } from "../js/library-types";
 
 const MOTION_MS = 400;
+/** Downward drag that dismisses the breakdown, as for the action pane's bottom sheet. */
+const DISMISS_DRAG_PX = 80;
 let requestSequence = 0;
 
 
@@ -130,7 +132,7 @@ function contentChanged(
   return next.deckId !== prev.deckId
     || next.deck !== prev.deck
     || next.browse !== prev.browse
-    || next.chapterKey !== prev.chapterKey
+    || next.tab !== prev.tab
     || next.editMode !== prev.editMode;
 }
 
@@ -361,6 +363,20 @@ const detailsPane = {
     let lifecycle = 0;
     let targetResolution = 0;
     let origin: OriginGeometry | null = null;
+    /** Surface geometry at the end of a dismissing drag, so closing starts where the finger left it. */
+    let releasedFrom: DOMRect | null = null;
+    let drag: { x: number; y: number; atTop: boolean; axis: "dismiss" | "other" | null } | null = null;
+
+    /** Ends a drag. Easing back animates the offset away; otherwise it is dropped at once. */
+    const resetDrag = (easeBack = false): void => {
+      drag = null;
+      if (!easeBack && surface.style.transform) {
+        surface.style.transform = "";
+        void surface.offsetWidth;
+      }
+      delete surface.dataset.dragging;
+      surface.style.transform = "";
+    };
 
     function reducedMotion(): boolean {
       return typeof matchMedia === "function"
@@ -438,7 +454,7 @@ const detailsPane = {
         }),
         frame(destination, {
           backgroundColor: getComputedStyle(surface).backgroundColor,
-          borderRadius: "20px",
+          borderRadius: getComputedStyle(surface).borderRadius,
         }),
       ], { duration: MOTION_MS, easing: "cubic-bezier(.22,.75,.2,1)" });
       settleMotion(motion, () => {
@@ -450,7 +466,9 @@ const detailsPane = {
 
     const beginClose = (slice: DetailsState): void => {
       const token = ++lifecycle;
-      const from = surface.getBoundingClientRect();
+      const from = releasedFrom ?? surface.getBoundingClientRect();
+      releasedFrom = null;
+      resetDrag();
       const { backgroundColor, borderRadius } = getComputedStyle(surface);
       cancelMotion();
       sourceEl.innerHTML = renderSource(slice);
@@ -817,6 +835,23 @@ const detailsPane = {
         const slice = ui.get("details");
         if (slice) speak(ttsText(slice.entry.card), slice.entry.card.lang);
       }],
+      ["details/speak", (_event, element) => {
+        const slice = ui.get("details");
+        if (slice?.status !== "ready") return;
+        const chunk = slice.breakdown.chunks[Number(element.dataset.chunkIndex)];
+        const index = Number(element.dataset.itemIndex);
+        const kind = element.dataset.speakKind;
+        const spoken = kind === "word" ? chunk?.words[index]?.card
+          : kind === "example" ? chunk?.examples?.[index]
+          : chunk;
+        if (!spoken) return;
+        const lang = slice.entry.card.lang;
+        speak(ttsText({
+          lang,
+          text: spoken.text,
+          ...("reading" in spoken ? { reading: spoken.reading } : {}),
+        }), lang);
+      }],
       ["details/toggle-target", (_event, element) => {
         void toggleTarget(element);
       }],
@@ -854,6 +889,43 @@ const detailsPane = {
     };
     rootEl.addEventListener("keydown", onKeyDown);
 
+    // Swipe down dismisses like Close, but only from the top of the scrolled
+    // content, so dragging the body down while scrolled still scrolls it.
+    const onTouchStart = (event: TouchEvent): void => {
+      const touch = event.touches.item(0);
+      if (rootEl.dataset.detailsState !== "open" || event.touches.length !== 1 || !touch) return;
+      drag = { x: touch.clientX, y: touch.clientY, atTop: scrollEl.scrollTop <= 0, axis: null };
+    };
+    const onTouchMove = (event: TouchEvent): void => {
+      const touch = event.touches.item(0);
+      if (!drag || !touch) return;
+      const deltaX = touch.clientX - drag.x;
+      const deltaY = touch.clientY - drag.y;
+      if (!drag.axis) {
+        if (Math.abs(deltaX) < 4 && Math.abs(deltaY) < 4) return;
+        drag.axis = drag.atTop && deltaY > Math.abs(deltaX) ? "dismiss" : "other";
+        if (drag.axis === "dismiss") surface.dataset.dragging = "";
+      }
+      if (drag.axis !== "dismiss") return;
+      event.preventDefault();
+      surface.style.transform = `translateY(${Math.max(0, deltaY)}px)`;
+    };
+    const onTouchEnd = (event: TouchEvent): void => {
+      const touch = event.changedTouches.item(0);
+      const dismiss = drag?.axis === "dismiss" && !!touch && touch.clientY - drag.y >= DISMISS_DRAG_PX;
+      if (!dismiss) {
+        resetDrag(true);
+        return;
+      }
+      releasedFrom = surface.getBoundingClientRect();
+      ui.transition("details/close");
+    };
+    const onTouchCancel = (): void => resetDrag(true);
+    surface.addEventListener("touchstart", onTouchStart, { passive: true });
+    surface.addEventListener("touchmove", onTouchMove, { passive: false });
+    surface.addEventListener("touchend", onTouchEnd, { passive: true });
+    surface.addEventListener("touchcancel", onTouchCancel, { passive: true });
+
     const unsubAction = ui.subscribe("action", (next) => {
       if (next && rootEl.dataset.detailsState !== "closed") closeImmediately();
     });
@@ -883,6 +955,11 @@ const detailsPane = {
       unsubShell();
       unsubContent();
       rootEl.removeEventListener("keydown", onKeyDown);
+      surface.removeEventListener("touchstart", onTouchStart);
+      surface.removeEventListener("touchmove", onTouchMove);
+      surface.removeEventListener("touchend", onTouchEnd);
+      surface.removeEventListener("touchcancel", onTouchCancel);
+      resetDrag();
       actions.forEach(([name]) => delegate.unregister(name));
       setClosed();
     };

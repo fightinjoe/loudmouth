@@ -3,7 +3,7 @@ kind: guide
 status: current
 summary: Web app development — setup, local API, build, Storybook, deployment, and the module map.
 sources: [.nvmrc, web/app/package.json, web/app/vite.config.js, web/app/firebase.json, web/app/.env.local.example, web/app/src/js/api-config.ts, web/app/src/panes, web/app/src/components, web/app/src/stories/support]
-verified: 2026-12-02
+verified: 2026-12-04
 ---
 
 # Web app development
@@ -106,8 +106,8 @@ The catalog has four sections:
 
 - **Foundations:** final-cascade colors, typography, spacing, surfaces/motion, and the icon registry. Values come from production CSS, including textbook overrides. Local component spacing is distinguished from shared tokens; this catalog does not invent a second theme.
 - **Components:** real renderers and panel controllers, named states, semantic Controls, source references, constraints, and explicitly documented existing limitations.
-- **Compositions:** library, phrasebook landing and chapter sheet (`Compositions/Phrasebook`: each category page, chapter menu, Starred tabs, collections, covers), language browse, pane stacks and responsive cases.
-- **Interactions:** executable creation, stars, chapter navigation (`Interactions/Phrasebook`), header collapse, Starred tabs/landing rows, reorder, details, Review, settings/export and lifecycle journeys. These remain manually interactive after the scripted play.
+- **Compositions:** library, phrasebook page (`Compositions/Phrasebook`: each category tab, Starred with Review, an emptied Starred kept open, duplicate topic titles, collapsed section, collections, covers, reorder mode), language browse, pane stacks and responsive cases.
+- **Interactions:** executable creation, stars, tab navigation and card-row actions (`Interactions/Phrasebook`: speak button versus row tap, star tray, In context, exchange play-all, section collapse), header collapse, reorder, details, Review, settings/export and lifecycle journeys. These remain manually interactive after the scripted play.
 
 Live stories provide a collapsible **Workbench** control outside the app: **Resolve** and **Fail** settle pending fixture requests, and **Reset scenario** disposes the UI and reseeds the scene. Reset returns to the initial scene; use Storybook's interaction replay to rerun a journey. Controls-only remounts preserve sandbox persistence. The event log records requests, silent speech and scenario milestones. Accessibility findings remain visible in the addon; reduced-motion specimens use the actual browser/system preference, not replacement CSS. The current Card playground exposes an axe `label-content-name-mismatch` finding; a green interaction run is not an accessibility certification. Browser checks cover desktop and mobile Chromium, not physical iOS gestures, Safari speech, or VoiceOver.
 
@@ -151,11 +151,11 @@ To test PWA installability ("Add to Home Screen"):
 |------|---------------|
 | `app.ts` | Shell markup, state registration, pane mounting, last-opened phrasebook |
 | `nav-pane.ts` | Illustrated welcome, seeded creation ideas, complete library shelves, language browsing |
-| `content-pane.ts` | Phrasebook landing/browse state, header collapse, chapter sheet (open/close, scroll to section, Starred tabs, chapter menu, focus), reorder mode, pane coordination |
+| `content-pane.ts` | Phrasebook page/browse state, active tab, header collapse, tab-pinned scroll, section collapse, In context, keyed reconciliation of tabs/pages/sections, reorder mode, pane coordination |
 | `content-pane-load.ts` | Load stored and language-wide content |
-| `content-pane-render.ts` | Landing markup (title layer, illustration, Starred slot, chapter list, Review tray, sheet shell) and language-browse lists |
+| `content-pane-render.ts` | Phrasebook page markup (title layer, illustration, tab bar, category pages and sections, Starred page with Review) and language-browse lists |
 | `content-pane-actions.ts` | Stars, audio, details entry, section-local reordering |
-| `content-pane-gestures.ts` | Shell swipe, mouse dragging of landing rows and the Starred pager, landing-row keys, section-local reorder |
+| `content-pane-gestures.ts` | Shell swipe, card-row star tray reveal, section-local reorder |
 | `details-pane.ts` | On-demand phrase analysis, candidate stars, modal focus and expansion |
 | `action-pane.ts` | Lifecycle for creation, Review, settings, JSON |
 
@@ -163,15 +163,15 @@ Cross-pane communication uses named state transitions. Stable pane roots use del
 
 ### Components and API clients
 
-`src/components/` contains both markup renderers (`card.ts`, `source-context.ts`, `phrase-breakdown.ts`, and the phrasebook view's `phrasebook-title.ts`, `chapter-card.ts`, `chapter-sheet.ts`) and interactive panel controllers (`creation-panel.ts`, `review-panel.ts`, `bottom-sheet.ts`). Controllers explicitly own mounting and teardown; renderers receive data and return markup. `src/js/phrasebook-chapters.ts` derives topics, the four category chapters (Words, Key phrases, Exchanges, Conversation), the Starred chapter and supplemental collections from joined entries. Web card-content editing is removed; phrasebook settings and card reordering remain.
+`src/components/` contains both markup renderers (`card.ts`, `source-context.ts`, `phrase-breakdown.ts`, and the phrasebook view's `phrasebook-title.ts`) and interactive panel controllers (`creation-panel.ts`, `review-panel.ts`, `bottom-sheet.ts`). Controllers explicitly own mounting and teardown; renderers receive data and return markup. `src/js/phrasebook-tabs.ts` derives topics, the four category tabs (Words, Phrases, Exchanges, Conversation) with their sections, including the supplemental Saved words, Saved chunks and Translations sections, and the Starred tab from joined entries. Web card-content editing is removed; phrasebook settings and card reordering remain.
 
-Standalone Storybook entries also expose **Phrasebook**, **Language**, **Textarea**, **BreakdownPhrase**, and **BreakdownCard**, rather than requiring a full library or dialog scene. `book.ts` and `language.ts` supply the actual navigation tiles; `creation-text-area.ts` owns the shared situation-field markup, auto-growth, the submit and clear controls, Enter-to-submit and disposable input listeners. The creation controller retains request invalidation and submission. Breakdown specimens reuse `renderSource` and `renderExplanations` directly; their standalone save controls log actions, while `PhraseBreakdown` and interaction stories exercise actual persistence. **Components/ChapterCard**, **Components/ChapterSheet**, and **PhrasebookTitle** render the phrasebook view's landing cards, sheet states, and title layer from the production renderers.
+Standalone Storybook entries also expose **Phrasebook**, **Language**, **Textarea**, **BreakdownPhrase**, and **BreakdownCard**, rather than requiring a full library or dialog scene. `book.ts` and `language.ts` supply the actual navigation tiles; `creation-text-area.ts` owns the shared situation-field markup, auto-growth, the submit and clear controls, Enter-to-submit and disposable input listeners. The creation controller retains request invalidation and submission. Breakdown specimens reuse `renderSource` and `renderExplanations` directly, including chunks with a grammar note and examples; their standalone save controls log actions, while `PhraseBreakdown` and interaction stories exercise actual persistence. **PhrasebookTitle** renders the phrasebook view's title layer from the production renderer; **Components/Card** shows card rows in sections, exchange turns and the revealed star tray.
 
 `src/js/phrasebook-api.ts` validates creation responses against `@catchphrase/card-schema` and attaches the credentials that `api-identity.ts` obtains; `api-config.ts` validates the build inputs and `retry-after.ts` holds retries for a server wait ([service boundary](architecture.md#service-boundary-and-local-library)). `phrasebook-illustration.ts` manages independent cover work; `phrase-breakdown.ts` validates and caches disposable analysis; `storage-persistence.ts` requests persistent storage. `ability.ts` and `lang.ts` define the client enums reused by storage validation. Preferences remain separate from durable library content.
 
 ### Phrasebook view
 
-Behavior is owned by [design](../design.md#phrasebook-view); the visual reference is `explorations/phrasebook-organization/PHRASEBOOK_ORGANIZATION.html`. In code, content state tracks `chapterKey` (`category:words`, `category:phrases`, `category:exchanges`, `category:conversation`, `starred`, or a collection key; `null` for the landing) and `starredTab`; `content/open-chapter`, `content/select-tab` and `content/close-chapter` drive the chapter sheet. `COLLAPSE_AT`/`EXPAND_AT` in `src/panes/content-pane.ts` set the title-bar thresholds. `src/styles/textbook.css` owns shared textbook tokens; local neutral artwork, including the header illustration mask, lives in `public/textbook/`.
+Behavior is owned by [design](../design.md#phrasebook-view); the visual reference is [Figma section 1376:37362](https://www.figma.com/design/sn5VMavDDp38gSwsRVRhcS/CatchPhrase?node-id=1376-37362). In code, content state tracks `tab` (`words`, `phrases`, `exchanges`, `conversation` or `starred`), which `content/set-tab` changes; section collapse is DOM state (`.book-group[data-collapsed]`) that keyed reconciliation preserves. `COLLAPSE_AT`/`EXPAND_AT` in `src/panes/content-pane.ts` set the title-bar thresholds. `src/styles/textbook.css` owns shared textbook tokens; local neutral artwork, including the header illustration mask, lives in `public/textbook/`.
 
 ### Storage and exchange
 

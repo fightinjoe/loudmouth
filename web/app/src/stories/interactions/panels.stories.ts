@@ -53,7 +53,9 @@ export const Review: Story = {
     const { data, root } = getScenario();
     const entries = await getReviewCards(data.deck!.id);
     expect(new Set(entries.map((entry) => entry.cardId)).size).toBe(entries.length);
-    await ready('[data-action="content/review"]');
+    // Review leads the Starred tab's page.
+    await ready('.book-tab[data-tab="starred"]');
+    await click('.book-tab[data-tab="starred"]');
     await click('[data-action="content/review"]');
     await ready('.review-card-wrap');
     await assertCurrentSpeech(entries[0]);

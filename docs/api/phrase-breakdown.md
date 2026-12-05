@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: "POST /phrase-breakdown contract: exact-source contextual chunks, dictionary Words and Word/Chunk save targets."
 sources: [api/src/phrase-breakdown/index.js, api/src/phrase-breakdown/prompt.js, api/src/phrase-breakdown/prompt.txt, api/src/schema/index.ts, api/src/reading.js, api/src/protection/body.js]
-verified: 2026-11-30
+verified: 2026-12-05
 ---
 
 # POST /phrase-breakdown
@@ -60,13 +60,18 @@ The trusted prompt receives `JSON.stringify({source: request.source.snapshot, co
   equivalentWordIndex: number | null,
   words: [{surface?: string, occurrence?: number, text: string,
            translation: string, partOfSpeech: string, senseKey: string,
-           reading?: ReadingToken[], romanization?: string}]
+           reading?: ReadingToken[], romanization?: string}],
+  grammar?: {name: string, note: string} | null,
+  examples?: {text: string, translation: string,
+              reading?: ReadingToken[], romanization?: string}[] | null
 }]}
 ```
 
 There are 1–32 raw chunks, each with nonempty text of at most 2,000 UTF-16 units. Unknown raw fields and malformed required fields are rejected. Every retained meaningful chunk requires nonblank gloss (≤500), role (≤200) and explanation (≤1,000 units), and 0–32 Words. Model Word text is nonblank and ≤2,000; its translation is nonblank and **≤500**, not the general card translation ceiling of 2,000. POS is one of `noun`, `verb`, `adjective`, `adverb`, `pronoun`, `determiner`, `preposition`, `postposition`, `conjunction`, `particle`, `interjection`, `numeral`, `expression`, `other`. `senseKey` is an English concept identifier matching `^[a-z0-9]+(?:-[a-z0-9]+)*$`, at most 120 units.
 
 Japanese/Chinese generated Words require dictionary-headword-aligned ReadingToken arrays; inline reading notation in their Word text is rejected. Spanish/Czech/Ukrainian Words omit readings: any model `reading`, including `null`, is discarded before card validation. Ukrainian uses native Cyrillic. Optional romanization is shaped with shared pronunciation helpers: Japanese can use mechanical fallback from its own readings; other supplied romanization passes the Latin-script helper. Retained romanization is nonblank and at most 2,000 units. Neither structural alignment nor mechanical shaping verifies phonetic accuracy. No fragment reading is manufactured by cutting a source reading token, and inflected source readings are never reused as dictionary-form readings.
+
+Model `grammar` and `examples` are optional teaching extras. A missing or `null` value, or an empty `examples` array, omits the key from the response; absence is always valid. Each present value is checked on its own against exact fields and the wire limits below, and an invalid one is dropped instead of failing the analysis: a malformed `grammar`, any example that is malformed, repeats an earlier example's `text`, or comes after four valid ones, and both fields on a punctuation-only chunk. Japanese/Chinese example text must not contain inline reading notation and needs a `reading` aligned to it; example romanization is shaped as for Words, including the Japanese fallback from the example's own reading. Other languages discard any supplied example `reading`. The handler logs `breakdown_extras_dropped` with only the count and gives that request's usage event `failureLevel` 1. The prompt asks for a grammar note only when a chunk shows a reusable pattern, and for one or two examples, the second contrasting a close alternative when there is one, only on chunks worth reusing ([evaluation](../evals/results/2026-12-05-breakdown-grammar-examples.md)).
 
 ### Wire response, alignment and evidence
 
@@ -77,7 +82,10 @@ Japanese/Chinese generated Words require dictionary-headword-aligned ReadingToke
     start: number, end: number, text: string,
     gloss: string, role: string, explanation: string,
     words: Candidate[], // Word only, 0..32
-    target: {kind: 'word', index: number} | {kind: 'chunk', card: Chunk}
+    target: {kind: 'word', index: number} | {kind: 'chunk', card: Chunk},
+    grammar?: {name: string, note: string},
+    examples?: {text: string, translation: string,
+                reading?: ReadingToken[], romanization?: string}[] // 1..4
   }[],
   flags: {code: 'word-source-missing', chunkIndex: number, wordIndex: number,
           reason: 'omitted' | 'unresolved'}[],
@@ -87,6 +95,8 @@ Japanese/Chinese generated Words require dictionary-headword-aligned ReadingToke
 ```
 
 The response has 1–32 ordered meaningful chunks. Exact UTF-16 `[start,end)` spans select each chunk's text in the original snapshot, do not split surrogate pairs, and cover every meaningful source character. Only punctuation/whitespace gaps are permitted. Positions cannot be guessed and chunks cannot be reordered. Punctuation-only chunks without Words and with null equivalence are discarded after alignment, without shifting retained offsets; Words/targets on such chunks and all-empty or all-punctuation analyses are invalid.
+
+`grammar` and `examples` are optional per-chunk teaching extras; a chunk without either is valid. `grammar` names the pattern (nonblank `name`, ≤80 units) and explains it (nonblank `note`, ≤1,000). `examples` holds 1–4 further target-language sentences, each with nonblank `text` (≤500), distinct within the chunk, and a nonblank English `translation` (≤500). An empty array is invalid, so producers omit the key. Japanese/Chinese examples require a ReadingToken array whose bases concatenate to `text`; other languages must not carry an example `reading`. Optional example `romanization` is nonblank and at most 2,000 units. Neither field adds evidence, flags or a save target.
 
 The prompt asks for a meaningful Word `surface` without surrounding whitespace, plus a zero-based `occurrence` selecting its left-to-right **overlapping** match inside that chunk. Code treats both as optional evidence hints. A resolvable surface is at most 2,000 units; occurrence must be an explicit nonnegative safe integer even for a unique surface. Code derives absolute offsets, source language, exact snapshot and optional refs. Every present Word Evidence must match the request's snapshot/refs, select nonempty meaningful text, avoid surrogate splits and stay inside the containing chunk. The server does not trust model IDs/snapshots, infer inflections or guess repeated occurrences.
 
@@ -116,7 +126,7 @@ A Chunk target preserves exact source text/evidence, `translation = gloss`, role
 
 ### Client boundary
 
-The web validates the full response against the exact request before using or caching it. Cache keys include refs, context and readings; cached analysis is not authoritative storage IDs or stars. Opening, retrying, regenerating, closing and clearing cache do not implicitly save content. Only explicit starring performs a durable save/membership operation, preserving exact evidence snapshots. Detailed cache, stale-result, regeneration and close behavior is authoritative in [phrase breakdown (web)](../design.md#phrase-breakdown-web); persistence, identity, stars and saved teaching ownership are in [contextual presentation](../card-schema.md#contextual-presentation) and [atomic lifecycle](../card-schema.md#atomic-lifecycle). Client cache/save outcomes are not API stages.
+The web validates the full response against the exact request before using or caching it, and renders a chunk's grammar note and examples only when present. Cache keys include refs, context and readings; cached analysis is not authoritative storage IDs or stars. Opening, retrying, regenerating, closing and clearing cache do not implicitly save content. Only explicit starring performs a durable save/membership operation, preserving exact evidence snapshots. Detailed cache, stale-result, regeneration and close behavior is authoritative in [phrase breakdown (web)](../design.md#phrase-breakdown-web); persistence, identity, stars and saved teaching ownership are in [contextual presentation](../card-schema.md#contextual-presentation) and [atomic lifecycle](../card-schema.md#atomic-lifecycle). Client cache/save outcomes are not API stages.
 
 ## Pipeline and step outcomes
 
@@ -128,9 +138,9 @@ These IDs name logical checkpoints, not an additional log emitted for every row.
 | `breakdown.prompt` | Trusted builder serializes snapshot and active context without storage IDs/refs. | No substituted prompt or source. | Required task/build failure cannot yield analysis. |
 | `breakdown.call` | Timeout helper/provider returns one reply, model and usage. | No application retry, even for optional hints. | Provider failure/timeout: `502`. The optional handler signal cancels the call on client disconnect or the admission deadline. |
 | `breakdown.decode` | Direct model JSON parser decodes the reply. | No fence stripping or arbitrary repair. | Malformed JSON: `502`, no retry. |
-| `breakdown.analysis.validate` | Validate bounded chunk teaching fields, required Word data and equivalence index. | Optional evidence can be absent/unresolved. | Unknown/malformed required fields, invalid Words or malformed/out-of-range equivalence reject analysis. |
+| `breakdown.analysis.validate` | Validate bounded chunk teaching fields, required Word data, optional grammar/examples and equivalence index. | Optional evidence can be absent/unresolved; missing, `null` or empty grammar/examples are omitted; invalid grammar or examples are dropped one by one (`breakdown_extras_dropped`, count only). | Unknown/malformed required fields, invalid Words or malformed/out-of-range equivalence reject analysis. |
 | `breakdown.align` | Exact ordered chunk text becomes UTF-16 spans covering meaningful source. | Punctuation/whitespace-only gaps are allowed. | Guessed positions, surrogate splits, missing meaningful text or reordered chunks fail. |
-| `breakdown.normalize` | Retain meaningful chunks and language-appropriate Word fields. | Remove empty punctuation chunks and non-Japanese/Chinese Word readings; ordinary shaping has no dedicated warning. | Words/targets on punctuation-only chunks or all-empty analyses are invalid. |
+| `breakdown.normalize` | Retain meaningful chunks and language-appropriate Word and example fields. | Remove empty punctuation chunks, dropping any grammar/examples they carried, and non-Japanese/Chinese Word and example readings; ordinary shaping has no dedicated warning. | Words/targets on punctuation-only chunks or all-empty analyses are invalid. |
 | `breakdown.enrich` | Resolve optional surface/occurrence to exact snapshot/ref/span. | Missing/unresolved hints retain valid Words and add `word-source-missing`, reason `omitted` or `unresolved`. | Never infer inflections or guess repeated positions; evidence cannot rescue invalid required content. |
 | `breakdown.assemble` | Construct one Word or contextual Chunk target per meaningful chunk, flags and usage. | Null equivalence uses Chunk; in-range unsuitable Word claim safely falls back to Chunk, preserving Words, without dedicated runtime warning. | Malformed/out-of-range index or invalid required target/card fails. |
 | `breakdown.validate` | Shared wire validator checks complete response against original request: spans/coverage, cards, evidence/ref containment, equivalence and flags. | Source-less Words must each have exactly one flag. | Invalid final analysis: `502`, no retry. |
@@ -149,7 +159,9 @@ These IDs name logical checkpoints, not an additional log emitted for every row.
 ## Known implementation gaps
 
 - The request body limit is the API's 64 KiB maximum (`BODY_LIMITS` in `api/src/protection/body.js`), but the field checks do not bound the total size: reading annotations and the `ref` IDs have no length limit. A field-valid request can therefore be refused with 413; for example, a 2,000-unit Japanese snapshot with one reading token per character is about 73 KB. Real cards are far smaller.
-- Successful usage `failureLevel` is currently derived from whether `flags` is nonempty; it does not individually report every pronunciation normalization or safe equivalence fallback. Such shaping must not be described as an emitted warning when none is recorded.
+- Successful usage `failureLevel` is currently derived from whether `flags` is nonempty or any grammar or example was dropped; it does not individually report every pronunciation normalization or safe equivalence fallback. Such shaping must not be described as an emitted warning when none is recorded.
+- The prompt (`api/src/phrase-breakdown/prompt.txt`) asks for a grammar note only when a chunk shows a reusable pattern and for 1–2 examples only on chunks worth reusing, so many chunks have neither. Example readings are checked for alignment with the example text, not for correctness: a wrong but aligned reading reaches the learner ([evaluation](../evals/results/2026-12-05-breakdown-grammar-examples.md)).
+- Clients whose validator predates `grammar` and `examples` reject any chunk carrying them, so their breakdowns fail with an invalid-response error: web builds before 2026-12-05 (staging and production run `7a1c6af`; an open tab or installed app keeps old code until it updates) and the iOS Core validator ([iOS architecture](../ios/architecture.md#source-layout)). `schemaVersion` stays 2 and the extras are not opt-in. The owner accepted this on 2026-12-05 because neither client is live.
 
 ## Implementation references
 

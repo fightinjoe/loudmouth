@@ -2,15 +2,15 @@ import type { Meta, StoryObj } from '@storybook/html-vite';
 import { expect, fireEvent, userEvent, waitFor } from 'storybook/test';
 import { db, getCards, getReviewCards, restoreAllData } from '../../js/db';
 import type { Group, LibraryEntry } from '../../js/library-types';
-import { entryChapterKey } from '../../js/phrasebook-chapters';
+import { CATEGORIES, entryTab, type TabKey } from '../../js/phrasebook-tabs';
 import { appStory, getScenario, logScenarioEvent } from '../support/scenario';
-import { FIXTURE_TOPICS, fixtureBackup } from '../support/fixtures';
-import { speechEvents } from '../support/speech';
-import { activeChapterPage, openChapter, phrasebookLanding, settledChapterSheet } from '../support/phrasebook';
+import { fixtureBackup } from '../support/fixtures';
+import { speechEvents, ttsText } from '../support/speech';
+import { activePage, openTab, phrasebookPage, tabButton } from '../support/phrasebook';
 
 const meta = {
   title: 'Interactions/Phrasebook', tags: ['autodocs'], argTypes: {},
-  parameters: { layout: 'fullscreen', docs: { description: { component: 'src/panes/content-pane.ts, content-pane-actions.ts and content-pane-gestures.ts under mountApp. Real membership stars, canonical identity, the chapter sheet (opening from category headers and deck cards, section reveal, Starred tabs, chapter menu, Escape and focus return), the collapsing title, native rows and persisted ordering local to a word family, exchange turn or topic section. Plays assert visible outcomes and real DB records, not implementation source strings. Browser pointer acceptance supplements synthetic play for native pointer capture and scrolling.' } } },
+  parameters: { layout: 'fullscreen', docs: { description: { component: 'src/panes/content-pane.ts, content-pane-actions.ts and content-pane-gestures.ts under mountApp. Real membership stars (through the row tray), canonical identity, the sticky category tabs (click, arrow/Home/End keys, persistence across phrasebooks), the speak button versus row taps, In context links, exchange play-all, collapsible sections, the collapsing title and persisted ordering local to a word family, exchange turn or topic section, entered from Settings → Reorder cards. Plays assert visible outcomes and real DB records, not implementation source strings. Browser pointer acceptance supplements synthetic play for native pointer and keyboard focus.' } } },
 } satisfies Meta;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -21,185 +21,143 @@ function element<T extends HTMLElement = HTMLElement>(selector: string): T {
 }
 async function click(selector: string): Promise<void> { await userEvent.click(element(selector)); }
 const content = () => getScenario().app.ui.get('content');
+const entryFor = (row: HTMLElement): LibraryEntry => content().cards.find((entry) => entry.key === row.dataset.entryKey)!;
 /** Topics in stored order; setup may replace the seeded groups, so read them from the content owner. */
 const topics = (): Group[] => [...content().groups].sort((left, right) => left.position - right.position);
-const selectedTab = () => element('.chapter-tab[aria-selected="true"]').dataset.tab;
+const spoken = () => speechEvents.filter((event) => event.kind === 'speak');
 const frames = (count: number) => new Promise<void>((resolve) => {
   const step = (left: number): void => { if (left === 0) resolve(); else requestAnimationFrame(() => step(left - 1)); };
   step(count);
 });
-/** True while an element's top edge lies inside the scrolling page's visible box. */
-function revealed(target: Element, page: HTMLElement): boolean {
-  const { top } = target.getBoundingClientRect();
-  const box = page.getBoundingClientRect();
-  return top >= box.top - 1 && top < box.bottom;
-}
-const CATEGORY_KEYS = ['category:words', 'category:phrases', 'category:exchanges', 'category:conversation'];
-const MENU_OPEN = 'chapter-sheet--menu-open';
 const COLLAPSED = 'phrasebook--collapsed';
-const FLASH = 'chapter-flash';
+const FLASH = 'card-flash';
+const SWIPED = 'card-row-wrapper--swiped';
 
-/** A second word family in every topic: the Words row holds two deck cards per topic and overflows even on wide layouts. */
-async function addSecondWordFamilies(): Promise<void> {
-  const backup = fixtureBackup({ starred: true });
-  backup.groups.forEach((group, index) => {
-    const family = { id: `44444444-4444-4444-8444-${String(index).padStart(12, '0')}`, title: 'More drinks', position: 1 };
-    group.wordFamilies.push(family);
-    const source = backup.topicWords.find((entry) => entry.groupId === group.id)!;
-    backup.topicWords.push({ ...source, id: `55555555-5555-4555-8555-${String(index).padStart(12, '0')}`, familyId: family.id, position: 0 });
-  });
-  await restoreAllData(backup);
+/** One synthetic finger through the production touch listeners. */
+function touch(target: HTMLElement, type: 'touchstart' | 'touchmove' | 'touchend', x: number, y: number): void {
+  const point = new Touch({ identifier: 1, target, clientX: x, clientY: y });
+  const active = type === 'touchend' ? [] : [point];
+  target.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: active, changedTouches: [point], targetTouches: active }));
+}
+/** A left swipe across a row reveals its star tray. */
+function swipeLeft(row: HTMLElement): void {
+  const target = row.querySelector<HTMLElement>('.card-term')!;
+  const { right, top, height } = target.getBoundingClientRect();
+  const y = top + height / 2;
+  touch(target, 'touchstart', right - 10, y);
+  touch(target, 'touchmove', right - 90, y);
+  touch(target, 'touchend', right - 90, y);
+}
+/** Keyboard focus reveals the star tray; Enter toggles it. */
+async function starFromKeyboard(star: HTMLElement): Promise<void> {
+  star.focus();
+  await userEvent.keyboard('{Enter}');
+}
+/** Settings → Reorder cards, then wait for the sheet to leave. */
+async function enterReorder(): Promise<void> {
+  await click('[data-action="content/menu-settings"]');
+  await waitFor(() => expect(getScenario().root.querySelector('#ds-reorder-row')).not.toBeNull());
+  await click('#ds-reorder-row');
+  await waitFor(() => expect(content().editMode).toBe(true));
+  await waitFor(() => expect(getScenario().root.querySelector('.deck-settings-panel')).toBeNull());
 }
 
 export const MembershipStars: Story = {
   ...appStory({ library: 'multiple', initial: 'textbook' }),
-  parameters: { docs: { description: { story: 'The same Phrase in every topic\'s Key phrases shares one membership star; the Starred card appears on the landing. Another book sharing the canonical Phrase remains independent. Removing the last star inside the Starred pane empties it in place, removes the Starred card, disables Review and keeps focus inside the pane. Language browsing has no phrasebook star controls.' } } },
+  parameters: { docs: { description: { story: 'The same Phrase in every topic\'s Phrases section shares one membership star, toggled from its row tray with the keyboard; the star-icon Starred tab appears with its count. Another book sharing the canonical Phrase remains independent, and the selected Phrases tab persists across books. Removing the last star inside the Starred tab empties it in place, keeps the tab open, disables Review and keeps focus on the page; leaving the tab removes it. Language browsing has no phrasebook star controls.' } } },
   play: async () => {
-    await openChapter('category:phrases');
+    const page = await openTab('phrases');
     const { root, data, app } = getScenario();
-    const first = activeChapterPage().querySelector<HTMLElement>('.card-star')!;
+    const first = page.querySelector<HTMLElement>('.card-star')!;
     const cardId = first.dataset.cardId!;
-    const copies = () => [...root.querySelectorAll<HTMLElement>(`[data-region="chapter-sheet-body"] .card-star[data-card-id="${cardId}"]`)];
+    const copies = () => [...root.querySelectorAll<HTMLElement>(`[data-region="deck-pages"] .card-star[data-card-id="${cardId}"]`)];
+    const starredTab = () => root.querySelector<HTMLElement>('.book-tab[data-tab="starred"]');
     await expect(copies().length).toBeGreaterThan(1);
-    await userEvent.click(first);
+    await expect(starredTab()).toBeNull();
+    await starFromKeyboard(first);
     await waitFor(() => expect(copies().every((button) => button.getAttribute('aria-pressed') === 'true')).toBe(true));
-    await waitFor(() => expect(root.querySelector('[data-region="starred-card"] .chapter-card--starred')).not.toBeNull());
+    await waitFor(() => expect(starredTab()).toHaveAccessibleName('Starred, 1 card'));
     await expect(await getReviewCards(data.deck!.id)).toHaveLength(1);
-    await expect(element('[data-action="content/review"]')).toBeEnabled();
+    await expect(element('.book-page[data-tab="starred"] [data-action="content/review"]')).toBeEnabled();
     const other = data.decks.find((deck) => deck.lang === data.deck!.lang && deck.id !== data.deck!.id)!;
     await expect((await db.memberships.get([other.id, cardId]))?.starredAt).toBeNull();
     app.ui.transition('content/select-deck', { id: other.id });
     await waitFor(() => expect(content().deck?.id).toBe(other.id));
-    await expect(root.querySelector('[data-region="starred-card"] .chapter-card--starred')).toBeNull();
-    await openChapter('category:phrases');
-    await expect(element(`[data-region="chapter-sheet-body"] .card-star[data-card-id="${cardId}"]`)).toHaveAttribute('aria-pressed', 'false');
-    await userEvent.click(activeChapterPage().querySelector<HTMLElement>(`.card-star[data-card-id="${cardId}"]`)!);
+    await expect(element('[data-region="textbook-reader"]')).toHaveAttribute('data-active-tab', 'phrases');
+    await expect(starredTab()).toBeNull();
+    await expect(activePage().querySelector(`.card-star[data-card-id="${cardId}"]`)).toHaveAttribute('aria-pressed', 'false');
+    await starFromKeyboard(activePage().querySelector<HTMLElement>(`.card-star[data-card-id="${cardId}"]`)!);
     await waitFor(async () => expect(await getReviewCards(other.id)).toHaveLength(1));
     app.ui.transition('content/select-deck', { id: data.deck!.id });
     await waitFor(() => expect(content().deck?.id).toBe(data.deck!.id));
-    await click('[data-region="starred-card"] .deck-card[data-tab="phrases"]');
-    const page = await settledChapterSheet();
-    await expect(content().chapterKey).toBe('starred');
-    await expect(page.querySelectorAll('.starred-item')).toHaveLength(1);
-    const last = page.querySelector<HTMLElement>('.card-star')!;
-    last.focus();
-    await userEvent.click(last);
-    await waitFor(() => expect(activeChapterPage().querySelectorAll('.starred-item')).toHaveLength(0));
-    await expect(content().chapterKey).toBe('starred');
-    await expect(element('.chapter-sheet-back')).toHaveFocus();
-    await expect(root.querySelector('[data-region="starred-card"] .chapter-card--starred')).toBeNull();
-    await expect(element('[data-action="content/review"]')).toBeDisabled();
+    await userEvent.click(tabButton('starred'));
+    const starred = activePage();
+    await expect(starred).toHaveAttribute('data-tab', 'starred');
+    await expect(starred.querySelectorAll('.starred-item')).toHaveLength(1);
+    await starFromKeyboard(starred.querySelector<HTMLElement>('.card-star')!);
+    await waitFor(() => expect(starred.querySelectorAll('.starred-item')).toHaveLength(0));
+    await expect(content().tab).toBe('starred');
+    await expect(starredTab()).not.toBeNull();
+    await expect(starred).toHaveFocus();
+    await expect(element('.book-page[data-tab="starred"] [data-action="content/review"]')).toBeDisabled();
     await expect(await getReviewCards(data.deck!.id)).toHaveLength(0);
     await expect(await getReviewCards(other.id)).toHaveLength(1);
-    await openChapter('category:phrases');
+    await openTab('phrases');
+    await waitFor(() => expect(starredTab()).toBeNull());
     await expect(copies().every((button) => button.getAttribute('aria-pressed') === 'false')).toBe(true);
     app.ui.transition('content/select-deck', { id: `lang:${data.deck!.lang}` });
     await waitFor(() => expect(root.querySelector('[data-region="card-list"]')).not.toBeNull());
     await expect(root.querySelectorAll('.card-star')).toHaveLength(0);
-    logScenarioEvent('Shared occurrences, independent books, last unstar in Starred and read-only browse completed');
+    logScenarioEvent('Shared occurrences, independent books, persistent tab, last unstar in Starred and read-only browse completed');
   },
 };
 
-export const CategoryNavigation: Story = {
+export const TabNavigation: Story = {
   ...appStory({ library: 'single', initial: 'textbook' }),
   globals: { viewport: { value: 'mobile', isRotated: false } },
-  parameters: { docs: { description: { story: 'The landing lists the four categories in order. An exchange deck card opens Exchanges revealed at that exchange and highlights it; Back gets focus and the landing goes inert. The chapter menu lists categories then collections (Starred only while starred), supports arrow/Home/End movement, and switching opens the chosen chapter at its top. Escape closes the menu first, then the sheet, returning focus to the opening card. A category header opens its chapter at the top; pointerdown outside closes the menu. A word-family deck card reveals its family without a highlight.' } } },
+  parameters: { docs: { description: { story: 'The tab bar lists Words, Phrases, Exchanges and Conversation (no Starred tab while nothing is starred), with roving tabindex. Clicking a tab shows only its page and, when the reader had scrolled past the pinned tabs, starts the new page at its top without bringing the cover back. Arrow keys, Home and End select and focus tabs, wrapping at both ends.' } } },
   play: async () => {
-    const reader = await phrasebookLanding();
-    const { root } = getScenario();
-    const cards = [...reader.querySelectorAll<HTMLElement>('.chapter-card[data-chapter-kind="category"]')];
-    await expect(cards.map((card) => card.dataset.chapterKey)).toEqual(CATEGORY_KEYS);
-    const exchangeCards = [...cards[2]!.querySelectorAll<HTMLElement>('.deck-card')];
-    await expect(exchangeCards).toHaveLength(FIXTURE_TOPICS.length);
-    const opener = exchangeCards.at(-1)!;
-    await userEvent.click(opener);
-    let page = await settledChapterSheet();
-    await expect(content().chapterKey).toBe('category:exchanges');
-    await expect(element('[data-region="chapter-sheet-title"]')).toHaveTextContent('Exchanges');
-    await expect(element('.chapter-tabs')).toHaveAttribute('data-tab-count', '1');
-    const exchange = page.querySelector<HTMLElement>(`[data-exchange-id="${CSS.escape(opener.dataset.focus!.slice('exchange:'.length))}"]`)!;
-    await expect(exchange).toHaveClass(FLASH);
-    await expect(exchange.querySelector('.chapter-group-context')).toHaveTextContent(FIXTURE_TOPICS[2]);
-    await expect(revealed(exchange, page)).toBe(true);
-    await expect(page.querySelectorAll(`.${FLASH}`)).toHaveLength(1);
-    await expect(element('.chapter-sheet-back')).toHaveFocus();
-    await expect(reader).toHaveProperty('inert', true);
+    const reader = await phrasebookPage();
+    const tabs = element('[data-region="deck-tabs"]');
+    const buttons = () => [...tabs.querySelectorAll<HTMLElement>('.book-tab')];
+    await expect(buttons().map((button) => button.dataset.tab)).toEqual(CATEGORIES.map(({ key }) => key));
+    await expect(buttons().map((button) => button.textContent?.trim())).toEqual(CATEGORIES.map(({ title }) => title));
+    const shows = async (tab: TabKey) => {
+      await waitFor(() => expect(reader).toHaveAttribute('data-active-tab', tab));
+      await expect(content().tab).toBe(tab);
+      for (const button of buttons()) {
+        await expect(button).toHaveAttribute('aria-selected', String(button.dataset.tab === tab));
+        await expect(button).toHaveAttribute('tabindex', button.dataset.tab === tab ? '0' : '-1');
+      }
+      await expect([...reader.querySelectorAll<HTMLElement>('.book-page')].filter((page) => page.checkVisibility()).map((page) => page.dataset.tab)).toEqual([tab]);
+    };
+    await shows('words');
+    reader.scrollTop = reader.scrollHeight;
+    await frames(2);
+    const pageTop = () => activePage().getBoundingClientRect().top - tabs.getBoundingClientRect().bottom;
+    await expect(pageTop()).toBeLessThan(-1);
+    await userEvent.click(tabButton('phrases'));
+    await shows('phrases');
+    await expect(Math.abs(pageTop())).toBeLessThanOrEqual(1);
+    await expect(tabs.getBoundingClientRect().top).toBeGreaterThanOrEqual(reader.getBoundingClientRect().top);
+    await expect(reader.scrollTop).toBeGreaterThan(0);
 
-    const sheet = element('[data-region="chapter-sheet"]');
-    const toggle = element('.chapter-sheet-switch');
-    await userEvent.click(toggle);
-    await expect(sheet).toHaveClass(MENU_OPEN);
-    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    const items = [...root.querySelectorAll<HTMLElement>('.chapter-menu-item')];
-    await expect(items.map((item) => item.dataset.chapterKey)).toEqual([...CATEGORY_KEYS, 'translations', 'words', 'chunks']);
-    await expect(element('.chapter-menu-item[aria-checked="true"]').dataset.chapterKey).toBe('category:exchanges');
-    await expect(items[2]).toHaveFocus();
-    await userEvent.keyboard('{ArrowDown}');
-    await expect(items[3]).toHaveFocus();
-    await userEvent.keyboard('{End}');
-    await expect(items.at(-1)).toHaveFocus();
-    await userEvent.keyboard('{Home}');
-    await expect(items[0]).toHaveFocus();
-    await userEvent.keyboard('{ArrowUp}');
-    await expect(items.at(-1)).toHaveFocus();
-    await userEvent.click(items[0]!);
-    await waitFor(() => expect(content().chapterKey).toBe('category:words'));
-    page = activeChapterPage();
-    await expect(element('[data-region="chapter-sheet-title"]')).toHaveTextContent('Words');
-    await expect(page.querySelectorAll('[data-family-id]')).toHaveLength(FIXTURE_TOPICS.length);
-    await expect(page.scrollTop).toBe(0);
-    await expect(sheet).not.toHaveClass(MENU_OPEN);
-    await expect(toggle).toHaveFocus();
-
-    await userEvent.click(toggle);
-    await expect(sheet).toHaveClass(MENU_OPEN);
-    await userEvent.keyboard('{Escape}');
-    await expect(sheet).not.toHaveClass(MENU_OPEN);
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await expect(toggle).toHaveFocus();
-    await expect(content().chapterKey).toBe('category:words');
-    await userEvent.keyboard('{Escape}');
-    await waitFor(() => expect(content().chapterKey).toBeNull());
-    await expect(element('#content-pane')).not.toHaveAttribute('data-chapter-open');
-    await expect(reader).toHaveProperty('inert', false);
-    await expect(opener).toHaveFocus();
-
-    const header = cards[1]!.querySelector<HTMLElement>('.chapter-card-header')!;
-    await userEvent.click(header);
-    page = await settledChapterSheet();
-    await expect(content().chapterKey).toBe('category:phrases');
-    await expect(page.scrollTop).toBe(0);
-    await expect(page.querySelectorAll(`.${FLASH}`)).toHaveLength(0);
-    await userEvent.click(toggle);
-    await expect(sheet).toHaveClass(MENU_OPEN);
-    await fireEvent.pointerDown(page);
-    await expect(sheet).not.toHaveClass(MENU_OPEN);
-    await expect(content().chapterKey).toBe('category:phrases');
-    await click('.chapter-sheet-back');
-    await waitFor(() => expect(content().chapterKey).toBeNull());
-    await expect(header).toHaveFocus();
-
-    const familyCard = [...cards[0]!.querySelectorAll<HTMLElement>('.deck-card')].at(-1)!;
-    await userEvent.click(familyCard);
-    page = await settledChapterSheet();
-    await expect(content().chapterKey).toBe('category:words');
-    const family = page.querySelector<HTMLElement>(`[data-family-id="${CSS.escape(familyCard.dataset.focus!.slice('family:'.length))}"]`)!;
-    await expect(family.querySelector('.chapter-group-context')).toHaveTextContent(FIXTURE_TOPICS[2]);
-    await expect(revealed(family, page)).toBe(true);
-    await expect(family).not.toHaveClass(FLASH);
-    await userEvent.keyboard('{Escape}');
-    await waitFor(() => expect(content().chapterKey).toBeNull());
-    await expect(familyCard).toHaveFocus();
-    logScenarioEvent('Deck card reveal, menu switch, Escape order, header open and focus return completed');
+    tabButton('phrases').focus();
+    for (const [key, tab] of [['{ArrowRight}', 'exchanges'], ['{End}', 'conversation'], ['{ArrowRight}', 'words'], ['{ArrowLeft}', 'conversation'], ['{Home}', 'words']] as const) {
+      await userEvent.keyboard(key);
+      await shows(tab);
+      await expect(tabButton(tab), `focus after ${key}`).toHaveFocus();
+    }
+    logScenarioEvent('Tab click, page-top reset and arrow/Home/End selection completed');
   },
 };
 
 export const HeaderCollapse: Story = {
   ...appStory({ library: 'single', initial: 'textbook' }),
   globals: { viewport: { value: 'mobile', isRotated: false } },
-  parameters: { docs: { description: { story: 'Scrolling the landing past 150px swaps the title bubble for the slim title bar; it expands again only below 110px, so scrolling within that band never flickers.' } } },
+  parameters: { docs: { description: { story: 'Scrolling the page past 150px swaps the title bubble for the slim title bar; it expands again only below 110px, so scrolling within that band never flickers.' } } },
   play: async () => {
-    const reader = await phrasebookLanding();
+    const reader = await phrasebookPage();
     const body = element('[data-region="content-body"]');
     const settle = async (top: number) => { reader.scrollTop = top; await frames(3); };
     await expect(reader.scrollHeight - reader.clientHeight).toBeGreaterThan(200);
@@ -217,76 +175,134 @@ export const HeaderCollapse: Story = {
   },
 };
 
-export const StarredTabsAndRows: Story = {
-  ...appStory({ library: 'single', initial: 'textbook', setup: addSecondWordFamilies }),
-  globals: { viewport: { value: 'narrow', isRotated: false } },
-  parameters: { docs: { description: { story: 'Landing row Home/End/arrows scroll only the focused row (Words, two families per topic). Category chapters hide the tab bar; Starred keeps Words and Phrases tabs whose arrows/Home/End select and wrap, a tab click selects, and swiping the pager settles on its page\'s tab. A short row click requests speech without opening details. "In context ›" opens the entry\'s category and highlights its row; returning to Starred keeps its tab; Back returns focus to the Starred header. Use a real browser mouse drag on the Words row to verify drag suppresses its release click; native pointer capture is deliberately not replaced in play.' } } },
+export const CardRowActions: Story = {
+  ...appStory({ library: 'single', initial: 'textbook' }),
+  parameters: { docs: { description: { story: 'Every row\'s trailing button speaks it. Tapping a Phrase row opens its breakdown without speaking, and closing returns focus to the row; tapping a Word row speaks it and opens nothing.' } } },
   play: async () => {
-    const reader = await phrasebookLanding();
-    const row = (category: string) => element(`.chapter-card[data-category="${category}"] .chapter-row`);
-    const [first, other] = [row('words'), row('phrases')];
-    await expect(first.querySelectorAll('.deck-card')).toHaveLength(FIXTURE_TOPICS.length * 2);
-    const otherLeft = other.scrollLeft;
-    first.focus();
-    await userEvent.keyboard('{End}');
-    await expect(first.scrollLeft).toBeGreaterThan(0);
-    await expect(other.scrollLeft).toBe(otherLeft);
-    await userEvent.keyboard('{Home}');
-    await expect(first.scrollLeft).toBe(0);
-    await userEvent.keyboard('{ArrowRight}');
-    await expect(first.scrollLeft).toBeGreaterThan(0);
-    await userEvent.keyboard('{ArrowLeft}');
-    await expect(first.scrollLeft).toBe(0);
+    const { app, root } = getScenario();
+    const phrase = (await openTab('phrases')).querySelector<HTMLElement>('.card-row-wrapper')!;
+    const entry = entryFor(phrase);
+    await userEvent.click(phrase.querySelector<HTMLElement>('.card-speak')!);
+    await expect(spoken().at(-1)).toMatchObject({ text: ttsText(entry.card), lang: entry.card.lang });
+    await expect(app.ui.get('details')).toBeNull();
+    const count = spoken().length;
+    const opener = phrase.querySelector<HTMLElement>('.card-term')!;
+    await expect(opener).toHaveAccessibleName(`Phrase details: ${entry.card.translation}`);
+    await userEvent.click(opener);
+    await waitFor(() => expect(app.ui.get('details')?.entry.key).toBe(entry.key));
+    await expect(spoken()).toHaveLength(count);
+    await waitFor(() => expect(root.querySelector('#details-layer')).toHaveAttribute('data-details-state', 'open'));
+    await fireEvent.keyDown(element('.details-close'), { key: 'Escape' });
+    await waitFor(() => expect(root.querySelector('#details-layer')).toHaveAttribute('data-details-state', 'closed'));
+    await expect(opener).toHaveFocus();
 
-    const header = reader.querySelector<HTMLElement>('.chapter-card--starred .chapter-card-header')!;
-    await userEvent.click(header);
-    await settledChapterSheet();
-    await expect(content().chapterKey).toBe('starred');
-    await expect(element('.chapter-tabs')).toHaveAttribute('data-tab-count', '2');
-    await expect(selectedTab()).toBe('words');
-    element('.chapter-tab[data-tab="words"]').focus();
-    const pager = element('[data-region="chapter-pager"]');
-    const shownPage = () => [...pager.querySelectorAll<HTMLElement>('.chapter-page')][Math.round(pager.scrollLeft / pager.clientWidth)]?.dataset.tab;
-    for (const [key, tab] of [['{ArrowRight}', 'phrases'], ['{Home}', 'words'], ['{End}', 'phrases'], ['{ArrowRight}', 'words'], ['{ArrowLeft}', 'phrases']] as const) {
-      await userEvent.keyboard(key);
-      await expect(selectedTab(), `tab after ${key}`).toBe(tab);
-      await expect(element(`.chapter-tab[data-tab="${tab}"]`)).toHaveFocus();
-      await expect(activeChapterPage().dataset.tab).toBe(tab);
-      // The pager follows the selected tab before the reader presses the next key.
-      await waitFor(() => expect(shownPage()).toBe(tab));
-    }
-    await click('.chapter-tab[data-tab="words"]');
-    await expect(content().starredTab).toBe('words');
-    await waitFor(() => expect(shownPage()).toBe('words'));
-    pager.scrollLeft = pager.clientWidth;
-    await waitFor(() => expect(content().starredTab).toBe('phrases'));
-    await expect(selectedTab(), 'tab after swipe').toBe('phrases');
-    await waitFor(() => expect(shownPage()).toBe('phrases'));
+    const word = (await openTab('words')).querySelector<HTMLElement>('.card-row-wrapper')!;
+    await userEvent.click(word.querySelector<HTMLElement>('.card-term')!);
+    await expect(spoken()).toHaveLength(count + 1);
+    await expect(spoken().at(-1)?.text).toBe(ttsText(entryFor(word).card));
+    await expect(app.ui.get('details')).toBeNull();
+    logScenarioEvent('Speak button, Phrase row details and Word row speech completed');
+  },
+};
+
+export const StarTray: Story = {
+  ...appStory({ library: 'single', initial: 'textbook' }),
+  parameters: { docs: { description: { story: 'A left swipe (TouchEvent input through the production gesture) reveals a row\'s star tray; tapping the row then only closes the tray, without speaking or opening details. Swiping again and tapping the star stars the membership and adds the Starred tab.' } } },
+  play: async () => {
+    const { app, data } = getScenario();
+    const row = (await openTab('words')).querySelector<HTMLElement>('.card-row-wrapper')!;
+    const { cardId } = entryFor(row);
+    swipeLeft(row);
+    await expect(row).toHaveClass(SWIPED);
+    const before = spoken().length;
+    await userEvent.click(row.querySelector<HTMLElement>('.card-term')!);
+    await expect(row).not.toHaveClass(SWIPED);
+    await expect(spoken()).toHaveLength(before);
+    await expect(app.ui.get('details')).toBeNull();
+    swipeLeft(row);
+    await expect(row).toHaveClass(SWIPED);
+    const star = row.querySelector<HTMLElement>('.card-star')!;
+    await userEvent.click(star);
+    await waitFor(() => expect(activePage().querySelector(`.card-star[data-card-id="${cardId}"]`)).toHaveAttribute('aria-pressed', 'true'));
+    await expect((await db.memberships.get([data.deck!.id, cardId]))?.starredAt).not.toBeNull();
+    await waitFor(() => expect(tabButton('starred')).toHaveAccessibleName('Starred, 1 card'));
+    logScenarioEvent('Swipe reveals the tray, row tap closes it, tray star persists');
+  },
+};
+
+export const InContext: Story = {
+  ...appStory({ library: 'single', initial: 'textbook', starred: true }),
+  globals: { viewport: { value: 'mobile', isRotated: false } },
+  parameters: { docs: { description: { story: 'Each Starred item names its topic and family. "In context ›" switches to the entry\'s category tab, expands its section if collapsed, scrolls the row below the pinned tabs and heading, flashes it and focuses its speak button. The section is collapsed first through its own heading.' } } },
+  play: async () => {
+    const reader = await phrasebookPage();
+    await userEvent.click(tabButton('starred'));
+    const link = [...activePage().querySelectorAll<HTMLElement>('.starred-in-context')]
+      .find((button) => content().cards.find((entry) => entry.key === button.dataset.entryKey)?.occurrence?.groupId !== undefined)!;
+    const entry = content().cards.find((candidate) => candidate.key === link.dataset.entryKey)!;
+    const tab = entryTab(entry);
+    await expect(link.closest('.starred-item')!.querySelector('.starred-context')).toHaveTextContent(topics().find((group) => group.id === entry.occurrence!.groupId)!.title);
+    const target = () => reader.querySelector<HTMLElement>(`.book-page[data-tab="${tab}"] .card-row-wrapper[data-entry-key="${CSS.escape(entry.key)}"]`)!;
+    const toggle = target().closest('.book-group')!.querySelector<HTMLElement>('.book-group-label')!;
+    await userEvent.click(tabButton(tab));
+    await userEvent.click(toggle);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(tabButton('starred'));
+    await userEvent.click(link);
+    await waitFor(() => expect(reader).toHaveAttribute('data-active-tab', tab));
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(target()).toHaveClass(FLASH);
+    await expect(reader.querySelectorAll(`.${FLASH}`)).toHaveLength(1);
+    const { top, bottom } = target().getBoundingClientRect();
+    await expect(top).toBeGreaterThanOrEqual(element('[data-region="deck-tabs"]').getBoundingClientRect().bottom);
+    await expect(bottom).toBeLessThanOrEqual(reader.getBoundingClientRect().bottom);
+    await expect(target().querySelector('.card-speak')).toHaveFocus();
+    logScenarioEvent('In context switched tab, expanded the section, revealed, flashed and focused the row');
+  },
+};
+
+export const ExchangeSpeakAll: Story = {
+  ...appStory({ library: 'single', initial: 'textbook' }),
+  parameters: { docs: { description: { story: 'An exchange heading\'s speaker button cancels any speech, then plays the exchange turn by turn: the first response of each turn, never the alternatives.' } } },
+  play: async () => {
+    const group = (await openTab('exchanges')).querySelector<HTMLElement>('.book-group')!;
+    const turns = [...group.querySelectorAll<HTMLElement>('.card-turn')];
+    await expect(turns.some((turn) => turn.querySelectorAll('.card-row-wrapper').length > 1)).toBe(true);
+    const expected = turns.map((turn) => entryFor(turn.querySelector<HTMLElement>('.card-row-wrapper')!).card);
     const before = speechEvents.length;
-    await userEvent.click(activeChapterPage().querySelector<HTMLElement>('[data-action="content/open-card"]')!);
-    await waitFor(() => expect(speechEvents.length).toBeGreaterThan(before));
-    await expect(getScenario().app.ui.get('details')).toBeNull();
+    await userEvent.click(group.querySelector<HTMLElement>('[data-action="content/speak-section"]')!);
+    await expect(speechEvents.slice(before)).toEqual([{ kind: 'cancel' }, ...expected.map((card) => ({ kind: 'speak', text: ttsText(card), lang: card.lang }))]);
+    logScenarioEvent('Exchange played turn by turn');
+  },
+};
 
-    const placed = [...activeChapterPage().querySelectorAll<HTMLElement>('.starred-in-context')]
-      .map((button) => ({ button, entry: content().cards.find((candidate) => candidate.key === button.dataset.entryKey)! }))
-      .find(({ entry }) => entry.occurrence?.groupId !== undefined)!;
-    const entryKey = placed.entry.key;
-    const chapterKey = entryChapterKey(placed.entry);
-    await expect(CATEGORY_KEYS).toContain(chapterKey);
-    await userEvent.click(placed.button);
-    await waitFor(() => expect(content().chapterKey).toBe(chapterKey));
-    await expect(element('.chapter-tabs')).toHaveAttribute('data-tab-count', '1');
-    const target = activeChapterPage().querySelector<HTMLElement>(`.card-row-wrapper[data-entry-key="${CSS.escape(entryKey)}"]`)!;
-    await expect(target).toHaveClass(FLASH);
-    await expect(revealed(target, activeChapterPage())).toBe(true);
-    await click('.chapter-sheet-switch');
-    await click('.chapter-menu-item[data-chapter-key="starred"]');
-    await waitFor(() => expect(content().chapterKey).toBe('starred'));
-    await expect(selectedTab(), 'remembered Starred tab').toBe('phrases');
-    await click('.chapter-sheet-back');
-    await waitFor(() => expect(content().chapterKey).toBeNull());
-    await expect(header).toHaveFocus();
-    logScenarioEvent('Independent rows, Starred tab keyboard/click/swipe, short click and In context completed');
+export const CollapseAndExpand: Story = {
+  ...appStory({ library: 'single', initial: 'textbook' }),
+  parameters: { docs: { description: { story: 'A section heading collapses and expands its cards by click or keyboard. A collapsed section stays collapsed across tab switches and while stars change elsewhere in the phrasebook.' } } },
+  play: async () => {
+    const group = (await openTab('words')).querySelector<HTMLElement>('.book-group')!;
+    const toggle = group.querySelector<HTMLElement>('.book-group-label')!;
+    const cards = group.querySelector<HTMLElement>('[data-region="section-cards"]')!;
+    await expect(toggle).toHaveAttribute('aria-controls', cards.id);
+    await userEvent.click(toggle);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(group).toHaveAttribute('data-collapsed');
+    await expect(cards).not.toBeVisible();
+    toggle.focus();
+    await userEvent.keyboard('{Enter}');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(cards).toBeVisible();
+    await userEvent.click(toggle);
+    const phrases = await openTab('phrases');
+    await starFromKeyboard(phrases.querySelector<HTMLElement>('.card-star')!);
+    await waitFor(() => expect(getScenario().root.querySelector('.book-tab[data-tab="starred"]')).not.toBeNull());
+    await openTab('words');
+    await expect(group.isConnected).toBe(true);
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(cards).not.toBeVisible();
+    await userEvent.click(toggle);
+    await expect(cards).toBeVisible();
+    logScenarioEvent('Collapse survives tab switches and star changes');
   },
 };
 
@@ -296,57 +312,47 @@ function sectionEntries(entries: LibraryEntry[], groupId: string): LibraryEntry[
 function rowKeys(region: HTMLElement): string[] {
   return [...region.querySelectorAll<HTMLElement>('.card-row-wrapper')].map((row) => row.dataset.entryKey!);
 }
-const phrasesRegion = (groupId: string) => activeChapterPage().querySelector<HTMLElement>(`[data-reorder-region="thingsToSay:${CSS.escape(groupId)}"]`)!;
-async function reversePhrasesWithTouch(groupId: string): Promise<void> {
+const phrasesRegion = (groupId: string) => activePage().querySelector<HTMLElement>(`[data-reorder-region="thingsToSay:${CSS.escape(groupId)}"]`)!;
+function reversePhrasesWithTouch(groupId: string): void {
   const rows = [...phrasesRegion(groupId).querySelectorAll<HTMLElement>('.card-row-wrapper')];
   const start = rows[0]!.getBoundingClientRect();
   const end = rows[1]!.getBoundingClientRect();
   const handle = element('#reorder-handle');
   const x = handle.getBoundingClientRect().left + 2;
-  const dispatch = (type: string, y: number) => {
-    const touch = new Touch({ identifier: 1, target: handle, clientX: x, clientY: y });
-    handle.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [touch], changedTouches: [touch], targetTouches: type === 'touchend' ? [] : [touch] }));
-  };
-  dispatch('touchstart', start.top + start.height / 2);
-  dispatch('touchmove', end.bottom + start.height);
-  dispatch('touchend', end.bottom + start.height);
+  touch(handle, 'touchstart', x, start.top + start.height / 2);
+  touch(handle, 'touchmove', x, end.bottom + start.height);
+  touch(handle, 'touchend', x, end.bottom + start.height);
 }
 
 export const ReorderDoneAndCancel: Story = {
   ...appStory({ library: 'single', initial: 'textbook' }),
   globals: { viewport: { value: 'mobile', isRotated: false } },
-  parameters: { docs: { description: { story: 'TouchEvent input goes through the production reorder handle and geometry inside the open Key phrases chapter. Done persists the first topic\'s phrase order and leaves the other topics untouched; a second reorder followed by Cancel restores it; a third followed by Back closes the chapter, leaves edit mode and saves nothing. Browser acceptance supplements this with native pointer/touch input. No DOM reorder is performed by the story.' } } },
+  parameters: { docs: { description: { story: 'Settings → Reorder cards enters reorder mode on the Phrases tab; the title layer shows Cancel and Done. TouchEvent input goes through the production reorder handle and geometry. Done persists the first topic\'s phrase order and leaves the other topics untouched; a second reorder followed by Cancel restores it and saves nothing. Browser acceptance supplements this with native pointer/touch input. No DOM reorder is performed by the story.' } } },
   play: async () => {
-    await openChapter('category:phrases');
-    const { data, app } = getScenario();
+    await openTab('phrases');
+    const { data } = getScenario();
     const deckId = data.deck!.id;
     const [groupId, ...otherIds] = topics().map((group) => group.id);
     const sections = async (ids: readonly string[]) => { const entries = await getCards(deckId); return ids.map((id) => sectionEntries(entries, id).map((entry) => entry.key)); };
     const original = (await sections([groupId!]))[0]!;
     const others = await sections(otherIds);
     const reversed = [...original].reverse();
-    await click('.chapter-sheet-edit');
-    await reversePhrasesWithTouch(groupId!);
+    await enterReorder();
+    await expect(element('.phrasebook-done')).toBeVisible();
+    await expect(element('.phrasebook-cancel-edit')).toBeVisible();
+    reversePhrasesWithTouch(groupId!);
     await expect(rowKeys(phrasesRegion(groupId!))).toEqual(reversed);
-    await click('.chapter-sheet-done');
-    await waitFor(() => expect(app.ui.get('content').editMode).toBe(false));
+    await click('.phrasebook-done');
+    await waitFor(() => expect(content().editMode).toBe(false));
     await expect(await sections([groupId!, ...otherIds])).toEqual([reversed, ...others]);
-    await click('.chapter-sheet-edit');
-    await reversePhrasesWithTouch(groupId!);
+    await enterReorder();
+    reversePhrasesWithTouch(groupId!);
     await expect(rowKeys(phrasesRegion(groupId!))).toEqual(original);
-    await click('.chapter-sheet-cancel');
-    await expect(rowKeys(phrasesRegion(groupId!))).toEqual(reversed);
-    await expect((await sections([groupId!]))[0]).toEqual(reversed);
-    await click('.chapter-sheet-edit');
-    await reversePhrasesWithTouch(groupId!);
-    await expect(rowKeys(phrasesRegion(groupId!))).toEqual(original);
-    await click('.chapter-sheet-back');
-    await waitFor(() => expect(content().chapterKey).toBeNull());
+    await click('.phrasebook-cancel-edit');
     await expect(content().editMode).toBe(false);
-    await expect((await sections([groupId!]))[0]).toEqual(reversed);
-    await openChapter('category:phrases');
     await expect(rowKeys(phrasesRegion(groupId!))).toEqual(reversed);
-    logScenarioEvent('Topic-local touch reorder Done persisted; Cancel restored; Back discarded');
+    await expect((await sections([groupId!]))[0]).toEqual(reversed);
+    logScenarioEvent('Topic-local touch reorder Done persisted; Cancel restored');
   },
 };
 
@@ -360,13 +366,12 @@ export const ReorderBoundaries: Story = {
     backup.topicWords.push({ ...source, id: '33333333-3333-4333-8333-333333333333', familyId: family.id, position: 0 });
     await restoreAllData(backup);
   } }),
-  parameters: { docs: { description: { story: 'Typed reorder boundary probes while the real edit owner is active in an open category. Attempts to move across sections, exchange turns or word families of one topic, or across topics within the same section, exchange turn or same-titled word family, leave the visible order and persisted records unchanged. Starred cannot enter edit mode. These guard probes supplement, rather than replace, the gesture Done/Cancel journey.' } } },
+  parameters: { docs: { description: { story: 'Typed reorder boundary probes while the real edit owner is active. Attempts to move across sections, exchange turns or word families of one topic, or across topics within the same section, exchange turn or same-titled word family, leave the visible order and persisted records unchanged. Starred cannot enter edit mode. These guard probes supplement, rather than replace, the gesture Done/Cancel journey.' } } },
   play: async () => {
-    await openChapter('category:words');
+    await openTab('words');
     const { app } = getScenario();
-    await click('.chapter-sheet-edit');
-    await expect(app.ui.get('content').editMode).toBe(true);
-    const entries = app.ui.get('content').cards;
+    await enterReorder();
+    const entries = content().cards;
     const [groupId, otherId] = topics().map((group) => group.id);
     const occurrence = (id: string, section: string, turnIndex?: number) => entries.find((entry) => entry.occurrence?.groupId === id
       && entry.occurrence.section === section && (turnIndex === undefined || entry.occurrence.turnIndex === turnIndex))!;
@@ -378,26 +383,26 @@ export const ReorderBoundaries: Story = {
       ['section', occurrence(groupId!, 'thingsToSay'), occurrence(groupId!, 'exampleConversation')],
       ['exchange turn', occurrence(groupId!, 'likelyExchanges', 0), occurrence(groupId!, 'likelyExchanges', 1)],
       ['word family', word(groupId!, 0), word(groupId!, 1)],
-      ['topic (Key phrases)', occurrence(groupId!, 'thingsToSay'), occurrence(otherId!, 'thingsToSay')],
+      ['topic (phrases)', occurrence(groupId!, 'thingsToSay'), occurrence(otherId!, 'thingsToSay')],
       ['topic (exchange turn)', occurrence(groupId!, 'likelyExchanges', 0), occurrence(otherId!, 'likelyExchanges', 0)],
       ['topic (same-titled family)', word(groupId!, 0), word(otherId!, 0)],
     ];
-    const original = [...app.ui.get('content').editOrder!];
-    const visibleRows = () => [...element('[data-region="chapter-sheet-body"]').querySelectorAll<HTMLElement>('.card-row-wrapper')].map((row) => row.dataset.entryKey);
+    const original = [...content().editOrder!];
+    const visibleRows = () => [...element('[data-region="deck-pages"]').querySelectorAll<HTMLElement>('.card-row-wrapper')].map((row) => row.dataset.entryKey);
     const visible = visibleRows();
     for (const [boundary, left, right] of probes) {
       await expect(left, boundary).toBeDefined();
       await expect(right, boundary).toBeDefined();
       app.ui.transition('content/reorder', { pageOrder: [right.key, left.key] });
-      await expect(app.ui.get('content').editOrder, boundary).toEqual(original);
+      await expect(content().editOrder, boundary).toEqual(original);
       await expect(visibleRows(), boundary).toEqual(visible);
     }
-    await click('.chapter-sheet-done');
-    await waitFor(() => expect(app.ui.get('content').editMode).toBe(false));
+    await click('.phrasebook-done');
+    await waitFor(() => expect(content().editMode).toBe(false));
     await expect((await getCards(getScenario().data.deck!.id)).map((entry) => entry.key)).toEqual(original);
-    await openChapter('starred');
+    await openTab('starred');
     app.ui.transition('content/enter-edit');
-    await expect(app.ui.get('content').editMode).toBe(false);
+    await expect(content().editMode).toBe(false);
     logScenarioEvent('Cross-section, cross-turn, cross-family and cross-topic moves rejected; Starred cannot be reordered');
   },
 };

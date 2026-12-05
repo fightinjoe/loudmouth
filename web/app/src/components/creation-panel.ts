@@ -228,12 +228,17 @@ export function openCreationPanel(
   }
 
   function openLanguagePicker(): void {
-    const picker = stepElement.querySelector<HTMLElement>(".creation-language-popover");
+    const picker = stepElement.querySelector<HTMLElement>(".creation-language-picker");
     const toggle = stepElement.querySelector<HTMLElement>('[data-action="creation/toggle-language"]');
     if (!picker || !toggle || dismissed) return;
     state.languageOpen = true;
-    // The picker reveals itself from the dropdown's own footprint.
-    picker.style.setProperty("--creation-pill-width", `${toggle.offsetWidth}px`);
+    // The picker grows out of the dropdown pill's own footprint.
+    const pickerBox = picker.getBoundingClientRect();
+    const pillBox = toggle.getBoundingClientRect();
+    picker.style.setProperty("--creation-pill-top", `${pillBox.top - pickerBox.top}px`);
+    picker.style.setProperty("--creation-pill-left", `${pillBox.left - pickerBox.left}px`);
+    picker.style.setProperty("--creation-pill-width", `${pillBox.width}px`);
+    picker.style.setProperty("--creation-pill-height", `${pillBox.height}px`);
     void picker.offsetWidth;
     inner.dataset.languageOpen = "true";
     toggle.setAttribute("aria-expanded", "true");
@@ -844,11 +849,12 @@ function renderLookup(state: Readonly<CreationState>, lang: Lang | undefined): s
 }
 
 function renderLanguagePicker(lang: Lang): string {
-  return `<div class="creation-language-popover">
-    <div class="creation-language-picker flex-col" id="creation-language-picker" role="group" aria-label="Choose a language">
+  return `<div class="creation-language-picker flex-col" id="creation-language-picker" role="group" aria-labelledby="creation-language-heading">
+    <h2 class="creation-language-heading" id="creation-language-heading">Choose new phrasebook language</h2>
+    <div class="creation-language-options flex-col">
       ${PICKER_LANGUAGES.map((option) => `
         <button type="button" class="creation-language-option tappable flex items-center" data-action="creation/language" value="${option}" aria-pressed="${option === lang}">
-          ${icon("check", { className: "creation-language-check" })}<span>${escapeHTML(languageLabel(option))}</span>
+          <span class="creation-language-radio" aria-hidden="true"></span><span class="creation-language-name">${escapeHTML(languageLabel(option))}</span>
         </button>`).join("")}
     </div>
   </div>`;

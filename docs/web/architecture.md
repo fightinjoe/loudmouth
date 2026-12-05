@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: Web app architecture — client-only TypeScript PWA, source areas, pane coordination, and where storage and service contracts are owned.
 sources: [web/app/src/js, web/app/src/panes, web/app/src/components, web/app/src/styles]
-verified: 2026-11-29
+verified: 2026-12-05
 ---
 
 # Web app architecture
@@ -30,7 +30,7 @@ Production source lives under `web/app/src/`:
 - `components/` — data-to-markup renderers and interactive panels with explicit mount/cleanup.
 - `styles/` — tokens, utilities, base rules, component/pane styles, phrase-breakdown styles, and textbook surfaces.
 
-Named state transitions coordinate panes through a typed host. Stable pane roots use delegated click events; mounted action panels manage their own listeners. CSS data attributes express display state. Content gestures own shell reveal, landing-row and Starred-pager mouse dragging, and section-local reorder. Details uses geometric expansion and modal focus management rather than a fifth pane layer.
+Named state transitions coordinate panes through a typed host. Stable pane roots use delegated click events; mounted action panels manage their own listeners. CSS data attributes express display state. Content gestures own shell reveal, the card-row star-tray swipe, and section-local reorder. Details uses geometric expansion and modal focus management rather than a fifth pane layer.
 
 ## Service boundary and local library
 
@@ -40,7 +40,7 @@ Every request carries the credentials the API's [protection](../api-design.md#ap
 
 The [card schema](../card-schema.md) owns the schema versions, the Dexie database and its tables ([library records](../card-schema.md#library-records-and-ownership)), atomic commits ([atomic lifecycle](../card-schema.md#atomic-lifecycle)), namespace isolation and backup ([namespace isolation](../card-schema.md#namespace-isolation-and-backup)), and the tab-scoped analysis cache ([contextual presentation](../card-schema.md#contextual-presentation)). Storage names are defined in `web/app/src/js/storage-config.ts`.
 
-iOS Safari may evict local storage. `web/app/src/js/storage-persistence.ts` asks the browser at most once per page load to make the origin's storage persistent (`navigator.storage.persist()`): after a phrasebook is saved, and at every launch of the installed app, where Safari and Chrome decide without a prompt (Safari grants it mainly to home-screen apps). A refusal or an unsupported browser leaves storage best-effort; in a browser tab the navigation pane's install message ([design](../design.md#navigation-pane)) is the response. The anonymous anti-abuse identity is not a library account: there is no cloud sync or server-held backup.
+iOS Safari may evict local storage. `web/app/src/js/storage-persistence.ts` asks the browser at most once per page load to make the origin's storage persistent (`navigator.storage.persist()`): after a phrasebook is saved, and at every launch of the installed app, where Safari and Chrome decide without a prompt (Safari grants it mainly to home-screen apps). A refusal or an unsupported browser leaves storage best-effort, and the app does not prompt learners to install it. The anonymous anti-abuse identity is not a library account: there is no cloud sync or server-held backup.
 
 ## Constraints and deployment
 

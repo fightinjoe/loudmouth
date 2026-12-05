@@ -2,7 +2,7 @@
 kind: brief
 status: current
 summary: "HatchPhrase product intent: users, principles, current experience, goals, scope and quality priorities."
-verified: 2026-11-19
+verified: 2026-12-04
 ---
 
 # HatchPhrase — Product Brief
@@ -33,7 +33,7 @@ The web app and API support Chinese, Japanese, Spanish, Czech, and Ukrainian.
 2. **Clarify:** answer dynamic, topic-specific questions and check which conversations to prepare.
 3. **Generate:** atomically commit selected topics, keeping exact repeated Things to say in the earliest retained topic. Every exchange response, Word-family placement and example line remains; canonical cards and stars are shared. Initial memberships are unstarred; cover completion never delays text saving.
 4. **Prioritize:** stars belong to the current phrasebook. Starring an analysis candidate saves its learning target and historical evidence; unstarring retains both.
-5. **Review:** open a category from the phrasebook landing — Words, Key phrases (Things to say), Exchanges or Conversation — to browse it across every topic, or open **Starred**. Review the phrasebook's starred set with reveal, direction switching, pronunciation, and swiping. Words use dictionary forms; Chunks retain their original source context.
+5. **Review:** switch between the phrasebook's category tabs — Words, Phrases (Things to say), Exchanges and Conversation — to browse each across every topic, or open **Starred**. Review the phrasebook's starred set with reveal, direction switching, pronunciation, and swiping. Words use dictionary forms; Chunks retain their original source context.
 
 Web Phrase cards support on-demand semantic breakdowns in the details layer. Opening analysis does not save cards. Explicit target stars save Words or Chunks; Regenerate refreshes disposable analysis without overwriting saved teaching. Character and Grammar card types remain deferred.
 
@@ -58,7 +58,7 @@ Web Phrase cards support on-demand semantic breakdowns in the details layer. Ope
 
 - Guided phrasebook creation through `/context` → `/phrasebook`, with dynamic context questions and a checklist of conversations to prepare.
 - Four-section topic generation: Things to say, Likely exchanges, Words in titled families, Example conversation.
-- Web phrasebook landing with category cards (Words, Key phrases, Exchanges, Conversation), one chapter sheet page per category, optional supplemental collections, a Starred pane, and phrasebook-scoped review with reveal, direction toggle, swipe navigation, and audio. This does not establish iOS parity.
+- Web phrasebook page with category tabs (Words, Phrases, Exchanges, Conversation), optional supplemental collections, a Starred tab, and phrasebook-scoped review with reveal, direction toggle, swipe navigation, and audio. This does not establish iOS parity.
 - Illustrated home navigation with seeded creation ideas and complete library shelves.
 - Web phrase breakdowns with source-aligned semantic parts, contextual explanations, and dictionary Words; explicit stars save learning targets to the active phrasebook.
 - Structured ruby rendering, versioned content exchange, and atomic full-library JSON backup/restore.

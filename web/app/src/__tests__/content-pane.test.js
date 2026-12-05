@@ -80,6 +80,8 @@ const mocks = vi.hoisted(() => {
     toggleCardStar: vi.fn(),
     updateDeckAccessTime: vi.fn(),
     updateDeckEntryOrder: vi.fn(),
+    speak: vi.fn(),
+    speakAll: vi.fn(),
   };
 });
 
@@ -92,6 +94,12 @@ vi.mock("../js/db", () => ({
   toggleCardStar: mocks.toggleCardStar,
   updateDeckAccessTime: mocks.updateDeckAccessTime,
   updateDeckEntryOrder: mocks.updateDeckEntryOrder,
+}));
+
+vi.mock("../js/tts", async (importOriginal) => ({
+  ...(await importOriginal()),
+  speak: mocks.speak,
+  speakAll: mocks.speakAll,
 }));
 
 import contentPane from "../panes/content-pane";
@@ -135,42 +143,55 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const $ = (view, selector) => view.rootEl.querySelector(selector);
 const $$ = (view, selector) => [...view.rootEl.querySelectorAll(selector)];
 const keydown = (element, key) => element.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+const touch = (element, type, x, y) => {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  const point = { item: () => ({ clientX: x, clientY: y }) };
+  Object.defineProperties(event, { touches: { value: point }, changedTouches: { value: point } });
+  element.dispatchEvent(event);
+};
 
 async function openBook(view) {
   view.ui.transition("content/select-deck", { id: "d1" });
   await flush();
 }
 
-const CONVERSATION = "category:conversation";
-const PHRASES = "category:phrases";
+const CATEGORY_TABS = ["words", "phrases", "exchanges", "conversation"];
+const STARRED_AT = "2026-03-01T00:00:00.000Z";
 
-/** Opens a chapter as a reader does: its landing header, or a Starred deck card naming a tab. */
-function openChapter(view, chapterKey, tab) {
-  const opener = $(view, tab
-    ? `.deck-card[data-chapter-key="${chapterKey}"][data-tab="${tab}"]`
-    : `.chapter-card-header[data-chapter-key="${chapterKey}"]`);
-  opener.click();
-  return opener;
-}
-
-const activePage = (view) => $(view, '[data-region="chapter-sheet-body"] .chapter-page:not([inert])');
-const pageKeys = (view) => [...activePage(view).querySelectorAll(".card-row-wrapper")].map((row) => row.dataset.entryKey);
-const menuKeys = (view) => $$(view, ".chapter-menu-item").map((item) => item.dataset.chapterKey);
+const tabButton = (view, key) => $(view, `.book-tab[data-tab="${key}"]`);
+const tabKeys = (view) => $$(view, '[data-region="deck-tabs"] [role="tab"]').map((button) => button.dataset.tab);
+const activeTab = (view) => $(view, '[data-region="textbook-reader"]').dataset.activeTab;
+const page = (view, key) => $(view, `.book-page[data-tab="${key}"]`);
+const rowKeys = (view, key) => [...page(view, key).querySelectorAll(".card-row-wrapper")].map((row) => row.dataset.entryKey);
+const review = (view) => $(view, '.book-review [data-action="content/review"]');
 const twoTopics = () => [...mocks.groups, { ...mocks.groups[0], id: "group-2", title: "Paying", position: 1 }];
+const starShared = (view, starredAt = STARRED_AT) =>
+  view.ui.transition("content/card-star-changed", { deckId: "d1", cardId: "shared-card", starredAt });
 
 /** A speakerless phrase in a topic section of d1, keyed and translated by `key`. */
-function phraseAt(key, occurrence) {
+function phraseAt(key, occurrence, card = {}) {
   const [base] = mocks.repeatedEntries();
   const { speaker: _speaker, ...rest } = base.occurrence;
   return {
     ...base, key, cardId: key,
-    card: { ...base.card, translation: key },
+    card: { ...base.card, translation: key, ...card },
     membership: { ...base.membership, cardId: key },
     occurrence: { ...rest, id: key, cardId: key, translation: key, ...occurrence },
   };
 }
 
-/** Adds a Group-1 key phrase so Key phrases and Conversation both have content. */
+/** A saved word with no topic placement: it lists under Words' "Saved words". */
+function looseWord(cardId, text, starredAt = null) {
+  return {
+    key: `${cardId}-entry`,
+    cardId,
+    card: { type: "word", lang: "ja", text, translation: cardId, partOfSpeech: "noun", senseKey: cardId },
+    membership: { deckId: "d1", cardId, position: 1, starredAt },
+    sources: [],
+  };
+}
+
+/** Adds a Group-1 key phrase so Phrases and Conversation both have content. */
 function addKeyPhrase(view, groups) {
   view.ui.transition("content/cards-changed", {
     cards: [...view.ui.get("content").cards, phraseAt("say-1", { section: "thingsToSay", position: 0 })],
@@ -196,6 +217,8 @@ beforeEach(() => {
     mocks.toggleCardStar,
     mocks.updateDeckAccessTime,
     mocks.updateDeckEntryOrder,
+    mocks.speak,
+    mocks.speakAll,
   ]) mock.mockReset();
   mocks.loadDeckData.mockImplementation(async (deckId) => {
     const deck = mocks.deckStore[deckId];
@@ -208,13 +231,14 @@ beforeEach(() => {
   });
   mocks.toggleCardStar.mockResolvedValue({
     cardId: "shared-card",
-    starredAt: "2026-03-01T00:00:00.000Z",
+    starredAt: STARRED_AT,
   });
   mocks.updateDeckEntryOrder.mockResolvedValue(undefined);
   mocks.getReviewCards.mockResolvedValue([]);
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   while (mounted.length) {
     const current = mounted.pop();
     current.unbind();
@@ -222,33 +246,32 @@ afterEach(() => {
   }
 });
 
-
 describe("phrasebook-scoped membership stars", () => {
-  it("uses the returned timestamp and patches every occurrence, the Starred card and the chapter menu", async () => {
+  it("uses the returned timestamp and patches every occurrence, the Starred tab and Review", async () => {
     const view = mountPane();
     await openBook(view);
-    expect($(view, '[data-region="starred-card"]').children).toHaveLength(0);
-    openChapter(view, CONVERSATION);
-    expect(menuKeys(view)).toEqual([CONVERSATION]);
+    expect(tabKeys(view)).toEqual(CATEGORY_TABS);
+    tabButton(view, "conversation").click();
 
-    const star = $(view, '[data-region="chapter-sheet-body"] .card-star[data-entry-key="occ-1"]');
+    const star = $(view, '.book-page[data-tab="conversation"] .card-star[data-entry-key="occ-1"]');
     star.click();
     await flush();
 
     expect(mocks.toggleCardStar).toHaveBeenCalledWith("d1", { cardId: "shared-card" });
     expect(view.ui.get("content").cards.map((entry) => entry.membership.starredAt))
-      .toEqual([
-        "2026-03-01T00:00:00.000Z",
-        "2026-03-01T00:00:00.000Z",
-      ]);
-    const stars = $$(view, '[data-region="chapter-sheet-body"] .card-star');
+      .toEqual([STARRED_AT, STARRED_AT]);
+    const stars = [...page(view, "conversation").querySelectorAll(".card-star")];
     expect(stars.map((button) => button.getAttribute("aria-pressed"))).toEqual(["true", "true"]);
     expect(stars.map((button) => button.getAttribute("aria-label")))
       .toEqual(["Unstar: go ahead", "Unstar: after you"]);
     expect(star.isConnected).toBe(true);
-    expect($(view, '[data-region="starred-card"] .chapter-card--starred .chapter-card-count').textContent).toMatch(/\b1\b/);
-    expect(menuKeys(view)).toEqual(["starred", CONVERSATION]);
-    expect($(view, '[data-action="content/review"]').disabled).toBe(false);
+    expect(activeTab(view)).toBe("conversation");
+    expect(tabKeys(view)).toEqual([...CATEGORY_TABS, "starred"]);
+    expect(tabButton(view, "starred").getAttribute("aria-label")).toBe("Starred, 1 card");
+    // One row per starred card, even when it occurs twice.
+    expect(rowKeys(view, "starred")).toEqual(["occ-1"]);
+    expect(page(view, "starred").querySelector(".card-star").getAttribute("aria-pressed")).toBe("true");
+    expect(review(view).disabled).toBe(false);
   });
 
   it("does not patch a newly selected phrasebook after an in-flight toggle", async () => {
@@ -256,14 +279,13 @@ describe("phrasebook-scoped membership stars", () => {
     mocks.toggleCardStar.mockReturnValue(pending.promise);
     const view = mountPane();
     await openBook(view);
-    openChapter(view, CONVERSATION);
+    tabButton(view, "conversation").click();
 
     $(view, '.card-star[data-entry-key="occ-1"]').click();
-    expect([...view.rootEl.querySelectorAll(".card-star")].every((button) => button.disabled))
-      .toBe(true);
+    expect($$(view, ".card-star").every((button) => button.disabled)).toBe(true);
     view.ui.transition("content/select-deck", { id: "d2" });
     await flush();
-    pending.resolve({ cardId: "shared-card", starredAt: "2026-03-01T00:00:00.000Z" });
+    pending.resolve({ cardId: "shared-card", starredAt: STARRED_AT });
     await flush();
 
     expect(view.ui.get("content").deck.id).toBe("d2");
@@ -274,80 +296,78 @@ describe("phrasebook-scoped membership stars", () => {
     mocks.toggleCardStar.mockRejectedValue(new Error("storage unavailable"));
     const view = mountPane();
     await openBook(view);
-    openChapter(view, CONVERSATION);
+    tabButton(view, "conversation").click();
 
     $(view, '.card-star[data-entry-key="occ-1"]').click();
     await flush();
 
-    expect([...view.rootEl.querySelectorAll(".card-star")]
-      .map((button) => button.getAttribute("aria-pressed")))
+    expect($$(view, ".card-star").map((button) => button.getAttribute("aria-pressed")))
       .toEqual(["false", "false"]);
-    expect(view.rootEl.querySelector('[data-region="content-error"]').textContent)
-      .toBe("storage unavailable");
+    expect($$(view, ".card-star").every((button) => !button.disabled)).toBe(true);
+    expect($(view, '[data-region="content-error"]').textContent).toBe("storage unavailable");
+    expect(tabKeys(view)).toEqual(CATEGORY_TABS);
   });
 
-  it("retains focus during a pending unstar in Starred, then focuses the next visible row or Back", async () => {
+  it("moves focus in Starred to the same entry's star, else the star at the same index, else the page", async () => {
     const view = mountPane();
     await openBook(view);
-    const starredAt = "2026-03-01T00:00:00.000Z";
-    const looseWord = (cardId, text) => ({
-      key: `${cardId}-entry`,
-      cardId,
-      card: { type: "word", lang: "ja", text, translation: cardId, partOfSpeech: "noun", senseKey: cardId },
-      membership: { deckId: "d1", cardId, position: 1, starredAt },
-      sources: [],
-    });
     view.ui.transition("content/cards-changed", {
       cards: [...view.ui.get("content").cards.map((entry) => ({
         ...entry,
-        membership: { ...entry.membership, starredAt },
-      })), looseWord("meat", "肉"), looseWord("fish", "魚")],
+        membership: { ...entry.membership, starredAt: STARRED_AT },
+      })), looseWord("meat", "肉", STARRED_AT), looseWord("fish", "魚", STARRED_AT)],
     });
-    openChapter(view, "starred", "words");
+    tabButton(view, "starred").click();
+    const starredStars = () => [...page(view, "starred").querySelectorAll(".card-star")];
+    expect(starredStars().map((button) => button.dataset.cardId)).toEqual(["meat", "fish", "shared-card"]);
+
+    // Another surface unstars meat while fish's star has focus: fish keeps it.
+    starredStars()[1].focus();
+    view.ui.transition("content/card-star-changed", { deckId: "d1", cardId: "meat", starredAt: null });
+    expect(starredStars().map((button) => button.dataset.cardId)).toEqual(["fish", "shared-card"]);
+    expect(document.activeElement).toBe(starredStars()[0]);
+
+    // Unstarring fish itself keeps focus while pending, then focuses the star now at its index.
     const pending = deferred();
     mocks.toggleCardStar.mockReturnValue(pending.promise);
-    const first = activePage(view).querySelector(".card-star");
-    expect(first.dataset.cardId).toBe("meat");
-    first.focus();
-    first.click();
-    first.click();
-    expect(document.activeElement).toBe(first);
+    const fish = starredStars()[0];
+    fish.click();
+    fish.click();
+    expect(document.activeElement).toBe(fish);
     expect(mocks.toggleCardStar).toHaveBeenCalledTimes(1);
-    pending.resolve({ cardId: "meat", starredAt: null });
+    pending.resolve({ cardId: "fish", starredAt: null });
+    await flush();
+    expect(starredStars().map((button) => button.dataset.cardId)).toEqual(["shared-card"]);
+    expect(document.activeElement).toBe(starredStars()[0]);
+
+    mocks.toggleCardStar.mockResolvedValue({ cardId: "shared-card", starredAt: null });
+    starredStars()[0].click();
     await flush();
 
-    const next = activePage(view).querySelector(".card-star");
-    expect(next.dataset.cardId).toBe("fish");
-    expect(document.activeElement).toBe(next);
-    mocks.toggleCardStar.mockResolvedValue({ cardId: "fish", starredAt: null });
-    next.click();
-    await flush();
-
-    // The Words page is empty now; the starred phrase on the hidden Phrases page must not take focus.
-    expect(view.ui.get("content").chapterKey).toBe("starred");
-    expect(activePage(view).dataset.tab).toBe("words");
-    expect(document.activeElement).toBe($(view, ".chapter-sheet-back"));
+    expect(document.activeElement).toBe(page(view, "starred"));
+    expect(activeTab(view)).toBe("starred");
     expect(view.ui.get("content").cards).toHaveLength(4);
-    expect($(view, '[data-action="content/review"]').disabled).toBe(false);
+    expect(review(view).disabled).toBe(true);
     expect($$(view, ".card-star").every((button) => !button.disabled)).toBe(true);
   });
 
-  it("keeps an emptied Starred pane open and listed as current while its landing card disappears", async () => {
+  it("keeps an emptied Starred tab while it is active and drops it once the reader leaves", async () => {
     const view = mountPane();
     await openBook(view);
-    view.ui.transition("content/card-star-changed", { deckId: "d1", cardId: "shared-card", starredAt: "2026-03-01T00:00:00.000Z" });
-    openChapter(view, "starred", "phrases");
-    expect(view.ui.get("content").chapterKey).toBe("starred");
-    view.ui.transition("content/card-star-changed", { deckId: "d1", cardId: "shared-card", starredAt: null });
+    starShared(view);
+    tabButton(view, "starred").click();
+    starShared(view, null);
 
-    expect(view.ui.get("content").chapterKey).toBe("starred");
-    expect(view.rootEl.hasAttribute("data-chapter-open")).toBe(true);
-    expect(activePage(view).querySelector(".card-row-wrapper")).toBeNull();
-    expect($(view, '[data-region="starred-card"]').children).toHaveLength(0);
-    expect(menuKeys(view)).toEqual(["starred", CONVERSATION]);
-    $(view, ".chapter-sheet-switch").click();
-    $(view, `.chapter-menu-item[data-chapter-key="${CONVERSATION}"]`).click();
-    expect(menuKeys(view)).toEqual([CONVERSATION]);
+    expect(tabKeys(view)).toEqual([...CATEGORY_TABS, "starred"]);
+    expect(activeTab(view)).toBe("starred");
+    expect(rowKeys(view, "starred")).toEqual([]);
+    expect(tabButton(view, "starred").getAttribute("aria-label")).toBe("Starred, 0 cards");
+    expect(review(view).disabled).toBe(true);
+
+    tabButton(view, "words").click();
+    expect(tabKeys(view)).toEqual(CATEGORY_TABS);
+    expect(activeTab(view)).toBe("words");
+    expect(page(view, "starred")).toBeNull();
   });
 });
 
@@ -395,97 +415,99 @@ describe("review entry point", () => {
 
     expect(view.ui.get("action")).toBeNull();
   });
+
+  it("refreshes Review availability when analysis adds or removes a starred learning target", async () => {
+    const view = mountPane();
+    await openBook(view);
+    starShared(view);
+    tabButton(view, "starred").click();
+    starShared(view, null);
+    const button = review(view);
+    expect(button.disabled).toBe(true);
+
+    const cards = [...view.ui.get("content").cards, looseWord("meat", "肉", STARRED_AT)];
+    view.ui.transition("content/cards-changed", { deckId: "d1", cards });
+    expect(button.disabled).toBe(false);
+    expect(rowKeys(view, "starred")).toEqual(["meat-entry"]);
+
+    view.ui.transition("content/cards-changed", {
+      deckId: "d1",
+      cards: cards.map((entry) => ({ ...entry, membership: { ...entry.membership, starredAt: null } })),
+    });
+    expect(button.disabled).toBe(true);
+    expect(rowKeys(view, "starred")).toEqual([]);
+  });
 });
 
 describe("entry-key reordering", () => {
-  it("reorders only inside an open chapter and persists the complete order before leaving edit mode", async () => {
+  it("reorders a category tab's section and persists the complete order before leaving edit mode", async () => {
     const view = mountPane();
     await openBook(view);
+    tabButton(view, "conversation").click();
     view.ui.transition("content/enter-edit");
-    expect(view.ui.get("content").editMode).toBe(false);
-    openChapter(view, CONVERSATION);
-    $(view, '[data-action="content/menu-edit"]').click();
     expect(view.ui.get("content").editMode).toBe(true);
     expect(view.rootEl.hasAttribute("data-edit-mode")).toBe(true);
     $(view, '.card-row[data-entry-key="occ-1"]').click();
-    expect(view.ui.get("action")).toBeNull();
+    $(view, '.card-speak[data-entry-key="occ-1"]').click();
+    expect(view.ui.get("details")).toBeNull();
+    expect(mocks.speak).not.toHaveBeenCalled();
     view.ui.transition("content/reorder", { pageOrder: ["occ-2", "occ-1"] });
-    expect(pageKeys(view)).toEqual(["occ-2", "occ-1"]);
+    expect(rowKeys(view, "conversation")).toEqual(["occ-2", "occ-1"]);
 
-    $(view, '[data-action="content/done"]').click();
+    $(view, ".phrasebook-done").click();
     await flush();
 
     expect(mocks.updateDeckEntryOrder).toHaveBeenCalledWith("d1", ["occ-2", "occ-1"]);
-    expect(view.ui.get("content").cards.map((entry) => entry.key))
-      .toEqual(["occ-2", "occ-1"]);
-    expect(view.ui.get("content").editMode).toBe(false);
-    expect(view.ui.get("content").chapterKey).toBe(CONVERSATION);
-    expect(pageKeys(view)).toEqual(["occ-2", "occ-1"]);
+    expect(view.ui.get("content").cards.map((entry) => entry.key)).toEqual(["occ-2", "occ-1"]);
+    expect(view.ui.get("content")).toMatchObject({ editMode: false, tab: "conversation" });
+    expect(view.rootEl.hasAttribute("data-edit-mode")).toBe(false);
+    expect(rowKeys(view, "conversation")).toEqual(["occ-2", "occ-1"]);
   });
 
   it("keeps edit mode active and shows an atomic save failure", async () => {
     mocks.updateDeckEntryOrder.mockRejectedValue(new Error("write failed"));
     const view = mountPane();
     await openBook(view);
-    openChapter(view, CONVERSATION);
-    $(view, '[data-action="content/menu-edit"]').click();
+    tabButton(view, "conversation").click();
+    view.ui.transition("content/enter-edit");
     view.ui.transition("content/reorder", { pageOrder: ["occ-2", "occ-1"] });
 
-    $(view, '[data-action="content/done"]').click();
+    $(view, ".phrasebook-done").click();
     await flush();
 
     expect(view.ui.get("content").editMode).toBe(true);
-    expect($(view, '[data-region="content-error"]').textContent)
-      .toBe("write failed");
-    expect(pageKeys(view)).toEqual(["occ-2", "occ-1"]);
+    expect($(view, '[data-region="content-error"]').textContent).toBe("write failed");
+    expect(rowKeys(view, "conversation")).toEqual(["occ-2", "occ-1"]);
   });
 
   it("does not offer reordering inside Starred", async () => {
     const view = mountPane();
     await openBook(view);
-    view.ui.transition("content/card-star-changed", { deckId: "d1", cardId: "shared-card", starredAt: "2026-03-01T00:00:00.000Z" });
-    openChapter(view, "starred", "phrases");
-    $(view, '[data-action="content/menu-edit"]').click();
+    starShared(view);
+    tabButton(view, "starred").click();
+    view.ui.transition("content/enter-edit");
     expect(view.ui.get("content").editMode).toBe(false);
+    expect(page(view, "starred").querySelector("[data-reorder-region]")).toBeNull();
   });
 
-  it("closing the chapter leaves edit mode without saving the unsaved order", async () => {
+  it("Cancel leaves edit mode without saving the unsaved order", async () => {
     const view = mountPane();
     await openBook(view);
-    openChapter(view, CONVERSATION);
-    $(view, '[data-action="content/menu-edit"]').click();
+    tabButton(view, "conversation").click();
+    view.ui.transition("content/enter-edit");
     view.ui.transition("content/reorder", { pageOrder: ["occ-2", "occ-1"] });
 
-    $(view, ".chapter-sheet-back").click();
+    $(view, ".phrasebook-cancel-edit").click();
     await flush();
 
-    expect(view.ui.get("content")).toMatchObject({ chapterKey: null, editMode: false, editOrder: null });
+    expect(view.ui.get("content")).toMatchObject({ editMode: false, editOrder: null });
     expect(view.rootEl.hasAttribute("data-edit-mode")).toBe(false);
     expect(mocks.updateDeckEntryOrder).not.toHaveBeenCalled();
     expect(view.ui.get("content").cards.map((entry) => entry.key)).toEqual(["occ-1", "occ-2"]);
-    openChapter(view, CONVERSATION);
-    expect(pageKeys(view)).toEqual(["occ-1", "occ-2"]);
+    expect(rowKeys(view, "conversation")).toEqual(["occ-1", "occ-2"]);
   });
 
-  it("keeps the edited chapter open while editing and ignores requests for any other chapter", async () => {
-    const view = mountPane();
-    await openBook(view);
-    addKeyPhrase(view);
-    view.ui.transition("content/card-star-changed", { deckId: "d1", cardId: "shared-card", starredAt: "2026-03-01T00:00:00.000Z" });
-    openChapter(view, CONVERSATION);
-    $(view, '[data-action="content/menu-edit"]').click();
-
-    $(view, ".chapter-sheet-switch").click();
-    $(view, `.chapter-menu-item[data-chapter-key="${PHRASES}"]`).click();
-    view.ui.transition("content/open-chapter", { chapterKey: "starred", tab: "phrases" });
-
-    expect(view.ui.get("content")).toMatchObject({ chapterKey: CONVERSATION, editMode: true, starredTab: "words" });
-    view.ui.transition("content/open-chapter", { chapterKey: CONVERSATION });
-    expect(view.ui.get("content")).toMatchObject({ chapterKey: CONVERSATION, editMode: true });
-    expect(activePage(view).dataset.tab).toBe("conversation");
-  });
-
-  it("reorders within one topic's Key phrases, rejects moves across topics or sections, and persists the result", async () => {
+  it("reorders within one topic's Phrases, rejects moves across topics or sections, and persists the result", async () => {
     const view = mountPane();
     await openBook(view);
     view.ui.transition("content/cards-changed", {
@@ -495,10 +517,10 @@ describe("entry-key reordering", () => {
         phraseAt("pay-a", { groupId: "group-2", section: "thingsToSay", position: 0 })],
       groups: twoTopics(),
     });
-    openChapter(view, PHRASES);
-    expect([...activePage(view).querySelectorAll('[data-reorder-region="thingsToSay:group-1"] .card-row-wrapper')]
+    tabButton(view, "phrases").click();
+    expect([...page(view, "phrases").querySelectorAll('[data-reorder-region="thingsToSay:group-1"] .card-row-wrapper')]
       .map((row) => row.dataset.entryKey)).toEqual(["say-a", "say-b"]);
-    $(view, '[data-action="content/menu-edit"]').click();
+    view.ui.transition("content/enter-edit");
 
     const before = view.ui.get("content").editOrder;
     view.ui.transition("content/reorder", { pageOrder: ["pay-a", "say-a"] });
@@ -506,303 +528,124 @@ describe("entry-key reordering", () => {
     expect(view.ui.get("content").editOrder).toBe(before);
 
     view.ui.transition("content/reorder", { pageOrder: ["say-b", "say-a"] });
-    expect(pageKeys(view)).toEqual(["say-b", "say-a", "pay-a"]);
-    $(view, '[data-action="content/done"]').click();
+    expect(rowKeys(view, "phrases")).toEqual(["say-b", "say-a", "pay-a"]);
+    $(view, ".phrasebook-done").click();
     await flush();
 
     expect(mocks.updateDeckEntryOrder).toHaveBeenCalledWith("d1", ["occ-1", "occ-2", "say-b", "say-a", "pay-a"]);
-    expect(view.ui.get("content")).toMatchObject({ chapterKey: PHRASES, editMode: false });
-    expect(pageKeys(view)).toEqual(["say-b", "say-a", "pay-a"]);
+    expect(view.ui.get("content")).toMatchObject({ tab: "phrases", editMode: false });
+    expect(rowKeys(view, "phrases")).toEqual(["say-b", "say-a", "pay-a"]);
   });
-});
 
-it("refreshes Review availability when analysis adds a starred learning target", async () => {
-  const view = mountPane();
-  view.ui.transition("content/select-deck",{id:"d1"});
-  await flush();
-  const review = view.rootEl.querySelector('[data-action="content/review"]');
-  expect(review.disabled).toBe(true);
-  const word = {
-    key:JSON.stringify(["d1","word"]),cardId:"word",
-    card:{type:"word",lang:"ja",text:"肉",translation:"meat",partOfSpeech:"noun",senseKey:"meat"},
-    membership:{deckId:"d1",cardId:"word",createdAt:"2026-03-01T00:00:00.000Z",position:0,starredAt:"2026-03-01T00:00:00.000Z"},
-    sources:[],
-  };
-  const cards = [...view.ui.get("content").cards,word];
-  view.ui.transition("content/cards-changed",{deckId:"d1",cards});
-  expect(review.disabled).toBe(false);
-  view.ui.transition("content/cards-changed",{deckId:"d1",cards:cards.map(entry=>({...entry,membership:{...entry.membership,starredAt:null}}))});
-  expect(review.disabled).toBe(true);
-});
-
-describe("chapter navigation", () => {
-  it("opens a category from its landing header at the top and returns focus to the header on Back", async () => {
+  it("reorders response options within one exchange turn only", async () => {
     const view = mountPane();
     await openBook(view);
-    addKeyPhrase(view);
-    const headers = $$(view, ".chapter-card-header");
-    expect(headers.map((header) => header.dataset.chapterKey)).toEqual([PHRASES, CONVERSATION]);
-    headers[1].click();
-
-    expect(view.ui.get("content").chapterKey).toBe(CONVERSATION);
-    expect(view.rootEl.hasAttribute("data-chapter-open")).toBe(true);
-    expect($(view, '[data-region="chapter-sheet"]').dataset.chapterKind).toBe("category");
-    expect($(view, '[data-region="chapter-sheet-title"]').textContent).toBe("Conversation");
-    expect($(view, '.chapter-menu-item[aria-checked="true"]').dataset.chapterKey).toBe(CONVERSATION);
-    expect(activePage(view).scrollTop).toBe(0);
-    expect(document.activeElement).toBe($(view, ".chapter-sheet-back"));
-    expect($(view, '[data-region="textbook-reader"]').inert).toBe(true);
-
-    $(view, ".chapter-sheet-back").click();
-    expect(view.ui.get("content").chapterKey).toBeNull();
-    expect(view.rootEl.hasAttribute("data-chapter-open")).toBe(false);
-    expect($(view, '[data-region="textbook-reader"]').inert).toBe(false);
-    expect(document.activeElement).toBe(headers[1]);
-  });
-
-  describe("deck cards", () => {
-    const groups = [
-      { id: "group-1", deckId: "d1", title: "Ordering", position: 0,
-        exchanges: [{ id: "x-table", title: "Getting a table", position: 0 }],
-        wordFamilies: [{ id: "drinks", title: "Drinks", position: 0 }] },
-      { id: "group-2", deckId: "d1", title: "Ordering", position: 1,
-        exchanges: [{ id: "x-bill", title: "Asking for the bill", position: 0 }],
-        wordFamilies: [{ id: "money", title: "Money", position: 0 }] },
-    ];
-    const placedWord = (key, familyId, groupId) => ({
-      key, cardId: key,
-      card: { type: "word", lang: "ja", text: "水", translation: key, partOfSpeech: "noun", senseKey: key },
-      membership: { deckId: "d1", cardId: key, createdAt: "2026-01-01T00:00:00.000Z", position: 0, starredAt: null },
-      wordPlacement: { id: key, deckId: "d1", groupId, familyId, cardId: key, position: 0 },
-      sources: [],
+    const exchange = (key, turnIndex, speaker) =>
+      phraseAt(key, { section: "likelyExchanges", exchangeId: "x-table", turnIndex, speaker, position: 0 });
+    view.ui.transition("content/cards-changed", {
+      cards: [...view.ui.get("content").cards, exchange("t0a", 0, "you"), exchange("t0b", 0, "you"), exchange("t1", 1, "partner")],
+      groups: [{ ...mocks.groups[0], exchanges: [{ id: "x-table", title: "Getting a table", position: 0 }] }],
     });
-    const cards = () => [
-      placedWord("water", "drinks", "group-1"), placedWord("yen", "money", "group-2"),
-      phraseAt("say-1", { section: "thingsToSay", position: 0 }),
-      phraseAt("say-2", { groupId: "group-2", section: "thingsToSay", position: 0 }),
-      phraseAt("table", { section: "likelyExchanges", exchangeId: "x-table", turnIndex: 0, speaker: "you" }),
-      phraseAt("bill", { groupId: "group-2", section: "likelyExchanges", exchangeId: "x-bill", turnIndex: 0, speaker: "you" }),
-    ];
+    tabButton(view, "exchanges").click();
+    expect([...page(view, "exchanges").querySelectorAll('[data-reorder-region="exchange:x-table:0"] .card-row-wrapper')]
+      .map((row) => row.dataset.entryKey)).toEqual(["t0a", "t0b"]);
+    view.ui.transition("content/enter-edit");
 
-    it.each([
-      ["a Words card reveals its family", "category:words", "family:money", '[data-family-id="money"]', false],
-      ["a Key phrases card reveals its duplicate-title topic", PHRASES, "topic:group-2", '[data-topic-id="group-2"]', false],
-      ["an Exchanges card reveals and flashes its exchange", "category:exchanges", "exchange:x-bill", '[data-exchange-id="x-bill"]', true],
-    ])("%s", async (_name, chapterKey, focus, selector, flashes) => {
-      const view = mountPane();
-      await openBook(view);
-      view.ui.transition("content/cards-changed", { cards: cards(), groups });
-      const rect = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function () {
-        const top = this.matches(selector) ? 300 : 0;
-        return { top, bottom: top + 40, left: 0, right: 300, width: 300, height: 40, x: 0, y: top };
-      });
-      try {
-        const opener = $(view, `.deck-card[data-focus="${focus}"]`);
-        expect(opener.dataset.chapterKey).toBe(chapterKey);
-        opener.click();
+    const before = view.ui.get("content").editOrder;
+    view.ui.transition("content/reorder", { pageOrder: ["t1", "t0a"] });
+    expect(view.ui.get("content").editOrder).toBe(before);
 
-        expect(view.ui.get("content").chapterKey).toBe(chapterKey);
-        const target = activePage(view).querySelector(selector);
-        expect(activePage(view).scrollTop).toBe(flashes ? 252 : 300);
-        expect(target.classList.contains("chapter-flash")).toBe(flashes);
-        expect(activePage(view).querySelectorAll(".chapter-flash")).toHaveLength(flashes ? 1 : 0);
-        expect(document.activeElement).toBe($(view, ".chapter-sheet-back"));
-
-        $(view, ".chapter-sheet-back").click();
-        expect(document.activeElement).toBe(opener);
-      } finally {
-        rect.mockRestore();
-      }
-    });
-  });
-
-  it("opens essential analysis inside its category with its real occurrence and group, without inventing a speaker", async () => {
-    const view = mountPane();
-    await openBook(view);
-    const entry = mocks.repeatedEntries()[0];
-    delete entry.occurrence.speaker;
-    entry.occurrence.section = "thingsToSay";
-    view.ui.transition("content/cards-changed", { cards: [entry] });
-    openChapter(view, PHRASES);
-    activePage(view).querySelector(".card-term").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true }));
-    expect(view.ui.get("details").entry.occurrence).toEqual(entry.occurrence);
-    expect(view.ui.get("details").entry.occurrence).not.toHaveProperty("speaker");
-    expect(view.ui.get("details").group.id).toBe("group-1");
-  });
-
-  it("lists Starred in the chapter menu only while something is starred, and keeps an emptied current category", async () => {
-    const view = mountPane();
-    await openBook(view);
-    addKeyPhrase(view);
-    openChapter(view, CONVERSATION);
-    expect(menuKeys(view)).toEqual([PHRASES, CONVERSATION]);
-    view.ui.transition("content/card-star-changed", { deckId: "d1", cardId: "say-1", starredAt: "2026-03-01T00:00:00.000Z" });
-    expect(menuKeys(view)).toEqual(["starred", PHRASES, CONVERSATION]);
-
-    view.ui.transition("content/cards-changed", { cards: view.ui.get("content").cards.filter((entry) => entry.key === "say-1") });
-    expect(view.ui.get("content").chapterKey).toBe(CONVERSATION);
-    expect(menuKeys(view)).toEqual(["starred", PHRASES, CONVERSATION]);
-    expect(activePage(view).querySelector(".chapter-empty").textContent).toBe("No conversation in this phrasebook.");
-    expect($$(view, '[data-region="chapter-list"] .chapter-card').map((card) => card.dataset.chapterKey)).toEqual([PHRASES]);
-
-    $(view, ".chapter-sheet-switch").click();
-    $(view, `.chapter-menu-item[data-chapter-key="${PHRASES}"]`).click();
-    expect(menuKeys(view)).toEqual(["starred", PHRASES]);
+    view.ui.transition("content/reorder", { pageOrder: ["t0b", "t0a"] });
+    expect(rowKeys(view, "exchanges")).toEqual(["t0b", "t0a", "t1"]);
+    $(view, ".phrasebook-done").click();
+    await flush();
+    expect(mocks.updateDeckEntryOrder).toHaveBeenCalledWith("d1", ["occ-1", "occ-2", "t0b", "t0a", "t1"]);
   });
 });
 
-describe("chapter sheet", () => {
-  it("remembers the Starred tab within a phrasebook and resets it for another phrasebook", async () => {
+describe("category tabs", () => {
+  it("switches categories with the tab buttons and the arrow, Home and End keys", async () => {
     const view = mountPane();
     await openBook(view);
-    view.ui.transition("content/card-star-changed", { deckId: "d1", cardId: "shared-card", starredAt: "2026-03-01T00:00:00.000Z" });
-    openChapter(view, "starred");
-    expect(activePage(view).dataset.tab).toBe("words");
-    $(view, '.chapter-tab[data-tab="phrases"]').click();
-    expect(activePage(view).dataset.tab).toBe("phrases");
-    $(view, ".chapter-sheet-back").click();
+    expect(tabKeys(view)).toEqual(CATEGORY_TABS);
+    expect(activeTab(view)).toBe("words");
+    expect($$(view, '[role="tab"]').map((button) => [button.getAttribute("aria-selected"), button.tabIndex]))
+      .toEqual([["true", 0], ["false", -1], ["false", -1], ["false", -1]]);
 
-    openChapter(view, CONVERSATION);
-    $(view, ".chapter-sheet-switch").click();
-    $(view, '.chapter-menu-item[data-chapter-key="starred"]').click();
-    expect(view.ui.get("content")).toMatchObject({ chapterKey: "starred", starredTab: "phrases" });
-    expect(activePage(view).dataset.tab).toBe("phrases");
-    expect($(view, '.chapter-tab[aria-selected="true"]').dataset.tab).toBe("phrases");
+    tabButton(view, "conversation").click();
+    expect(view.ui.get("content").tab).toBe("conversation");
+    expect(activeTab(view)).toBe("conversation");
+    expect($(view, '[role="tab"][aria-selected="true"]').dataset.tab).toBe("conversation");
+    expect(tabButton(view, "conversation").tabIndex).toBe(0);
+    expect(tabButton(view, "words").tabIndex).toBe(-1);
 
-    const selected = $(view, '.chapter-tab[aria-selected="true"]');
-    selected.focus();
-    keydown(selected, "ArrowLeft");
-    expect(view.ui.get("content").starredTab).toBe("words");
-    expect(activePage(view).dataset.tab).toBe("words");
-    expect(document.activeElement).toBe($(view, '.chapter-tab[data-tab="words"]'));
-    $(view, '.chapter-tab[data-tab="phrases"]').click();
+    tabButton(view, "conversation").focus();
+    const press = (key) => {
+      keydown(document.activeElement, key);
+      return [view.ui.get("content").tab, activeTab(view), document.activeElement.dataset.tab];
+    };
+    expect(press("ArrowRight")).toEqual(["words", "words", "words"]);
+    expect(press("ArrowLeft")).toEqual(["conversation", "conversation", "conversation"]);
+    expect(press("ArrowLeft")).toEqual(["exchanges", "exchanges", "exchanges"]);
+    expect(press("Home")).toEqual(["words", "words", "words"]);
+    expect(press("End")).toEqual(["conversation", "conversation", "conversation"]);
+  });
+
+  it("starts a new tab at the tabs' pinned offset without bringing the hero back", async () => {
+    const view = mountPane();
+    await openBook(view);
+    const body = $(view, '[data-region="content-body"]');
+    const reader = $(view, '[data-region="textbook-reader"]');
+    Object.defineProperty($(view, ".phrasebook-lead"), "offsetHeight", { value: 300 });
+    reader.scrollTop = 500;
+    reader.dispatchEvent(new Event("scroll"));
+    await wait(50);
+    expect(body.classList.contains("phrasebook--collapsed")).toBe(true);
+
+    tabButton(view, "conversation").click();
+    expect(reader.scrollTop).toBe(300);
+    expect(body.classList.contains("phrasebook--collapsed")).toBe(true);
+
+    reader.scrollTop = 120;
+    tabButton(view, "phrases").click();
+    expect(reader.scrollTop).toBe(120);
+  });
+
+  it("keeps the tab for another phrasebook, except Starred, which resets to Words", async () => {
+    const view = mountPane();
+    await openBook(view);
+    tabButton(view, "conversation").click();
 
     view.ui.transition("content/select-deck", { id: "d2" });
     await flush();
-    expect(view.ui.get("content")).toMatchObject({ chapterKey: null, starredTab: "words" });
+    expect(view.ui.get("content")).toMatchObject({ deckId: "d2", tab: "conversation" });
+    expect(activeTab(view)).toBe("conversation");
     await openBook(view);
-    view.ui.transition("content/card-star-changed", { deckId: "d1", cardId: "shared-card", starredAt: "2026-03-01T00:00:00.000Z" });
-    openChapter(view, "starred");
-    expect(activePage(view).dataset.tab).toBe("words");
+    expect(activeTab(view)).toBe("conversation");
+
+    starShared(view);
+    tabButton(view, "starred").click();
+    view.ui.transition("content/select-deck", { id: "d2" });
+    await flush();
+    expect(view.ui.get("content").tab).toBe("words");
+    expect(activeTab(view)).toBe("words");
+    expect(tabKeys(view)).toEqual(CATEGORY_TABS);
   });
 
-  it("settles a swiped Starred pager on the page it stopped at", async () => {
+  it("shows a language library as one list, without tabs or editing", async () => {
     const view = mountPane();
     await openBook(view);
-    view.ui.transition("content/card-star-changed", { deckId: "d1", cardId: "shared-card", starredAt: "2026-03-01T00:00:00.000Z" });
-    openChapter(view, "starred");
-    const pager = $(view, '[data-region="chapter-pager"]');
-    Object.defineProperty(pager, "clientWidth", { value: 300 });
-    pager.scrollLeft = 300;
-    pager.dispatchEvent(new Event("scroll"));
-    await wait(200);
-    expect(view.ui.get("content").starredTab).toBe("phrases");
-    expect(activePage(view).dataset.tab).toBe("phrases");
-  });
-
-  it("ignores tab requests outside Starred", async () => {
-    const view = mountPane();
-    await openBook(view);
-    view.ui.transition("content/card-star-changed", { deckId: "d1", cardId: "shared-card", starredAt: "2026-03-01T00:00:00.000Z" });
-    openChapter(view, CONVERSATION);
-    const before = view.ui.get("content");
-    view.ui.transition("content/select-tab", { tab: "phrases" });
-    expect(view.ui.get("content")).toBe(before);
-    view.ui.transition("content/open-chapter", { chapterKey: CONVERSATION, tab: "phrases" });
-    expect(view.ui.get("content")).toBe(before);
-    expect(activePage(view).dataset.tab).toBe("conversation");
-    $(view, ".chapter-sheet-back").click();
-
-    openChapter(view, "starred");
-    expect(view.ui.get("content").starredTab).toBe("words");
-    expect(activePage(view).dataset.tab).toBe("words");
-  });
-
-  it("ignores chapter requests for language libraries and unknown chapters", async () => {
-    const view = mountPane();
-    await openBook(view);
-    view.ui.transition("content/open-chapter", { chapterKey: "category:missing" });
-    view.ui.transition("content/open-chapter", { chapterKey: "group:group-1" });
-    expect(view.ui.get("content").chapterKey).toBeNull();
     view.ui.transition("content/loaded", {
       deck: { id: "lang:ja", name: "All Japanese Cards", lang: "ja", mode: "study", order: "default", readingDisplay: "reading", system: true },
       cards: mocks.repeatedEntries().map((entry) => ({ ...entry, membership: undefined, occurrence: undefined })),
       groups: [],
     });
-    view.ui.transition("content/open-chapter", { chapterKey: "translations" });
-    expect(view.ui.get("content").chapterKey).toBeNull();
-    expect($(view, '[data-region="chapter-sheet"]')).toBeNull();
-  });
-
-  it("closes the chapter menu on Escape before closing the pane", async () => {
-    const view = mountPane();
-    await openBook(view);
-    addKeyPhrase(view);
-    const opener = openChapter(view, PHRASES);
-    const sheet = $(view, '[data-region="chapter-sheet"]');
-    const toggle = $(view, ".chapter-sheet-switch");
-
-    toggle.click();
-    expect(sheet.classList.contains("chapter-sheet--menu-open")).toBe(true);
-    expect(toggle.getAttribute("aria-expanded")).toBe("true");
-    expect(document.activeElement.dataset.chapterKey).toBe(PHRASES);
-    keydown(document.activeElement, "ArrowDown");
-    expect(document.activeElement.dataset.chapterKey).toBe(CONVERSATION);
-
-    keydown(document.activeElement, "Escape");
-    expect(sheet.classList.contains("chapter-sheet--menu-open")).toBe(false);
-    expect(toggle.getAttribute("aria-expanded")).toBe("false");
-    expect(document.activeElement).toBe(toggle);
-    expect(view.ui.get("content").chapterKey).toBe(PHRASES);
-
-    toggle.click();
-    activePage(view).dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
-    expect(sheet.classList.contains("chapter-sheet--menu-open")).toBe(false);
-
-    toggle.click();
-    $(view, `.chapter-menu-item[data-chapter-key="${CONVERSATION}"]`).click();
-    expect(view.ui.get("content").chapterKey).toBe(CONVERSATION);
-    expect($(view, '[data-region="chapter-sheet-title"]').textContent).toBe("Conversation");
-    expect(sheet.classList.contains("chapter-sheet--menu-open")).toBe(false);
-    expect(document.activeElement).toBe(toggle);
-    expect(activePage(view).dataset.tab).toBe("conversation");
-
-    keydown(toggle, "Escape");
-    expect(view.ui.get("content").chapterKey).toBeNull();
-    expect(document.activeElement).toBe(opener);
-  });
-
-  it("opens a starred entry in context in its category and flashes its row", async () => {
-    const view = mountPane();
-    await openBook(view);
-    const starredAt = "2026-03-01T00:00:00.000Z";
-    const water = {
-      key: "word-placement", cardId: "water",
-      card: { type: "word", lang: "ja", text: "水", translation: "water", partOfSpeech: "noun", senseKey: "water" },
-      membership: { deckId: "d1", cardId: "water", createdAt: "2026-01-01T00:00:00.000Z", position: 0, starredAt },
-      wordPlacement: { id: "word-placement", deckId: "d1", groupId: "group-1", familyId: "drinks", cardId: "water", position: 0 },
-      sources: [],
-    };
-    view.ui.transition("content/cards-changed", {
-      cards: [...view.ui.get("content").cards.map((entry) => ({ ...entry, membership: { ...entry.membership, starredAt } })), water],
-      groups: [{ ...mocks.groups[0], wordFamilies: [{ id: "drinks", title: "Drinks", position: 0 }] }],
-    });
-    openChapter(view, "starred", "words");
-    activePage(view).querySelector('[data-action="content/open-in-context"][data-entry-key="word-placement"]').click();
-
-    expect(view.ui.get("content")).toMatchObject({ chapterKey: "category:words", starredTab: "words" });
-    expect(activePage(view).querySelector('.card-row-wrapper[data-entry-key="word-placement"]').classList.contains("chapter-flash")).toBe(true);
-
-    $(view, ".chapter-sheet-switch").click();
-    $(view, '.chapter-menu-item[data-chapter-key="starred"]').click();
-    expect(activePage(view).dataset.tab).toBe("words");
-    $(view, '.chapter-tab[data-tab="phrases"]').click();
-    expect(activePage(view).dataset.tab).toBe("phrases");
-    activePage(view).querySelector('[data-action="content/open-in-context"][data-entry-key="occ-1"]').click();
-
-    expect(view.ui.get("content")).toMatchObject({ chapterKey: CONVERSATION, starredTab: "phrases" });
-    expect(activePage(view).dataset.tab).toBe("conversation");
-    expect(activePage(view).querySelector('.card-row-wrapper[data-entry-key="occ-1"]').classList.contains("chapter-flash")).toBe(true);
+    expect($(view, '[data-region="deck-tabs"]')).toBeNull();
+    expect($(view, ".book-page")).toBeNull();
+    expect($$(view, '.deck-view-list[data-region="card-list"] .card-row-wrapper')).toHaveLength(2);
+    expect($(view, ".card-star")).toBeNull();
+    view.ui.transition("content/enter-edit");
+    expect(view.ui.get("content").editMode).toBe(false);
   });
 
   it("collapses the title past 150px of scroll and expands it only below 110px", async () => {
@@ -822,39 +665,185 @@ describe("chapter sheet", () => {
     expect(await scrollReader(109)).toBe(false);
     expect(await scrollReader(140)).toBe(false);
   });
+
+  it("keeps collapsed groups, scroll and focus when cards change", async () => {
+    const view = mountPane();
+    await openBook(view);
+    tabButton(view, "conversation").click();
+    const group = $(view, '[data-section-key="conversation:group-1"]');
+    const label = group.querySelector('[data-action="content/toggle-section"]');
+    label.click();
+    expect(group.hasAttribute("data-collapsed")).toBe(true);
+    expect(label.getAttribute("aria-expanded")).toBe("false");
+    const reader = $(view, '[data-region="textbook-reader"]');
+    reader.scrollTop = 60;
+    const speakButton = page(view, "conversation").querySelector('.card-speak[data-entry-key="occ-2"]');
+    speakButton.focus();
+
+    view.ui.transition("content/cards-changed", {
+      cards: [...view.ui.get("content").cards, phraseAt("occ-3", { section: "exampleConversation", position: 2, speaker: "you" })],
+    });
+
+    expect($(view, '[data-section-key="conversation:group-1"]')).toBe(group);
+    expect(group.hasAttribute("data-collapsed")).toBe(true);
+    expect(label.getAttribute("aria-expanded")).toBe("false");
+    expect(rowKeys(view, "conversation")).toEqual(["occ-1", "occ-2", "occ-3"]);
+    expect(reader.scrollTop).toBe(60);
+    expect(document.activeElement).toBe(page(view, "conversation").querySelector('.card-speak[data-entry-key="occ-2"]'));
+
+    label.click();
+    expect(group.hasAttribute("data-collapsed")).toBe(false);
+    expect(label.getAttribute("aria-expanded")).toBe("true");
+  });
+});
+
+describe("card rows", () => {
+  it("opens a phrase's details from its row, and speaks from the speak button or any other card's row", async () => {
+    const view = mountPane();
+    await openBook(view);
+    const phrase = mocks.repeatedEntries()[0];
+    delete phrase.occurrence.speaker;
+    phrase.occurrence.section = "thingsToSay";
+    const word = { ...looseWord("meat", "肉"), card: { ...looseWord("meat", "肉").card, reading: [["肉", "にく"]] } };
+    view.ui.transition("content/cards-changed", { cards: [phrase, word] });
+
+    page(view, "words").querySelector('.card-row[data-entry-key="meat-entry"] .card-term').click();
+    expect(mocks.speak).toHaveBeenCalledWith("にく", "ja");
+    expect(view.ui.get("details")).toBeNull();
+
+    tabButton(view, "phrases").click();
+    const row = page(view, "phrases").querySelector('.card-row[data-entry-key="occ-1"]');
+    row.querySelector(".card-speak").click();
+    expect(mocks.speak).toHaveBeenLastCalledWith("どうぞ", "ja");
+    expect(view.ui.get("details")).toBeNull();
+
+    row.querySelector(".card-term").click();
+    expect(mocks.speak).toHaveBeenCalledTimes(2);
+    const details = view.ui.get("details");
+    expect(details.entry.occurrence).toEqual(phrase.occurrence);
+    expect(details.entry.occurrence).not.toHaveProperty("speaker");
+    expect(details.group.id).toBe("group-1");
+    expect(details.deck.id).toBe("d1");
+    expect(details.opener).toBe(row.querySelector(".card-term"));
+  });
+
+  it("closes a swiped row's star tray on the next row tap instead of opening the row", async () => {
+    const view = mountPane();
+    await openBook(view);
+    tabButton(view, "conversation").click();
+    const wrapper = page(view, "conversation").querySelector('.card-row-wrapper[data-entry-key="occ-1"]');
+    const row = wrapper.querySelector(".card-row");
+    touch(row, "touchstart", 200, 10);
+    touch(row, "touchmove", 140, 12);
+    touch(row, "touchend", 140, 12);
+    expect(wrapper.classList.contains("card-row-wrapper--swiped")).toBe(true);
+
+    row.querySelector(".card-term").click();
+    expect(wrapper.classList.contains("card-row-wrapper--swiped")).toBe(false);
+    expect(view.ui.get("details")).toBeNull();
+
+    row.querySelector(".card-term").click();
+    expect(view.ui.get("details").entry.key).toBe("occ-1");
+  });
+
+  it("plays an exchange turn by turn with each turn's first response, announcing later options as alternatives", async () => {
+    const view = mountPane();
+    await openBook(view);
+    const exchange = (key, turnIndex, speaker, text) =>
+      phraseAt(key, { section: "likelyExchanges", exchangeId: "x-table", turnIndex, speaker, position: 0 }, { text });
+    view.ui.transition("content/cards-changed", {
+      cards: [exchange("t0a", 0, "you", "はい"), exchange("t0b", 0, "you", "ええ"), exchange("t1", 1, "partner", "どうも")],
+      groups: [{ ...mocks.groups[0], exchanges: [{ id: "x-table", title: "Getting a table", position: 0 }] }],
+    });
+    tabButton(view, "exchanges").click();
+
+    const turns = [...page(view, "exchanges").querySelectorAll(".card-turn")];
+    expect(turns.map((turn) => turn.dataset.speaker)).toEqual(["you", "partner"]);
+    expect(turns.map((turn) => [...turn.querySelectorAll(".card-row-wrapper")]
+      .map((wrapper) => wrapper.querySelector(".card-option-separator")?.textContent ?? null)))
+      .toEqual([[null, "or"], [null]]);
+
+    $(view, '.book-group-speak[data-section-key="exchange:x-table"]').click();
+    expect(mocks.speakAll).toHaveBeenCalledWith(["はい", "どうも"], "ja");
+  });
+});
+
+describe("Starred in context", () => {
+  it("opens a starred entry in its category, expanding its group, scrolling it under the headings and flashing it", async () => {
+    const view = mountPane();
+    await openBook(view);
+    const water = {
+      key: "word-placement", cardId: "water",
+      card: { type: "word", lang: "ja", text: "水", translation: "water", partOfSpeech: "noun", senseKey: "water" },
+      membership: { deckId: "d1", cardId: "water", createdAt: "2026-01-01T00:00:00.000Z", position: 0, starredAt: STARRED_AT },
+      wordPlacement: { id: "word-placement", deckId: "d1", groupId: "group-1", familyId: "drinks", cardId: "water", position: 0 },
+      sources: [],
+    };
+    view.ui.transition("content/cards-changed", {
+      cards: [...view.ui.get("content").cards.map((entry) => ({ ...entry, membership: { ...entry.membership, starredAt: STARRED_AT } })), water],
+      groups: [{ ...mocks.groups[0], wordFamilies: [{ id: "drinks", title: "Drinks", position: 0 }] }],
+    });
+    const family = $(view, '[data-section-key="family:drinks"]');
+    family.querySelector('[data-action="content/toggle-section"]').click();
+    expect(family.hasAttribute("data-collapsed")).toBe(true);
+    tabButton(view, "starred").click();
+    expect([...page(view, "starred").querySelectorAll(".starred-context")].map((label) => label.textContent))
+      .toEqual(["Ordering · Drinks", "Ordering"]);
+
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function () {
+      const top = this.matches(".card-row-wrapper") && !this.closest('.book-page[data-tab="starred"]') ? 400 : 0;
+      const bottom = this.matches(".book-tabs") ? 50 : top + 40;
+      return { top, bottom, left: 0, right: 300, width: 300, height: bottom - top, x: 0, y: top };
+    });
+    const reader = $(view, '[data-region="textbook-reader"]');
+    page(view, "starred").querySelector('[data-action="content/open-in-context"][data-entry-key="word-placement"]').click();
+
+    expect(view.ui.get("content").tab).toBe("words");
+    expect(activeTab(view)).toBe("words");
+    expect(family.hasAttribute("data-collapsed")).toBe(false);
+    expect(family.querySelector('[data-action="content/toggle-section"]').getAttribute("aria-expanded")).toBe("true");
+    const placed = page(view, "words").querySelector('.card-row-wrapper[data-entry-key="word-placement"]');
+    expect(placed.classList.contains("card-flash")).toBe(true);
+    expect(reader.scrollTop).toBe(342);
+    expect(document.activeElement).toBe(placed.querySelector(".card-speak"));
+
+    tabButton(view, "starred").click();
+    page(view, "starred").querySelector('[data-action="content/open-in-context"][data-entry-key="occ-1"]').click();
+    expect(activeTab(view)).toBe("conversation");
+    const occurrence = page(view, "conversation").querySelector('.card-row-wrapper[data-entry-key="occ-1"]');
+    expect(occurrence.classList.contains("card-flash")).toBe(true);
+    expect(document.activeElement).toBe(occurrence.querySelector(".card-speak"));
+    expect(tabKeys(view)).toEqual([...CATEGORY_TABS, "starred"]);
+  });
 });
 
 describe("illustration completion ownership", () => {
-  it("patches only the backdrop while preserving the open chapter, edit order, mounted cards, scroll and focus", async () => {
+  it("patches only the backdrop while preserving the tab, edit order, mounted cards, scroll and focus", async () => {
     const view = mountPane();
     await openBook(view);
     const pending = { requestId: "cover-1", prompt: "Watercolor", state: "pending" };
     const current = view.ui.get("content");
     view.ui.transition("content/loaded", { ...current, deck: { ...current.deck, illustration: pending } });
-    openChapter(view, CONVERSATION);
-    $(view, '[data-action="content/menu-edit"]').click();
+    tabButton(view, "conversation").click();
+    view.ui.transition("content/enter-edit");
     view.ui.transition("content/reorder", { pageOrder: ["occ-2", "occ-1"] });
     const reader = $(view, '[data-region="textbook-reader"]');
-    const page = activePage(view);
-    const card = page.querySelector(".card-term");
-    card.focus();
-    page.scrollTop = 112;
+    const conversation = page(view, "conversation");
+    const speakButton = conversation.querySelector(".card-speak");
+    speakButton.focus();
     reader.scrollTop = 40;
     const order = view.ui.get("content").editOrder;
     const ready = { ...pending, state: "ready", image: {
       dataUrl: "data:image/png;base64,aGVsbG8=", mediaType: "image/png", width: 1600, height: 900,
     } };
     view.ui.transition("content/illustration-updated", { deckId: "d1", illustration: ready });
-    expect(view.ui.get("content").editMode).toBe(true);
-    expect(view.ui.get("content").editOrder).toBe(order);
-    expect(view.ui.get("content").chapterKey).toBe(CONVERSATION);
-    expect(view.rootEl.hasAttribute("data-chapter-open")).toBe(true);
-    expect(activePage(view)).toBe(page);
-    expect(page.scrollTop).toBe(112);
+    expect(view.ui.get("content")).toMatchObject({ editMode: true, editOrder: order, tab: "conversation" });
+    expect(page(view, "conversation")).toBe(conversation);
+    expect(activeTab(view)).toBe("conversation");
     expect(reader.scrollTop).toBe(40);
-    expect(page.querySelector(".card-term")).toBe(card);
-    expect(pageKeys(view)).toEqual(["occ-2", "occ-1"]);
-    expect(document.activeElement).toBe(card);
+    expect(conversation.querySelector(".card-speak")).toBe(speakButton);
+    expect(rowKeys(view, "conversation")).toEqual(["occ-2", "occ-1"]);
+    expect(document.activeElement).toBe(speakButton);
     expect($(view, ".textbook-pattern").style.backgroundImage).toContain(ready.image.dataUrl);
     view.ui.transition("content/illustration-updated", { deckId: "d1", illustration: { ...pending, state: "failed" } });
     expect(view.ui.get("content").deck.illustration).toBe(ready);
@@ -880,25 +869,6 @@ describe("illustration completion ownership", () => {
   });
 });
 
-it("browses a focused category row with keyboard keys without opening its chapter or moving its sibling", async () => {
-  const view = mountPane();
-  await openBook(view);
-  addKeyPhrase(view);
-  const [row, sibling] = $$(view, ".chapter-row");
-  Object.defineProperties(row, { clientWidth: { value: 200 }, scrollWidth: { value: 600 } });
-  row.focus();
-  keydown(row, "ArrowRight");
-  expect(row.scrollLeft).toBe(150);
-  expect(sibling.scrollLeft).toBe(0);
-  expect(view.ui.get("content").chapterKey).toBeNull();
-  keydown(row, "ArrowLeft");
-  expect(row.scrollLeft).toBe(0);
-  keydown(row, "End");
-  expect(row.scrollLeft).toBe(600);
-  keydown(row, "Home");
-  expect(row.scrollLeft).toBe(0);
-});
-
 describe("content owner disposal", () => {
   it("ignores a deck load that finishes after unbinding", async () => {
     const pending = deferred();
@@ -916,11 +886,11 @@ describe("content owner disposal", () => {
     mocks.toggleCardStar.mockReturnValueOnce(pending.promise);
     const view = mountPane();
     await openBook(view);
-    openChapter(view, CONVERSATION);
-    $(view, '[data-region="chapter-sheet-body"] .card-star').click();
+    tabButton(view, "conversation").click();
+    page(view, "conversation").querySelector(".card-star").click();
     const before = view.ui.get("content");
     view.unbind();
-    if (outcome === "resolve") pending.resolve({ cardId: "shared-card", starredAt: "2026-03-01T00:00:00.000Z" });
+    if (outcome === "resolve") pending.resolve({ cardId: "shared-card", starredAt: STARRED_AT });
     else pending.reject(new Error("obsolete failure"));
     await flush();
     expect(view.ui.get("content")).toBe(before);
@@ -948,9 +918,9 @@ describe("content owner disposal", () => {
     mocks.updateDeckEntryOrder.mockReturnValueOnce(pending.promise);
     const view = mountPane();
     await openBook(view);
-    openChapter(view, CONVERSATION);
-    $(view, '[data-action="content/menu-edit"]').click();
-    $(view, '[data-action="content/done"]').click();
+    tabButton(view, "conversation").click();
+    view.ui.transition("content/enter-edit");
+    $(view, ".phrasebook-done").click();
     view.unbind();
     pending.resolve();
     await flush();
@@ -975,24 +945,4 @@ it("ignores a Review load belonging to a previous visit to the same book", async
   pending.resolve(mocks.repeatedEntries());
   await flush();
   expect(view.ui.get("action")).toBeNull();
-});
-
-it.each([
-  ["opens details for a held phrase in the chapter sheet", false, true],
-  ["cancels a pending phrase hold when the content owner is unbound", true, false],
-])("%s", async (_name, unbind, opens) => {
-  const view = mountPane();
-  await openBook(view);
-  openChapter(view, CONVERSATION);
-  vi.useFakeTimers();
-  try {
-    activePage(view).querySelector(".card-term").dispatchEvent(new PointerEvent("pointerdown", {
-      bubbles: true, pointerId: 4, isPrimary: true, button: 0, clientX: 10, clientY: 10,
-    }));
-    if (unbind) view.unbind();
-    await vi.advanceTimersByTimeAsync(600);
-    expect(view.ui.get("details")?.entry.key ?? null).toBe(opens ? "occ-1" : null);
-  } finally {
-    vi.useRealTimers();
-  }
 });

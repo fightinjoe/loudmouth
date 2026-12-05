@@ -1,6 +1,6 @@
-/* Shell reveal remains available for non-textbook browse surfaces. Textbook
-   and library shelves own horizontal gestures; their menu/open controls are
-   explicit navigation so a shelf swipe cannot leave the current surface. */
+/* Shell reveal remains available for non-textbook browse surfaces. Phrasebook
+   rows and library shelves own horizontal gestures; their menu/open controls
+   are explicit navigation so a row swipe cannot leave the current surface. */
 .shell-swipe-handle {
   position: absolute;
   z-index: 9999;
@@ -13,7 +13,7 @@
   width: 50px;
 }
 
-[data-shell="foreground"] .shell-swipe-handle[data-reading-shelves] {
+[data-shell="foreground"] .shell-swipe-handle[data-reading] {
   pointer-events: none;
 }
 

@@ -1,8 +1,8 @@
 ---
 kind: record
 status: current
-summary: "Reduce the risk of browsers evicting the IndexedDB library: persistent storage and a home-screen install message; no library export before launch."
-verified: 2026-12-03
+summary: "Reduce the risk of browsers evicting the IndexedDB library: persistent storage, no install message and no library export before launch."
+verified: 2026-12-05
 ---
 
 # Protect the browser library from eviction
@@ -16,7 +16,7 @@ Part of [Launch: Antsy Aphid](../antsy-aphid.md).
 
 ## Decisions and state
 
-- **Install message** (owner decision, 2026-11-27): whenever the app runs in a browser tab rather than from the home screen, the navigation pane shows a message encouraging installation that says it helps keep the library ([design](../../design.md#navigation-pane)). Built 2026-11-27, not yet released.
+- **No install message** (owner decision, 2026-12-05): the navigation pane no longer shows the "Add HatchPhrase to your home screen" message that the 2026-11-27 decision added for browser tabs; it was removed with the empty home screen redesign ([design](../../design.md#navigation-pane)). The app does not prompt learners to install it.
 - **No library export for launch** (owner decision, 2026-11-27): no backup or restore screen and no backup reminder ship before launch. `restoreAllData` and `importCards` in `web/app/src/js/db.ts` have no screen that calls them; the only export is one phrasebook's JSON in the action pane.
-- **Persistent storage:** requested after a phrasebook is saved and at every launch of the installed app; a refusal changes nothing beyond the install message ([architecture](../../web/architecture.md#service-boundary-and-local-library)). Built 2026-11-27, not yet released.
+- **Persistent storage:** requested after a phrasebook is saved and at every launch of the installed app; a refusal leaves storage best-effort ([architecture](../../web/architecture.md#service-boundary-and-local-library)). Built 2026-11-27, not yet released.
 - **To check on a device:** an iPhone home-screen app keeps its own storage, separate from Safari's, so phrasebooks made in Safari would not appear in the installed app and, without an export, could not be moved there (not yet verified). The eviction check on iOS Safari should confirm it.

@@ -2,7 +2,7 @@
 kind: ledger
 status: current
 summary: Ledger of evaluation and verification results, newest first, each with a record of scope, evidence and findings.
-verified: 2026-11-26
+verified: 2026-12-05
 statuses: [passed, failed, mixed, informational]
 ---
 
@@ -12,6 +12,8 @@ One row per evaluation, smoke or verification run. Method lives in [evaluation g
 
 | Date | Status | Description | Details |
 |---|---|---|---|
+| 2026-12-05 | informational | Breakdown models on the production prompt, 4 fixtures × 3: Gemini 3.5 Flash Lite is the only model near the 3–4 s target (3.5 s mean); DeepSeek V4.1 Flash valid 12/12 at a third of the cost but 5.1 s with a 10.7 s tail; Gemini 3.8 Flash at low thinking (13 s) and Gemini 4 Hydrogen at minimal effort (17 s, 6 times the cost) are valid 12/12 with the best teaching; GPT-5.6 Luna (19 s) follows the rules least | [details](results/2026-12-05-breakdown-model-comparison.md) |
+| 2026-12-05 | passed | Breakdown grammar notes and examples, before and after on the 4 fixtures over 3 candidate rounds: adopted v3 adds a grammar note and about 2 examples per phrase, at about 0.65 s and $0.001 more per breakdown; v1 gave examples for function words and one ungrammatical sentence, v2 doubled the examples; invalid extras are dropped, not fatal | [details](results/2026-12-05-breakdown-grammar-examples.md) |
 | 2026-12-04 | passed | Keyed translation output in /phrasebook, before and after on 14 frozen topics: the positional reply misaligned 3 lines in one topic and the keyed reply none; keyed "key\|text" strings cost about 16% more and add about 0.3 s per Spanish topic; Japanese and Chinese conversation lines often lose a reading under the soft-check rule | [details](results/2026-12-04-keyed-translation.md) |
 | 2026-12-03 | passed | Native-first phrasebook test 9: the gloss model reads the chapter as conversations in order (gloss prompt v4); English-meaning errors fall from about 19 to 12 in 24 topics and it is ranked best most often; placeholders in curly braces survive into the English | [details](results/2026-12-03-native-phrasebook-test-9.md) |
 | 2026-12-03 | mixed | Native-first phrasebook test 8, rubric 3.0: the owner's slimmer rule set (prompt v5, the wider /context avoid question, fewer pointed rules and gloss examples) ties the previous rules (15 against 17 of 32 topics), reads better on the allergy request, has more English-meaning errors in Costa Rica; 2 defects pass every code check | [details](results/2026-12-03-native-phrasebook-test-8.md) |

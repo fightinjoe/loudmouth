@@ -20,19 +20,15 @@ async function click(selector: string): Promise<void> {
   await userEvent.click(element(selector));
 }
 
-export const ExampleSelectionSeedsWithoutRequest: Story = {
+export const CreateOpensCreationWithoutRequest: Story = {
   ...appStory({ library: 'empty' }),
-  parameters: { docs: { description: { story: 'Click an actual empty-library example; choose a language and advance to the seeded topic. No generation endpoint is called merely by selecting the example or language.' } } },
+  parameters: { docs: { description: { story: 'Click the empty library’s Create phrasebook button. Creation opens on an empty situation; no generation endpoint is called and nothing is saved.' } } },
   play: async () => {
-    const seed = element('.nav-example').dataset.seed!;
-    await click('.nav-example');
-    await click('[data-action="creation/language"][value="ja"]');
-    await expect(requests).toHaveLength(0);
-    await click('[data-action="creation/next-language"]');
-    await waitFor(() => expect(element('.creation-input-field')).toHaveValue(seed));
+    await click('.nav-create');
+    await waitFor(() => expect(getScenario().root.querySelector('.creation-input-field')).toHaveValue(''));
     await expect(await getDecks()).toHaveLength(0);
     await expect(requests).toHaveLength(0);
-    logScenarioEvent('Example selection preserved seed without generation', seed);
+    logScenarioEvent('Create phrasebook opened creation without generation', 'empty situation');
   },
 };
 
@@ -86,21 +82,5 @@ export const ShelfKeyboardAndStoredBookOrdering: Story = {
     await waitFor(() => expect(element('.nav-book').dataset.deckId).toBe(id));
     await expect(element('.nav-book')).toHaveTextContent(`${count} saved cards`);
     logScenarioEvent('Shelf keyboard and most-recent ordering preserved', id);
-  },
-};
-
-export const ManualMotionPause: Story = {
-  ...appStory({ library: 'empty' }),
-  globals: { viewport: { value: 'narrow', isRotated: false } },
-  parameters: { docs: { description: { story: 'Keyboard interaction permanently pauses the current empty-library example motion, even after focus leaves. Actual reduced-motion preference is logged; no animation CSS is replaced.' } } },
-  play: async () => {
-    const examples = element('.nav-examples');
-    examples.focus();
-    await userEvent.keyboard('{ArrowDown}');
-    examples.blur();
-    const top = examples.scrollTop;
-    await new Promise<void>((resolve) => setTimeout(resolve, 160));
-    await expect(examples.scrollTop).toBe(top);
-    logScenarioEvent('Manual example motion paused', `reduced-motion=${matchMedia('(prefers-reduced-motion: reduce)').matches}`);
   },
 };

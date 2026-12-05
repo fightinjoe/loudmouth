@@ -230,6 +230,18 @@ export type BreakdownChunkTarget = {
   card: Chunk;
 };
 
+export type BreakdownGrammar = {
+  name: string;
+  note: string;
+};
+
+export type BreakdownExample = {
+  text: string;
+  translation: string;
+  reading?: ReadingToken[];
+  romanization?: string;
+};
+
 export type BreakdownChunk = {
   start: number;
   end: number;
@@ -239,6 +251,8 @@ export type BreakdownChunk = {
   explanation: string;
   words: Candidate[];
   target: BreakdownWordTarget | BreakdownChunkTarget;
+  grammar?: BreakdownGrammar;
+  examples?: BreakdownExample[];
 };
 
 export type BreakdownFlag = {
@@ -292,6 +306,11 @@ const COUNT_SECTIONS = Object.keys(PHRASEBOOK_COUNT_LIMITS) as PhrasebookCountSe
 const PHRASEBOOK_SECTIONS: readonly PhrasebookSection[] = ['thingsToSay', 'likelyExchanges', 'words', 'exampleConversation'];
 const MAX_CHUNKS = 32;
 const MAX_WORDS_PER_CHUNK = 32;
+const MAX_GRAMMAR_NAME = 80;
+const MAX_GRAMMAR_NOTE = 1_000;
+const MAX_EXAMPLES_PER_CHUNK = 4;
+const MAX_EXAMPLE_TEXT = 500;
+const MAX_EXAMPLE_TRANSLATION = 500;
 const SENSE_KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu;
 const MEANINGFUL_PATTERN = /[^\p{P}\p{White_Space}]/u;
@@ -1010,6 +1029,32 @@ function meaningfulBounds(text: string, start: number, end: number): { start: nu
   return { start: start + leading, end: end - trailing };
 }
 
+function validateBreakdownGrammar(value: unknown, prefix: string): void {
+  const grammar = objectValue(value, prefix);
+  assertExactFields(grammar, ['name', 'note'], prefix);
+  requiredString(grammar.name, `${prefix}.name`, MAX_GRAMMAR_NAME);
+  requiredString(grammar.note, `${prefix}.note`, MAX_GRAMMAR_NOTE);
+}
+
+function validateBreakdownExamples(value: unknown, lang: Lang, prefix: string): void {
+  if (!Array.isArray(value) || value.length < 1 || value.length > MAX_EXAMPLES_PER_CHUNK) {
+    throw new Error(`${prefix} must contain 1 to ${MAX_EXAMPLES_PER_CHUNK} items when present`);
+  }
+  const texts = new Set<unknown>();
+  for (let index = 0; index < value.length; index += 1) {
+    const examplePrefix = `${prefix}[${index}]`;
+    const example = objectValue(value[index], examplePrefix);
+    assertExactFields(example, ['text', 'translation', 'reading', 'romanization'], examplePrefix);
+    validateFormFields(example, examplePrefix, MAX_EXAMPLE_TEXT);
+    requiredString(example.translation, `${examplePrefix}.translation`, MAX_EXAMPLE_TRANSLATION);
+    if (Object.hasOwn(example, 'reading') !== (lang === 'ja' || lang === 'zh')) {
+      throw new Error(`${examplePrefix}.reading is required for ja and zh and not allowed otherwise`);
+    }
+    if (texts.has(example.text)) throw new Error(`${examplePrefix}.text duplicates an earlier example`);
+    texts.add(example.text);
+  }
+}
+
 export function validateBreakdownResponse(
   value: unknown,
   requestValue: unknown,
@@ -1034,7 +1079,7 @@ export function validateBreakdownResponse(
     const chunk = objectValue(response.chunks[chunkIndex], prefix);
     assertExactFields(
       chunk,
-      ['start', 'end', 'text', 'gloss', 'role', 'explanation', 'words', 'target'],
+      ['start', 'end', 'text', 'gloss', 'role', 'explanation', 'words', 'target', 'grammar', 'examples'],
       prefix,
     );
     const start = nonnegativeInteger(chunk.start, `${prefix}.start`);
@@ -1125,6 +1170,10 @@ export function validateBreakdownResponse(
       if (card.explanation !== explanation) {
         throw new Error(`${prefix}.target.card.explanation must equal ${prefix}.explanation`);
       }
+    }
+    if (Object.hasOwn(chunk, 'grammar')) validateBreakdownGrammar(chunk.grammar, `${prefix}.grammar`);
+    if (Object.hasOwn(chunk, 'examples')) {
+      validateBreakdownExamples(chunk.examples, request.source.snapshot.lang, `${prefix}.examples`);
     }
   }
   assertIgnorableGap(sourceText.slice(cursor), 'response.chunks');

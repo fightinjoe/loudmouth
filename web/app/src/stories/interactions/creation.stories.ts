@@ -7,7 +7,7 @@ import { contextResponse, FIXTURE_TITLE, FIXTURE_TOPICS } from '../support/fixtu
 import { getScenario, logScenarioEvent } from '../support/scenario';
 import { allowLateResponse, failPending, requests, resolvePending, setOutcome, setResponseFactory, type Endpoint } from '../support/transport';
 import { creationAnswer, creationClick, creationCommit, creationElement, creationReachChecklist, creationScenario, creationSubmitTopic, type CreationArgs } from '../components/creation.stories';
-import { activeChapterPage, phrasebookLanding, settledChapterSheet } from '../support/phrasebook';
+import { activePage, phrasebookPage, tabButton } from '../support/phrasebook';
 
 const meta = {
   title: 'Interactions/Creation',
@@ -313,7 +313,7 @@ export const IllustrationFailureNonfatal: Story = {
 
 export const LateIllustrationPreservesReader: Story = {
   ...creationScenario({ library: 'single', outcomes: { '/phrasebook-image': 'pending' } }),
-  parameters: docs('A committed pending cover may finish after the sheet closes. Only its owning book changes. All three topics are selected so the Words row overflows at every app width. Actual content controls open a category and enter reorder mode; the cover update preserves cards, focus, landing scroll and category row scroll, the open chapter and edit state.'),
+  parameters: docs('A committed pending cover may finish after the sheet closes. Only its owning book changes. All three topics are selected so the page scrolls at every app width. Actual content controls select the Phrases tab, collapse a section and enter reorder mode from Settings; the cover update preserves cards, focus, page scroll, the selected tab, the collapsed section and edit state.'),
   play: async () => {
     const previous = (await db.decks.toArray())[0]!;
     await creationReachChecklist();
@@ -321,29 +321,33 @@ export const LateIllustrationPreservesReader: Story = {
     const id = await creationCommit();
     await closed();
     expect((await db.decks.get(id))?.illustration?.state).toBe('pending');
-    const app = getScenario().app;
-    const reader = await phrasebookLanding();
-    await userEvent.click(reader.querySelector<HTMLElement>('.chapter-card[data-chapter-kind="category"] .chapter-card-header')!);
-    await settledChapterSheet();
-    await userEvent.click(await creationElement('.chapter-sheet-edit'));
-    const row = activeChapterPage().querySelector<HTMLElement>('.card-row-wrapper')!;
-    const focus = await creationElement<HTMLElement>('.chapter-sheet-done');
+    const { app, root } = getScenario();
+    const reader = await phrasebookPage();
+    await userEvent.click(tabButton('phrases'));
+    const toggle = activePage().querySelector<HTMLElement>('.book-group-label')!;
+    await userEvent.click(toggle);
+    await userEvent.click(await creationElement('[data-action="content/menu-settings"]'));
+    await userEvent.click(await creationElement('#ds-reorder-row'));
+    await waitFor(() => expect(app.ui.get('content').editMode).toBe(true));
+    await waitFor(() => expect(root.querySelector('.deck-settings-panel')).toBeNull());
+    const row = activePage().querySelector<HTMLElement>('.card-row-wrapper')!;
+    const focus = await creationElement<HTMLElement>('.phrasebook-done');
     focus.focus();
-    const deckRow = reader.querySelector<HTMLElement>('.chapter-row')!;
     reader.scrollTop = 160;
-    deckRow.scrollLeft = 70;
-    // Let native scroll snapping settle before recording the positions to preserve.
+    // Let the scroll settle before recording the position to preserve.
     await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
-    const position = [reader.scrollTop, deckRow.scrollLeft];
-    expect(position.every((value) => value > 0)).toBe(true);
+    const position = reader.scrollTop;
+    expect(position).toBeGreaterThan(0);
     const state = app.ui.get('content');
     resolvePending('/phrasebook-image');
     await waitFor(async () => expect((await db.decks.get(id))?.illustration?.state).toBe('ready'));
     await creationElement('.textbook-cover');
     expect(row.isConnected).toBe(true);
     expect(document.activeElement).toBe(focus);
-    expect([reader.scrollTop, deckRow.scrollLeft]).toEqual(position);
-    expect(app.ui.get('content').chapterKey).toBe(state.chapterKey);
+    expect(reader.scrollTop).toBe(position);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(reader).toHaveAttribute('data-active-tab', 'phrases');
+    expect(app.ui.get('content').tab).toBe(state.tab);
     expect(app.ui.get('content').editMode).toBe(true);
     expect(app.ui.get('content').editOrder).toEqual(state.editOrder);
     expect((await db.decks.get(previous.id))?.illustration).toEqual(previous.illustration);

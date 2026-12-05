@@ -32,6 +32,12 @@ vi.mock("../js/db", async (importOriginal) => {
 
 const api = vi.hoisted(() => ({
   getPhraseBreakdown: vi.fn(() => new Promise(() => {})),
+  speak: vi.fn(),
+}));
+
+vi.mock("../js/tts", async (importOriginal) => ({
+  ...(await importOriginal()),
+  speak: api.speak,
 }));
 
 vi.mock("../js/phrasebook-api", () => ({
@@ -182,6 +188,7 @@ beforeEach(async () => {
   sessionStorage.clear();
   vi.stubGlobal("matchMedia", () => ({matches:true}));
   api.getPhraseBreakdown.mockReset();
+  api.speak.mockReset();
   api.getPhraseBreakdown.mockImplementation(async ({source}) => source.snapshot.lang === "es"
     ? wordTargetBreakdown(source.snapshot,source.ref)
     : chunkTargetBreakdown(source.snapshot,undefined,source.ref));
@@ -223,6 +230,13 @@ async function mountSavedPhrase(snapshot) {
   ui.transition("details/open",payload);
   await vi.waitFor(()=>expect(layer.querySelector(".details-target-star")?.disabled).toBe(false));
   return {ui,layer,payload,before,deck};
+}
+
+function touch(element, type, x, y) {
+  const event = new Event(type, { bubbles: true, cancelable: true });
+  const point = { length: 1, item: () => ({ clientX: x, clientY: y }) };
+  Object.defineProperties(event, { touches: { value: point }, changedTouches: { value: point } });
+  element.dispatchEvent(event);
 }
 
 describe("phrase breakdown request and cache", () => {
@@ -391,11 +405,47 @@ describe("target-discriminated rendering", () => {
       + renderExplanations(state, response.chunks),
     );
     expect(content.querySelector("img, [onerror]")).toBeNull();
-    expect(content.querySelector(".details-role").textContent).toBe(attack);
-    expect(content.querySelector(".details-explanation p").textContent).toBe(attack);
+    expect(content.querySelector(".details-word .card-term-definition").textContent)
+      .toBe(`${attack} — ${attack}`);
     expect(content.querySelectorAll(".details-target-star")).toHaveLength(0);
     expect(content.querySelector(".details-save-unavailable").textContent)
       .toContain("Open a phrasebook");
+  });
+
+  it("renders an optional grammar point and example sentences, each with its own sound", () => {
+    const attack = '<img src=x onerror="alert(1)">';
+    const snapshot = {
+      lang: "ja",
+      text: "肉も",
+      translation: "meat too",
+      reading: [["肉", "にく"], ["も", null]],
+    };
+    const plain = chunkTargetBreakdown(snapshot);
+    const bare = root(renderExplanations(readyState(phraseEntry(snapshot), plain), plain.chunks));
+    expect(bare.querySelector(".details-grammar, .details-example")).toBeNull();
+    expect(bare.querySelectorAll(".card-stack")).toHaveLength(1);
+
+    const taught = chunkTargetBreakdown(snapshot);
+    taught.chunks[0].grammar = { name: attack, note: attack };
+    taught.chunks[0].examples = [
+      { text: "魚も", translation: "fish too", reading: [["魚", "さかな"], ["も", null]], romanization: "sakana mo" },
+      { text: attack, translation: attack, reading: [[attack, null]] },
+    ];
+    const content = root(renderExplanations(readyState(phraseEntry(snapshot), taught), taught.chunks));
+    expect(content.querySelector("img, [onerror]")).toBeNull();
+    expect(content.querySelector(".details-grammar summary").textContent).toBe(`Grammar: ${attack}`);
+    expect(content.querySelector(".details-grammar p").textContent).toBe(attack);
+    const examples = [...content.querySelectorAll(".details-example")];
+    expect(examples.map((card) => card.querySelector(".card-term-english").textContent)).toEqual(["fish too", attack]);
+    expect(examples[0].querySelector("rt").textContent).toBe("さかな");
+    expect(examples.map((card) => card.querySelector(".card-speak").dataset))
+      .toEqual([
+        expect.objectContaining({ speakKind: "example", chunkIndex: "0", itemIndex: "0" }),
+        expect.objectContaining({ speakKind: "example", chunkIndex: "0", itemIndex: "1" }),
+      ]);
+    // The chunk and its dictionary Word are spoken separately from the source phrase.
+    expect([...content.querySelectorAll(".card-stack")[0].querySelectorAll(".card-speak")]
+      .map((button) => button.dataset.speakKind)).toEqual(["chunk", "word"]);
   });
 
   it("keeps the same Chunk identity when regeneration changes explanation only", () => {
@@ -425,7 +475,7 @@ it("retains ready analysis when regeneration fails and keeps keyboard focus in t
       cards: [],
       groups: [],
       browse: null,
-      chapterKey: null,
+      tab: "words",
       editMode: false,
     },
   };
@@ -544,16 +594,55 @@ describe("durable modal lifecycle", () => {
     const saved = (await getCards(deck.id)).find(entry=>entry.card.type==="chunk");
     api.getPhraseBreakdown.mockImplementationOnce(async ({source})=>chunkTargetBreakdown(source.snapshot,"A regenerated explanation.",source.ref));
     layer.querySelector('[data-action="details/regenerate"]').click();
-    await vi.waitFor(()=>expect(layer.querySelector(".details-explanation p").textContent).toBe("A regenerated explanation."));
+    await vi.waitFor(()=>expect(layer.querySelector(".details-chunk-target .card-term-definition").textContent).toBe("topic phrase — A regenerated explanation."));
     await vi.waitFor(()=>expect(layer.querySelector('[data-target-kind="chunk"]').getAttribute("aria-pressed")).toBe("true"));
     expect((await db.cards.get(saved.cardId)).content.explanation).toBe("Adds the topic particle.");
     expect(await db.cards.count()).toBe(3);
     api.getPhraseBreakdown.mockRejectedValueOnce(new Error("Provider unavailable"));
     layer.querySelector('[data-action="details/regenerate"]').click();
     await vi.waitFor(()=>expect(layer.querySelector(".details-regenerate-error").textContent).toContain("Provider unavailable"));
-    expect(layer.querySelector(".details-explanation p").textContent).toBe("A regenerated explanation.");
+    expect(layer.querySelector(".details-chunk-target .card-term-definition").textContent).toBe("topic phrase — A regenerated explanation.");
     expect(layer.querySelector('[data-target-kind="chunk"]').getAttribute("aria-pressed")).toBe("true");
     expect((await db.memberships.get([deck.id,saved.cardId])).starredAt).not.toBeNull();
+  });
+
+  it("speaks the chunk, its Word, and an example by their own readings", async () => {
+    const snapshot = {lang:"ja",text:"肉も",translation:"meat too",reading:[["肉","にく"],["も",null]]};
+    api.getPhraseBreakdown.mockImplementationOnce(async ({source}) => {
+      const breakdown = chunkTargetBreakdown(source.snapshot,undefined,source.ref);
+      breakdown.chunks[0].examples = [{text:"魚も",translation:"fish too",reading:[["魚","さかな"],["も",null]]}];
+      return breakdown;
+    });
+    const {layer} = await mountSavedPhrase(snapshot);
+    for (const kind of ["chunk","word","example"]) layer.querySelector(`[data-speak-kind="${kind}"]`).click();
+    expect(api.speak.mock.calls).toEqual([["肉も","ja"],["にく","ja"],["さかなも","ja"]]);
+  });
+
+  it("dismisses like Close on a downward swipe from the top, but not on a short swipe or while scrolled", async () => {
+    const {ui,layer} = await mountSavedPhrase({lang:"es",text:"caluroso",translation:"hot"});
+    const surface = layer.querySelector(".details-surface");
+    const scroll = layer.querySelector(".details-scroll");
+    const swipe = (fromY,toY) => {
+      touch(surface,"touchstart",100,fromY);
+      touch(surface,"touchmove",100,toY);
+      touch(surface,"touchend",100,toY);
+    };
+    swipe(100,160);
+    expect(ui.get("details")).not.toBeNull();
+    expect(surface.style.transform).toBe("");
+    scroll.scrollTop = 50;
+    swipe(100,400);
+    expect(ui.get("details")).not.toBeNull();
+    scroll.scrollTop = 0;
+    touch(surface,"touchstart",100,100);
+    touch(surface,"touchmove",100,150);
+    expect(surface.style.transform).toBe("translateY(50px)");
+    touch(surface,"touchmove",100,200);
+    touch(surface,"touchend",100,200);
+    expect(ui.get("details")).toBeNull();
+    expect(layer.dataset.detailsState).toBe("closed");
+    expect(surface.style.transform).toBe("");
+    expect(document.activeElement).toBe(document.querySelector("#source"));
   });
 
   it("retains an explicit star committed after navigation without reopening or patching the new view", async () => {

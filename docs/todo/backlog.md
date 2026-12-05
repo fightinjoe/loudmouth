@@ -1,7 +1,7 @@
 ---
 kind: ledger
 status: current
-summary: "Backlog of decided work without a milestone: creation-flow redesign, Spanish variants, phrasebook artwork, breakdown improvements, preset packs, /context checklist topics, sensitive-context classification of seeds, exchange titles, placeholders, a Translation unavailable line on web and iOS, notes outside English meanings, a stronger English-meaning model, diagnostics mode, changing a remembered ability, dependency upkeep, DeepSeek load testing, translation thinking level, the Flash Lite injection leak, prompt follow-ups, deck card headings, category markers, chapter-sheet swipe, Review entry point, Japanese romaji cards, skipping unchanged gateway rollouts, checking the staging monitoring cost and loading the Japanese font only when needed; future work holds usage-based suggestions, a learner insight store, partial retry of English sections, lessons from the Anki community, SMS alerts and moving todos to an issue tracker after the launch."
+summary: "Backlog of decided work without a milestone: creation-flow redesign, Spanish variants, phrasebook artwork, breakdown improvements, preset packs, /context checklist topics, sensitive-context classification of seeds, exchange titles, placeholders, a Translation unavailable line on web and iOS, notes outside English meanings, a stronger English-meaning model, switching text providers per endpoint, diagnostics mode, changing a remembered ability, dependency upkeep, DeepSeek load testing, translation thinking level, the Flash Lite injection leak, prompt follow-ups, deck card headings, category markers, chapter-sheet swipe, Review entry point, Japanese romaji cards, skipping unchanged gateway rollouts, checking the staging monitoring cost and loading the Japanese font only when needed; future work holds usage-based suggestions, a learner insight store, partial retry of English sections, lessons from the Anki community, SMS alerts and moving todos to an issue tracker after the launch."
 verified: 2026-12-04
 statuses:
   - open
@@ -16,6 +16,7 @@ Decided work not yet assigned to a milestone.
 
 | Date       | Status | Description                                                                                                      | Details                                          |
 | ---------- | ------ | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| 2026-12-05 | open | **API: provider switching**<br>Add a setting that switches the provider, model and reasoning level per text endpoint, starting with /phrase-breakdown | [details](backlog/provider-switching.md) |
 | 2026-12-04 | open | **Eval: English-meaning model**<br>Compare stronger models for the English-meaning step on correctness, cost and speed | [details](backlog/gloss-model-comparison.md) |
 | 2026-12-04 | open | **Content: notes field**<br>Move notes on local expressions out of the English meaning into a separate notes field and show them in the apps | [details](backlog/gloss-notes-field.md) |
 | 2026-12-04 | open | **iOS: translation unavailable**<br>Validate and show the Translation unavailable line form in the native app once the API defines it | [details](backlog/ios-translation-unavailable.md) |
@@ -31,10 +32,6 @@ Decided work not yet assigned to a milestone.
 | 2026-11-14 | open | **Content: /context topics**<br>Adopt the checklist rule that keeps courtesy and repair topics out of `/context` | [details](backlog/context-checklist-specificity.md) |
 | 2026-11-14 | open | **Content: exchange titles**<br>Review DeepSeek exchange titles and try removing people-centred ones | [details](backlog/exchange-titles.md) |
 | 2026-11-13 | open | **API: Japanese romaji cards**<br>One topic's Japanese Key phrases came back romanized instead of in kanji and kana | [details](backlog/japanese-romanized-text.md) |
-| 2026-11-13 | open | **UX: Review entry point**<br>Show the Review starred cards button only in the Starred chapter sheet | [details](backlog/review-in-starred.md) |
-| 2026-11-13 | open | **UX: Chapter sheet swipe**<br>Close the chapter sheet that lists cards (Words, Key phrases and so on) with a swipe down | [details](backlog/chapter-sheet-swipe.md) |
-| 2026-11-13 | open | **UI: Category markers**<br>Remove or tone down the Words, Key phrases, Exchanges and Conversation glyphs on the phrasebook landing | [details](backlog/category-markers.md) |
-| 2026-11-13 | open | **UI: Deck card headings**<br>Explore two-line headings or wider deck cards in Figma so topic and group titles stop truncating | [details](backlog/deck-card-headers.md) |
 | 2026-11-13 | open | **API: DeepSeek load testing**<br>Load-test English generation and plan provider capacity and concurrency limits | [details](backlog/deepseek-load-testing.md) |
 | 2026-11-13 | open | **Content: Spanish variants**<br>Offer Spanish (Latin America) and Spanish (Spain) as separate languages | [details](backlog/spanish-variants.md) |
 | 2026-11-12 | open   | **UI: Phrasebook tiles**<br>Tile generator and color picker for phrasebook background artwork                    | [details](backlog/phrasebook-artwork.md)         |
@@ -45,6 +42,10 @@ Decided work not yet assigned to a milestone.
 | 2026-11-12 | open   | **Content: placeholders**<br>Placeholder support for learner-supplied proper nouns                               | [details](backlog/proper-noun-placeholders.md)   |
 | 2026-11-12 | open   | **Content: streamline prompts**<br>Evaluate moving deterministic shaping out of the translation prompt           | [details](backlog/translation-prompt-shaping.md) |
 | 2026-11-12 | open   | **Eval: show API response flags**<br>Developer diagnostics mode showing API response flags                       | [details](backlog/developer-diagnostics.md)      |
+| 2026-12-04 | done | ~~**UX: Review entry point**<br>Show the Review starred cards button only in the Starred chapter sheet~~ | [details](backlog/review-in-starred.md) |
+| 2026-12-04 | done | ~~**UX: Chapter sheet swipe**<br>Close the chapter sheet that lists cards (Words, Key phrases and so on) with a swipe down~~ | [details](backlog/chapter-sheet-swipe.md) |
+| 2026-12-04 | done | ~~**UI: Category markers**<br>Remove or tone down the Words, Key phrases, Exchanges and Conversation glyphs on the phrasebook landing~~ | [details](backlog/category-markers.md) |
+| 2026-12-04 | done | ~~**UI: Deck card headings**<br>Explore two-line headings or wider deck cards in Figma so topic and group titles stop truncating~~ | [details](backlog/deck-card-headers.md) |
 | 2026-11-13 | done   | ~~**UI: Phrasebook creation flow**<br>Implement the updated phrasebook creation flow from Figma~~ | [details](backlog/creation-flow-figma.md)        |
 | 2026-11-13 | done   | ~~**NPM install scripts**<br>Decide which blocked npm install scripts to allow and commit the setting~~ | [details](backlog/npm-install-scripts.md)        |
 | 2026-11-13 | done   | ~~**NPM cleanup**<br>Update web development tooling flagged by npm audit and deprecation warnings~~ | [details](backlog/web-dev-dependencies.md)       |

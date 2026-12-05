@@ -1,14 +1,14 @@
 ---
 kind: record
 status: current
-summary: Remove or tone down the category glyphs on the phrasebook landing, explored in Figma first.
-verified: 2026-11-13
+summary: Remove or tone down the category glyphs on the phrasebook landing; resolved by the tabbed phrasebook page, which has no glyphs.
+verified: 2026-12-04
 ---
 
 # Category markers add visual noise
 
 Part of the [backlog](../backlog.md).
 
-- **What:** explore in [Figma](https://www.figma.com/design/sn5VMavDDp38gSwsRVRhcS/CatchPhrase) removing or toning down the category markers on the phrasebook landing, then implement the chosen treatment. Each category card header shows a glyph from `CATEGORIES` in `web/app/src/js/phrasebook-chapters.ts` (Aa for Words, a quotation mark for Key phrases, a double arrow for Exchanges, an ellipsis for Conversation), rendered as `.chapter-card-marker` by `renderChapterHeader` in `web/app/src/components/chapter-card.ts`.
-- **Why:** owner report from using the app, 2026-11-13: the icons for the different types add too much visual noise. The [phrasebook view](../../design.md#phrasebook-view) specifies a glyph in every category card header.
-- **Done when:** the owner has chosen a treatment in Figma, the web landing matches it, and the [phrasebook view](../../design.md#phrasebook-view) describes the category headers accordingly.
+- **What:** remove or tone down the glyphs (Aa, a quotation mark, a double arrow, an ellipsis) that headed each category card on the phrasebook landing.
+- **Why:** owner report from using the app, 2026-11-13: the icons for the different types add too much visual noise.
+- **Resolution (2026-12-04):** the owner's Figma refinements ([section 1376:37362](https://www.figma.com/design/sn5VMavDDp38gSwsRVRhcS/CatchPhrase?node-id=1376-37362)) replaced the landing's category cards with text-only category tabs, so there are no category glyphs. See the [phrasebook view](../../design.md#phrasebook-view).

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/html-vite';
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test';
 import { getReviewCards } from '../../js/db';
 import { appStory, getScenario, logScenarioEvent, onScenarioCleanup, replaceScenarioProperty } from '../support/scenario';
-import { activeChapterPage, openChapter, phrasebookLanding } from '../support/phrasebook';
+import { openTab, phrasebookPage } from '../support/phrasebook';
 import { requests, resolvePending } from '../support/transport';
 
 const meta = {
@@ -20,7 +20,7 @@ async function reconnect(): Promise<void> {
   const parent = host.parentElement!;
   host.remove();
   parent.append(host);
-  await phrasebookLanding();
+  await phrasebookPage();
 }
 
 export const PendingCreationReplacement: Story = {
@@ -42,10 +42,8 @@ export const PendingCreationReplacement: Story = {
 export const PendingBreakdownReplacement: Story = {
   ...appStory({ library: 'single', initial: 'textbook', outcomes: { '/phrase-breakdown': 'pending' } }),
   play: async () => {
-    await openChapter('category:phrases');
-    const opener = activeChapterPage().querySelector<HTMLElement>('.card-term')!;
-    opener.focus();
-    await fireEvent.keyDown(opener, { key: 'F10', shiftKey: true });
+    const page = await openTab('phrases');
+    await userEvent.click(page.querySelector<HTMLElement>('.card-term')!);
     await waitFor(() => expect(requests.some(request => request.endpoint === '/phrase-breakdown' && request.status === 'pending')).toBe(true));
     await reconnect();
     expect(requests.find(request => request.endpoint === '/phrase-breakdown')?.status).toBe('aborted');

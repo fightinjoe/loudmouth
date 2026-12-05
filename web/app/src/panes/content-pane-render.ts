@@ -1,13 +1,20 @@
 import type { DeckIllustration, Group, LibraryEntry } from "../js/library-types";
 import { escapeHTML } from "../js/utils";
 import { LANG_NAMES, LANG_FLAGS } from "../js/lang";
-import { getDeckChapters, type CategoryChapter, type DeckChapter, type StarredChapter } from "../js/phrasebook-chapters";
+import {
+  entryContextLabel,
+  getDeckTabs,
+  getTopics,
+  resolveTab,
+  type DeckTab,
+  type TabKey,
+  type TabSection,
+  type Topic,
+} from "../js/phrasebook-tabs";
 import { renderCardRow } from "../components/card";
 import { icon } from "../components/icon";
 import { headerIconButton, headerSpacer, headerTitle, renderPaneHeader } from "../components/pane-header";
 import { renderPhrasebookTitle } from "../components/phrasebook-title";
-import { renderCategoryCard, renderCollectionCard, renderStarredCard } from "../components/chapter-card";
-import { renderChapterSheet } from "../components/chapter-sheet";
 import type { ContentDeck } from "./content-pane";
 
 function isSystem(deck: ContentDeck): boolean {
@@ -21,70 +28,125 @@ export function renderIllustration(illustration?: DeckIllustration): string {
   return `<div class="textbook-pattern${ready ? " textbook-cover" : ""}" aria-hidden="true" style="background-image:url(&quot;${escapeHTML(source)}&quot;)"></div>`;
 }
 
-/** Topic and word-family label used by Starred items, e.g. "Ordering drinks · Drinks". */
-export function entryContextLabel(entry: LibraryEntry, chapters: readonly DeckChapter[]): string {
-  const groupId = entry.wordPlacement?.groupId ?? entry.occurrence?.groupId;
-  const topics = chapters.find((chapter): chapter is CategoryChapter => chapter.kind === "category")?.topics ?? [];
-  const topic = topics.find((candidate) => candidate.groupId === groupId);
-  if (!topic) {
-    return chapters.find((chapter) => chapter.kind !== "starred" && chapter.kind !== "category"
-      && chapter.entries.some((candidate) => candidate.key === entry.key))?.title ?? "";
-  }
-  const family = entry.wordPlacement
-    ? topic.words.find((candidate) => candidate.id === entry.wordPlacement!.familyId)?.title
-    : undefined;
-  return family ? `${topic.title} · ${family}` : topic.title;
-}
-
-/** Landing chapter list after the Starred slot: categories with content, then collections. Starred is patched separately. */
-export function renderChapterList(chapters: readonly DeckChapter[]): string {
-  return chapters.map((chapter) => chapter.kind === "category" ? renderCategoryCard(chapter)
-    : chapter.kind === "starred" ? "" : renderCollectionCard(chapter)).join("");
-}
-
-export function renderStarredSlot(chapters: readonly DeckChapter[]): string {
-  const starred = chapters.find((chapter): chapter is StarredChapter => chapter.kind === "starred");
-  return starred ? renderStarredCard(starred, chapters) : "";
-}
-
 /** Language browsing retains every card type, without phrasebook star state. */
 export function renderBrowseCardsHTML(deck: ContentDeck, entries: readonly LibraryEntry[], _groups: readonly Group[]): string {
   const sections = [{ type: "phrase", title: "Translations" }, { type: "word", title: "Words" }, { type: "chunk", title: "Chunks" }]
     .map((section) => ({ ...section, entries: entries.filter((entry) => entry.card.type === section.type) })).filter((section) => section.entries.length > 0);
   if (!sections.length) return '<div class="deck-view-empty text-center fg-secondary"><p>No cards in this library.</p></div>';
-  return sections.map((section) => `<h2 class="deck-view-section-header section-label">${section.title}</h2><div class="card-group"><div class="card-group-rows">${section.entries.map((entry) => renderCardRow(entry, deck.readingDisplay, { conversation: false })).join("")}</div></div>`).join("");
+  return sections.map((section) => `<h2 class="deck-view-section-header section-label">${section.title}</h2><div class="card-stack">${section.entries.map((entry) => renderCardRow(entry, deck.readingDisplay, { conversation: false })).join("")}</div>`).join("");
+}
+
+export interface SectionRenderOptions {
+  readingDisplay: ContentDeck["readingDisplay"];
+  /** Starred rows name their topic and link back to it. */
+  topics: readonly Topic[];
+}
+
+function renderStarredRow(entry: LibraryEntry, { readingDisplay, topics }: SectionRenderOptions): string {
+  return `<div class="starred-item" data-entry-key="${escapeHTML(entry.key)}">
+    <p class="starred-context">${escapeHTML(entryContextLabel(entry, topics))}</p>
+    ${renderCardRow(entry, readingDisplay, { conversation: false })}
+    <button type="button" class="starred-in-context" data-action="content/open-in-context" data-entry-key="${escapeHTML(entry.key)}">In context ›</button>
+  </div>`;
+}
+
+/** The cards of one section. Exchange turns are reorder buckets; their later options are announced as "or". */
+export function renderSectionCards(section: TabSection, tab: TabKey, options: SectionRenderOptions): string {
+  const rows = (entries: readonly LibraryEntry[], conversation: boolean, separators = false): string =>
+    entries.map((entry, index) => renderCardRow(entry, options.readingDisplay, {
+      conversation, optionSeparator: separators && index > 0,
+    })).join("");
+  if (section.kind === "exchange") {
+    return section.turns.map((turn) => {
+      const speaker = turn[0].occurrence?.speaker ?? "you";
+      const turnIndex = turn[0].occurrence!.turnIndex!;
+      const label = `${speaker === "you" ? "You" : "Partner"}${turn.length > 1 ? `, ${turn.length} alternatives` : ""}`;
+      return `<div class="card-turn" data-speaker="${speaker}" role="group" aria-label="${label}"
+        data-reorder-region="exchange:${escapeHTML(section.exchangeId)}:${turnIndex}">${rows(turn, true, true)}</div>`;
+    }).join("");
+  }
+  if (tab === "starred") return section.entries.map((entry) => renderStarredRow(entry, options)).join("");
+  return rows(section.entries, section.kind === "conversation");
+}
+
+/** One sticky, collapsible heading over a rounded stack of cards. Exchanges also play in order. */
+export function renderSection(section: TabSection, tab: TabKey, options: SectionRenderOptions): string {
+  const key = escapeHTML(section.key);
+  const cardsId = escapeHTML(`book-cards-${encodeURIComponent(section.key)}`);
+  const region = section.kind === "exchange" ? "" : section.region ? ` data-reorder-region="${escapeHTML(section.region)}"` : "";
+  return `<section class="book-group" data-section-key="${key}">
+    <div class="book-group-heading">
+      <h2 class="book-group-title"><button type="button" class="book-group-label" data-action="content/toggle-section"
+        aria-expanded="true" aria-controls="${cardsId}"><span data-region="section-title">${escapeHTML(section.title)}</span>${icon("next", { className: "book-group-chevron" })}</button></h2>
+      ${section.kind === "exchange" ? `<button type="button" class="book-group-speak tappable" data-action="content/speak-section"
+        data-section-key="${key}" aria-label="Play exchange: ${escapeHTML(section.title)}">${icon("sound")}</button>` : ""}
+    </div>
+    <div class="card-stack${tab === "starred" ? " card-stack--starred" : ""}" id="${cardsId}" data-region="section-cards"${region}>${renderSectionCards(section, tab, options)}</div>
+  </section>`;
+}
+
+/** Starred is a compact star so all five tabs fit a phone width; its count is spoken, not shown. */
+export function renderTabButton(tab: DeckTab, active: TabKey): string {
+  const selected = tab.key === active;
+  const count = tab.sections.reduce((sum, section) => sum + (section.kind === "exchange" ? 0 : section.entries.length), 0);
+  return `<button type="button" role="tab" class="book-tab" id="book-tab-${tab.key}" data-tab="${tab.key}"
+    data-action="content/set-tab" aria-controls="book-page-${tab.key}" aria-selected="${selected}" tabindex="${selected ? 0 : -1}"
+    ${tab.key === "starred" ? `aria-label="Starred, ${count} ${count === 1 ? "card" : "cards"}"` : ""}>${tab.key === "starred" ? icon("star-fill") : escapeHTML(tab.title)}</button>`;
+}
+
+export function renderTabs(tabs: readonly DeckTab[], active: TabKey): string {
+  return tabs.map((tab) => renderTabButton(tab, active)).join("");
+}
+
+export function renderPage(tab: DeckTab, options: SectionRenderOptions): string {
+  const starred = tab.sections.length > 0;
+  return `<section class="book-page" role="tabpanel" id="book-page-${tab.key}" aria-labelledby="book-tab-${tab.key}" data-tab="${tab.key}" tabindex="-1">
+    ${tab.key === "starred" ? `<div class="book-review"><button type="button" data-action="content/review"${starred ? "" : " disabled"}>${icon("review")} Review starred cards</button></div>` : ""}
+    <div class="book-sections" data-region="page-sections">${tab.sections.map((section) => renderSection(section, tab.key, options)).join("")}</div>
+    <p class="book-page-empty fg-secondary">${tab.empty}</p>
+  </section>`;
 }
 
 /**
- * Phrasebook landing: fixed title layer, a scroller whose illustration and
- * language pill scroll with the category cards, the Review tray, and the chapter sheet.
+ * Phrasebook page: fixed title layer, then a scroller whose illustration and
+ * language pill give way to sticky category tabs over the active category.
  */
-export function renderDeckBody(deck: ContentDeck | null, entries: readonly LibraryEntry[], groups: readonly Group[]): string {
+export function renderDeckBody(deck: ContentDeck | null, entries: readonly LibraryEntry[], groups: readonly Group[], requestedTab: TabKey = "words"): string {
   const error = '<p class="content-inline-error fg-danger" data-region="content-error" role="alert" hidden></p>';
   if (!deck) return error;
   const stored = !isSystem(deck);
-  const chapters = getDeckChapters(entries, groups);
   const trailing = stored
-    ? `<button type="button" class="icon-button" data-action="content/menu-settings" aria-label="Phrasebook settings">${icon("settings")}</button>`
+    ? `<button type="button" class="icon-button phrasebook-settings" data-action="content/menu-settings" aria-label="Phrasebook settings">${icon("settings")}</button>
+      <button type="button" class="phrasebook-cancel-edit" data-action="content/cancel-edit">Cancel</button>
+      <button type="button" class="icon-button phrasebook-done" data-action="content/done" aria-label="Done">${icon("check")}</button>`
     : "";
-  const surface = isSystem(deck)
-    ? `<div class="deck-view-list textbook-language-list flex-col" data-region="card-list">${renderBrowseCardsHTML(deck, entries, groups)}</div>`
-    : `<div class="chapter-cards" data-region="chapter-cards">
-        <div data-region="starred-card">${renderStarredSlot(chapters)}</div>
-        <div class="chapter-list-region" data-region="chapter-list">${renderChapterList(chapters)}</div>
+  const title = renderPhrasebookTitle(deck.name, { leading: headerIconButton("menu", { action: "content/menu", label: "Library" }), trailing });
+  if (!stored) {
+    return `${title}
+      <div class="phrasebook-reader" data-region="textbook-reader" aria-label="${escapeHTML(deck.name)}">
+        ${renderLead(deck)}
+        <div class="phrasebook-surface"><div class="deck-view-list textbook-language-list flex-col" data-region="card-list">${renderBrowseCardsHTML(deck, entries, groups)}</div></div>
       </div>
-      <div class="phrasebook-star-status" data-region="starred-status" role="status" aria-live="polite" aria-atomic="true"></div>`;
-  return `${renderPhrasebookTitle(deck.name, { leading: headerIconButton("menu", { action: "content/menu", label: "Library" }), trailing })}
-    <div class="phrasebook-reader" data-region="textbook-reader" aria-label="${escapeHTML(deck.name)}">
-      <div class="phrasebook-lead">
-        <div class="phrasebook-art" data-region="deck-hero">${renderIllustration("illustration" in deck ? deck.illustration : undefined)}</div>
-        <span class="phrasebook-language">${escapeHTML(LANG_NAMES[deck.lang])} ${LANG_FLAGS[deck.lang]}</span>
-      </div>
-      <div class="phrasebook-surface">${surface}</div>
+      ${error}`;
+  }
+  const tabs = getDeckTabs(entries, groups, { keepStarred: requestedTab === "starred" });
+  const active = resolveTab(tabs, requestedTab);
+  const options = { readingDisplay: deck.readingDisplay, topics: getTopics(entries, groups) };
+  return `${title}
+    <div class="phrasebook-reader" data-region="textbook-reader" data-active-tab="${active}" aria-label="${escapeHTML(deck.name)}">
+      ${renderLead(deck)}
+      <div class="book-tabs" role="tablist" aria-label="Phrasebook categories" data-region="deck-tabs">${renderTabs(tabs, active)}</div>
+      <div class="phrasebook-star-status" data-region="starred-status" role="status" aria-live="polite" aria-atomic="true"></div>
+      <div class="book-pages" data-region="deck-pages">${tabs.map((tab) => renderPage(tab, options)).join("")}</div>
     </div>
-    ${error}
-    ${stored ? `<div class="textbook-review-bar"><button type="button" data-action="content/review" aria-label="Review"${entries.some((entry) => entry.membership?.starredAt != null) ? "" : " disabled"}>${icon("review")} Review starred cards</button></div>` : ""}
-    ${stored ? renderChapterSheet() : ""}`;
+    ${error}`;
+}
+
+function renderLead(deck: ContentDeck): string {
+  return `<div class="phrasebook-lead">
+    <div class="phrasebook-art" data-region="deck-hero">${renderIllustration("illustration" in deck ? deck.illustration : undefined)}</div>
+    <span class="phrasebook-language">${escapeHTML(LANG_NAMES[deck.lang])} ${LANG_FLAGS[deck.lang]}</span>
+  </div>`;
 }
 
 export interface ContentBrowse { title: string; groupsHtml: string; }

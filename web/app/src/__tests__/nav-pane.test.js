@@ -18,9 +18,6 @@ import { createUIState, createHost } from "../js/uiState";
 import { createDelegate } from "../js/delegate";
 
 let cleanups;
-let frames;
-let nextFrame;
-let reduced;
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 const deck = (id, name, lang, createdAt = "2026-01-01T00:00:00.000Z") => ({ id, name, lang, createdAt });
 
@@ -46,80 +43,29 @@ function mountPane({ asApp = false } = {}) {
   return { ui, rootEl: wrapper, cleanup, transition };
 }
 
-function tick(time) {
-  const pending = [...frames.values()];
-  frames.clear();
-  pending.forEach((callback) => callback(time));
-}
-
 beforeEach(() => {
   document.body.innerHTML = "";
   dbState.allDecks = [];
   dbState.cardsByDeck = {};
   dbState.cardsByLang = {};
   cleanups = [];
-  frames = new Map();
-  nextFrame = 0;
-  reduced = { matches: false };
   vi.clearAllMocks();
-  vi.spyOn(window, "matchMedia").mockReturnValue(reduced);
-  vi.spyOn(document, "hidden", "get").mockReturnValue(false);
-  vi.stubGlobal("requestAnimationFrame", vi.fn((callback) => {
-    frames.set(++nextFrame, callback);
-    return nextFrame;
-  }));
-  vi.stubGlobal("cancelAnimationFrame", vi.fn((id) => frames.delete(id)));
 });
 afterEach(() => {
   cleanups.forEach((cleanup) => cleanup());
   vi.restoreAllMocks();
-  vi.unstubAllGlobals();
 });
 
 describe("navigation welcome", () => {
-  it("offers real creation, including prefilled situation ideas", async () => {
+  it("offers one create button that opens creation without a situation", async () => {
     const { rootEl, transition } = mountPane();
     await flush();
     expect(rootEl.querySelector("#nav-pane").dataset.state).toBe("empty");
     expect(rootEl.querySelectorAll('[data-action="nav/open-deck"],[data-action="nav/browse-lang"]')).toHaveLength(0);
-    rootEl.querySelector('.nav-welcome [data-action="nav/open-new-phrasebook"]').click();
+    const create = rootEl.querySelector(".nav-welcome [data-action='nav/open-new-phrasebook']");
+    expect(create.textContent).toBe("Create phrasebook");
+    create.click();
     expect(transition).toHaveBeenCalledWith("action/open", { kind: "creation", payload: {} });
-    const example = rootEl.querySelector(".nav-example");
-    example.click();
-    expect(transition).toHaveBeenCalledWith("action/open", { kind: "creation", payload: { seed: example.textContent } });
-  });
-
-  it.each(["wheel", "pointerdown", "touchstart", "keydown"])("stops moving ideas after manual %s interaction", async (event) => {
-    const { rootEl } = mountPane();
-    await flush();
-    const ideas = rootEl.querySelector(".nav-examples");
-    Object.defineProperties(ideas, { scrollHeight: { value: 700 }, clientHeight: { value: 240 } });
-    tick(100);
-    tick(150);
-    tick(200);
-    expect(ideas.scrollTop).toBeGreaterThan(0);
-    ideas.dispatchEvent(new Event(event));
-    const position = ideas.scrollTop;
-    tick(250);
-    tick(300);
-    expect(ideas.scrollTop).toBe(position);
-  });
-
-  it("pauses idea movement on focus and for reduced motion", async () => {
-    const { rootEl } = mountPane();
-    await flush();
-    const ideas = rootEl.querySelector(".nav-examples");
-    Object.defineProperties(ideas, { scrollHeight: { value: 700 }, clientHeight: { value: 240 } });
-    rootEl.querySelector(".nav-example").focus();
-    tick(100);
-    tick(150);
-    tick(200);
-    expect(ideas.scrollTop).toBe(0);
-    document.activeElement.blur();
-    reduced.matches = true;
-    tick(250);
-    tick(300);
-    expect(ideas.scrollTop).toBe(0);
   });
 });
 
@@ -245,14 +191,13 @@ describe("navigation errors and lifecycle", () => {
     expect(rootEl.querySelector('[data-action="nav/open-deck"]').dataset.deckId).toBe("d1");
   });
 
-  it("unregisters delegated actions and cancels animation when disposed", async () => {
+  it("unregisters delegated actions when disposed", async () => {
     const { rootEl, cleanup, transition } = mountPane();
     await flush();
     cleanup();
     transition.mockClear();
-    rootEl.querySelector(".nav-example").click();
+    rootEl.querySelector(".nav-create").click();
     expect(transition).not.toHaveBeenCalled();
-    expect(frames.size).toBe(0);
   });
 
   it("renders hostile persisted names and IDs literally", async () => {

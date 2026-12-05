@@ -5,6 +5,7 @@ import {
   type Card, type Lang, type Phrase, type Word, type Snapshot,
   type Evidence, type ContextResponse, type PhrasebookResponse, type BreakdownRequest,
   type BreakdownResponse, type PhrasebookImageResponse, type PhrasebookPhrase,
+  type BreakdownGrammar, type BreakdownExample,
 } from '@catchphrase/card-schema';
 import { db, getCards, getCardsByLang, getDecks, getGroups, restoreAllData } from '../../js/db';
 import type { Deck, Group, LibraryEntry, LibraryBackup, Occurrence } from '../../js/library-types';
@@ -160,8 +161,28 @@ export function phrasebookResponse(language: Lang, checklist: readonly string[])
   return validatePhrasebookResponse({ schemaVersion: PHRASEBOOK_SCHEMA_VERSION, title: FIXTURE_TITLE, groups, flags: [], usage: { ...usage } });
 }
 
-/** Preserve the actual request snapshot/ref; never return evidence for a different phrase. */
-export function breakdownResponse(request: BreakdownRequest): BreakdownResponse {
+// Opening-word teaching for responses that carry the optional grammar point and
+// usage examples. Japanese and Chinese examples must carry readings.
+const teaching: Record<Lang, { grammar: BreakdownGrammar; examples: BreakdownExample[] }> = {
+  ja: { grammar: { name: 'Noun + をください', note: 'Put をください after a noun to ask for it politely. The prefix お softens 茶 into the everyday polite word for tea.' },
+    examples: [
+      { text: 'お茶を二つください。', translation: 'Two teas, please.', reading: [['お茶', 'おちゃ'], ['を', null], ['二', 'ふた'], ['つください。', null]], romanization: 'Ocha o futatsu kudasai.' },
+      { text: '温かいお茶はありますか。', translation: 'Do you have hot tea?', reading: [['温', 'あたた'], ['かい', null], ['お茶', 'おちゃ'], ['はありますか。', null]], romanization: 'Atatakai ocha wa arimasu ka.' },
+    ] },
+  zh: { grammar: { name: '请给我 + noun', note: '请 makes the request polite; 给我 means “give me”. Put the thing you want at the end.' },
+    examples: [
+      { text: '我要一杯茶。', translation: 'I would like a cup of tea.', reading: [['我', 'wǒ'], ['要', 'yào'], ['一', 'yì'], ['杯', 'bēi'], ['茶', 'chá'], ['。', null]], romanization: 'Wǒ yào yì bēi chá.' },
+    ] },
+  es: { grammar: { name: 'Noun + por favor', note: 'Name what you want and add por favor; no verb is needed when ordering.' },
+    examples: [{ text: 'Un té verde, por favor.', translation: 'A green tea, please.' }] },
+  cs: { grammar: { name: 'Accusative + prosím', note: 'The thing you ask for takes the accusative; čaj looks the same in both cases.' },
+    examples: [{ text: 'Jeden čaj s citronem, prosím.', translation: 'One tea with lemon, please.' }] },
+  uk: { grammar: { name: 'Accusative + будь ласка', note: 'The thing you ask for takes the accusative; чай looks the same in both cases.' },
+    examples: [{ text: 'Чорний чай, будь ласка.', translation: 'Black tea, please.', romanization: 'Chornyi chai, bud laska.' }] },
+};
+
+/** `teaching` adds the optional grammar point and examples to the opening chunk. */
+export function breakdownResponse(request: BreakdownRequest, { teaching: withTeaching = false }: { teaching?: boolean } = {}): BreakdownResponse {
   validateBreakdownRequest(request);
   const { snapshot } = request.source;
   const text = snapshot.text;
@@ -183,7 +204,8 @@ export function breakdownResponse(request: BreakdownRequest): BreakdownResponse 
   };
   const chunks: BreakdownResponse['chunks'] = [{ start: first, end, text: wordText,
     gloss: word.translation, role: 'Opening expression', explanation: 'This is the opening expression in the source phrase.',
-    words: [{ card: word, sources: [evidence] }], target: { kind: 'word', index: 0 } }];
+    words: [{ card: word, sources: [evidence] }], target: { kind: 'word', index: 0 },
+    ...(withTeaching ? structuredClone(teaching[snapshot.lang]) : {}) }];
   if (meaningful.test(text.slice(end))) {
     const start = end;
     const remaining = text.slice(start);

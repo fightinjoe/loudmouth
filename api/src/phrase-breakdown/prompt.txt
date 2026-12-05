@@ -12,6 +12,15 @@ Return JSON only:
       "gloss": "meaning here",
       "role": "short learner-friendly local function",
       "explanation": "why it works this way here",
+      "grammar": { "name": "conditional form", "note": "how this pattern works" },
+      "examples": [
+        {
+          "text": "魚も食べます",
+          "translation": "I eat fish too",
+          "reading": [["魚", "さかな"], ["も", null], ["食", "た"], ["べます", null]],
+          "romanization": "sakana mo tabemasu"
+        }
+      ],
       "equivalentWordIndex": null,
       "words": [
         {
@@ -48,4 +57,10 @@ Return JSON only:
 - Otherwise set equivalentWordIndex to null. The server will make a contextual Chunk target from text, gloss, role, explanation, and the exact source span.
 - Inflection, attached particles, and pragmatic or grammatical constructions are not equivalent merely because one Word explains them. For example, Spanish caluroso with dictionary text caluroso may select its Word; Japanese 食べません with dictionary text 食べる must use null; 肉も with a Word 肉 must use null.
 
-Keep all strings concise, plain text, without Markdown or HTML. Return only the fields specified above. Before returning, verify exact source copying, occurrence numbers, dictionary-aligned readings, canonical sense keys, and the explicit equivalence decision.
+4. Add optional grammar and usage examples.
+- grammar is null unless the chunk shows a named, reusable grammar pattern a learner can apply elsewhere, such as a conditional form, a polite request construction, or a particle pattern. name is a short label of at most 80 UTF-16 code units, such as conditional form. note explains in one to three sentences how the pattern is formed and what it does, at most 1000 UTF-16 code units, without repeating explanation.
+- examples is null or 1–2 short sentences in the source language for a chunk a learner would reuse: a construction, a set phrase, an inflected verb, or a content word in a useful frame. Use null for a chunk that is a single function word, such as an article, pronoun, conjunction, or particle standing alone, and for names, numbers, and fillers. Most utterances need examples on only one to three chunks.
+- Each example reuses this chunk's construction in a new everyday situation, with its English translation. When the chunk has a close alternative a learner might choose instead, such as a plainer, more direct, or less polite way to say it, make the second example that alternative and let its translation show the difference. Every example differs from source.text and from the other examples, and is grammatical and idiomatic, exactly as a native speaker would say it.
+- For ja and zh examples, reading is required and is an array of [base, annotation] pairs whose bases concatenate exactly to the example text, including its kana and punctuation, in the same format as Word readings; never put readings inline in text. For es, cs, and uk examples, omit reading. romanization is optional and, when present, uses Latin script.
+
+Keep all strings concise, plain text, without Markdown or HTML. Return only the fields specified above. Before returning, verify exact source copying, occurrence numbers, dictionary-aligned readings, example readings that match example text, canonical sense keys, and the explicit equivalence decision.

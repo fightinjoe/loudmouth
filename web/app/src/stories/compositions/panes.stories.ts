@@ -1,12 +1,12 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
-import { expect, waitFor } from 'storybook/test';
+import { expect, userEvent, waitFor } from 'storybook/test';
 import type { ActionOpen } from '../../panes/action-pane';
 import { toImportJson } from '../../components/json-panel';
 import { getReviewCards } from '../../js/db';
-import { entryChapterKey } from '../../js/phrasebook-chapters';
+import { entryTab } from '../../js/phrasebook-tabs';
 import { appStory, getScenario } from '../support/scenario';
 import type { SeededLibrary } from '../support/fixtures';
-import { activeChapterPage, openChapter, phrasebookLanding } from '../support/phrasebook';
+import { activePage, openTab, phrasebookPage } from '../support/phrasebook';
 
 const meta = {
   title: 'Compositions/PaneStack', tags: ['autodocs'], argTypes: {},
@@ -16,22 +16,22 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 const base = () => appStory({ initial: 'textbook', library: 'single', starred: true });
 async function loaded() {
-  await phrasebookLanding();
+  await phrasebookPage();
   return getScenario();
 }
 function action(open: (data: SeededLibrary) => ActionOpen | Promise<ActionOpen>): Story {
   return { ...base(), play: async () => { const { app, data } = await loaded(); app.ui.transition('action/open', await open(data)); } };
 }
-/** Details open over its real opener: the entry's row in its open chapter. */
+/** Details open over their real opener: a phrase row tapped on its tab. */
 async function showDetails(): Promise<void> {
-  const { data } = await loaded();
+  const { data, app } = await loaded();
   const entry = data.entries.find((item) => item.card.type === 'phrase')!;
-  await openChapter(entryChapterKey(entry));
-  const opener = activeChapterPage().querySelector<HTMLElement>(`[data-action="content/open-card"][data-entry-key="${CSS.escape(entry.key)}"]`)!;
-  getScenario().app.ui.transition('details/open', { entry, deck: data.deck, group: data.groups.find((group) => group.id === entry.occurrence?.groupId), opener });
+  await openTab(entryTab(entry));
+  await userEvent.click(activePage().querySelector<HTMLElement>(`.card-row-wrapper[data-entry-key="${CSS.escape(entry.key)}"] .card-term`)!);
+  await waitFor(() => expect(app.ui.get('details')?.entry.key).toBe(entry.key));
 }
 export const ContentForeground: Story = { ...base() };
-export const ContentWithOpenChapter: Story = { ...base(), play: async () => { await openChapter('category:phrases'); } };
+export const ContentOnPhrasesTab: Story = { ...base(), play: async () => { await openTab('phrases'); } };
 export const LibraryForeground: Story = { ...base(), play: async () => { const { app } = await loaded(); app.ui.transition('shell/open'); } };
 export const ContentAndDetails: Story = { ...base(), play: showDetails };
 export const SettingsAction = action(({ deck, entries }) => ({ kind: 'settings', payload: { deck: deck!, cards: entries } }));
@@ -50,5 +50,5 @@ export const DetailsToActionExclusivity: Story = {
 };
 export const ShortViewportIndependentScroll: Story = {
   ...base(), globals: { viewport: { value: 'narrow', isRotated: true } },
-  parameters: { docs: { description: { story: 'Short rotated 320×640 viewport: scroll the phrasebook landing separately from the navigation shelves, then open a topic or action sheet and inspect its independently scrolling body. Production viewport sizing remains unchanged.' } } },
+  parameters: { docs: { description: { story: 'Short rotated 320×640 viewport: scroll the phrasebook page separately from the navigation shelves, then open an action sheet and inspect its independently scrolling body. Production viewport sizing remains unchanged.' } } },
 };

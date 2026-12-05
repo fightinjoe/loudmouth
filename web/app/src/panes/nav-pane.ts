@@ -1,9 +1,7 @@
 import { getCards, getCardsByLang, getDecks, getLangs, updateDeckAccessTime } from '../js/db';
 import { LANG_FLAGS, LANG_NAMES, isContentLanguage } from '../js/lang';
 import { setAttrSafe, setListHTMLSafe } from '../js/uiState';
-import { escapeHTML } from '../js/utils';
 import { renderPhrasebookRow } from '../components/phrasebook-row';
-import { installPlatform, isInstalledApp } from '../js/display-mode';
 import { renderBook, handleBookImageError } from '../components/book';
 import { renderLanguage } from '../components/language';
 import type { Lang } from '@catchphrase/card-schema';
@@ -14,11 +12,6 @@ type NavItem = {kind:'recent';deck:Deck;subtitle:string}
   | {kind:'lang';lang:Lang;flag:string;name:string;subtitle:string};
 export interface NavSlice {items:NavItem[];reloadAt:number}
 
-const situations = [
-  'Surf vacation in Costa Rica', 'Dinner with the in-laws', 'Salsa dancing in Austin, TX',
-  'Small talk with the cab driver', 'Checking into my hotel', 'My first dance class in Tokyo',
-  'Ordering lunch at a neighborhood café', 'Meeting my new neighbors',
-];
 const cardCount = (count:number):string => `${count} saved card${count===1?'':'s'}`;
 
 function renderCreateCell():string {
@@ -70,26 +63,14 @@ const navPane = {
     'nav/refresh':(slice,{items})=>({...slice,items}),
   } satisfies AppTransitions,
   render(initial:NavSlice):string {
-    return `<div id="nav-pane" class="nav-pane" data-state="${initial.items.length?'populated':'empty'}" data-error="false" data-display-mode="browser" data-install-platform="other">
+    return `<div id="nav-pane" class="nav-pane" data-state="${initial.items.length?'populated':'empty'}" data-error="false">
       <div class="nav-paper" aria-hidden="true"></div>
-      <header class="nav-title"><div class="nav-title-copy"><h1>HatchPhrase</h1><p>Collect the language you need,<br>avoid the rest!</p></div></header>
+      <header class="nav-title"><div class="nav-title-copy"><h1>HatchPhrase</h1><p>Custom phrasebooks<br>for real situations</p></div></header>
       <div class="nav-scroll" data-region="nav-list" tabindex="0" aria-label="Your phrasebook library">
         <div class="nav-error"><p role="alert" data-region="nav-error"></p><button type="button" data-action="nav/retry">Reload library</button></div>
-        <aside class="nav-install" aria-labelledby="nav-install-title">
-          <h2 id="nav-install-title">Add HatchPhrase to your home screen</h2>
-          <p>Your phrasebooks are saved only on this device, and browsers can clear website data. Adding HatchPhrase to your home screen helps keep them.</p>
-          <p class="nav-install-steps nav-install-ios">Tap Share, then Add to Home Screen.</p>
-          <p class="nav-install-steps nav-install-other">Open your browser’s menu and choose Install app or Add to Home screen.</p>
-        </aside>
-        <section class="nav-welcome" aria-labelledby="nav-welcome-title">
-          <h2 id="nav-welcome-title">Make your first phrasebook</h2>
-          <p>Tell us the situation. You get the phrases you’d actually say, and none you wouldn’t.</p>
-          <button type="button" class="nav-primary" data-action="nav/open-new-phrasebook">New phrasebook</button>
-          <div class="nav-examples" tabindex="0" role="region" aria-label="Situation ideas; movement pauses on focus, touch, or scrolling">
-            <div class="nav-example-list">${situations.map(seed=>`<button type="button" class="nav-example" data-action="nav/open-new-phrasebook" data-seed="${escapeHTML(seed)}">${escapeHTML(seed)}</button>`).join('')}</div>
-          </div>
-          <p class="nav-note">Prepare for a real conversation, in your own time. Pick an idea or write your own.</p>
-        </section>
+        <div class="nav-welcome">
+          <button type="button" class="nav-primary nav-create" data-action="nav/open-new-phrasebook">Create phrasebook</button>
+        </div>
         <div class="nav-library">
           <section class="nav-library-section" aria-labelledby="nav-books-title"><h2 id="nav-books-title">Phrasebooks</h2>
             <p class="nav-shelf-help">Most recently opened first. Swipe or scroll sideways for every book.</p>
@@ -110,59 +91,13 @@ const navPane = {
     const books = rootEl.querySelector<HTMLElement>('[data-region="nav-books"]');
     const languages = rootEl.querySelector<HTMLElement>('[data-region="nav-languages"]');
     const errorMessage = rootEl.querySelector<HTMLElement>('[data-region="nav-error"]');
-    const examples = rootEl.querySelector<HTMLElement>('.nav-examples');
-    // The install message shows only in a browser tab, with the steps for this platform.
-    if (pane) {
-      setAttrSafe(pane,'displayMode',isInstalledApp()?'standalone':'browser');
-      setAttrSafe(pane,'installPlatform',installPlatform());
-    }
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     let disposed = false;
     let inflight = 0;
-    let frame = 0;
-    let lastTime = 0;
-    let direction = 1;
-    let remainder = 0;
-    let manualPause = false;
-    let hovered = false;
-    let animatedTop = examples?.scrollTop??0;
     const showError = (error:unknown):void => {
       if (disposed) return;
       if (errorMessage) errorMessage.textContent = error instanceof Error ? error.message : String(error);
       pane?.setAttribute('data-error','true');
     };
-    const animate = (time:number):void => {
-      frame = 0;
-      if (disposed || pane?.dataset.state!=='empty' || !examples) return;
-      if (lastTime && !reduced.matches && !manualPause && !hovered && !document.hidden && !examples.contains(document.activeElement)) {
-        remainder += Math.min(time-lastTime,50)*0.014;
-        const pixels = Math.floor(remainder);
-        if (pixels) {
-          remainder -= pixels;
-          const max = examples.scrollHeight-examples.clientHeight;
-          if (examples.scrollTop>=max-1) direction=-1;
-          if (examples.scrollTop<=0) direction=1;
-          examples.scrollTop += pixels*direction;
-          animatedTop = examples.scrollTop;
-        }
-      }
-      lastTime = time;
-      frame = requestAnimationFrame(animate);
-    };
-    const startMotion = ():void => {
-      lastTime = 0;
-      if (!frame && pane?.dataset.state==='empty') frame = requestAnimationFrame(animate);
-    };
-    const pause = ():void => { manualPause = true; };
-    const enter = ():void => { hovered = true; };
-    const leave = ():void => { hovered = false; };
-    const manualScroll = ():void => {
-      if (examples && Math.abs(examples.scrollTop-animatedTop)>1) manualPause = true;
-    };
-    examples?.addEventListener('pointerenter',enter);
-    examples?.addEventListener('pointerleave',leave);
-    examples?.addEventListener('scroll',manualScroll,{passive:true});
-    for (const event of ['pointerdown','touchstart','wheel','keydown']) examples?.addEventListener(event,pause,{passive:true});
     const keyboardShelf = (event:KeyboardEvent):void => {
       const shelf = event.target;
       if (!(shelf instanceof HTMLElement) || !shelf.matches('.nav-book-shelf,.nav-language-shelf')) return;
@@ -179,7 +114,6 @@ const navPane = {
       if (books) setListHTMLSafe(books,renderBooks(next.items));
       if (languages) setListHTMLSafe(languages,renderLanguages(next.items));
       if (pane) setAttrSafe(pane,'state',next.items.length?'populated':'empty');
-      startMotion();
     });
     const unsubReload = ui.subscribe('nav',async (next,prev)=>{
       if (next.reloadAt===prev.reloadAt) return;
@@ -215,23 +149,15 @@ const navPane = {
         ui.transition('shell/close');
       } catch(error) { showError(error); }
     });
-    delegate.register('nav/open-new-phrasebook',(_event,element)=>ui.transition('action/open',{
-      kind:'creation',payload:element.dataset.seed ? {seed:element.dataset.seed} : {},
-    }));
+    delegate.register('nav/open-new-phrasebook',()=>ui.transition('action/open',{kind:'creation',payload:{}}));
     delegate.register('nav/retry',()=>ui.transition('nav/reload'));
     ui.transition('nav/reload');
-    startMotion();
     return ()=>{
       disposed = true;
       ++inflight;
-      cancelAnimationFrame(frame);
       unsubItems();unsubReload();unsubShell();
       rootEl.removeEventListener('keydown',keyboardShelf);
       rootEl.removeEventListener('error',handleBookImageError,true);
-      examples?.removeEventListener('pointerenter',enter);
-      examples?.removeEventListener('pointerleave',leave);
-      examples?.removeEventListener('scroll',manualScroll);
-      for (const event of ['pointerdown','touchstart','wheel','keydown']) examples?.removeEventListener(event,pause);
       for (const action of ['nav/open-deck','nav/browse-lang','nav/open-new-phrasebook','nav/retry']) delegate.unregister(action);
     };
   },

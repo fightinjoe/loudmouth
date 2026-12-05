@@ -3,7 +3,7 @@ kind: rules
 status: current
 summary: Coding rules for the web app — architecture constraints, source layout, CSS, rendering, gestures, panes and tests.
 sources: [web/app/src/styles, web/app/src/panes/app.ts, web/app/src/panes/content-pane-actions.ts, web/app/src/components/bottom-sheet.ts, web/app/e2e/action-panes.smoke.spec.js]
-verified: 2026-12-02
+verified: 2026-12-05
 ---
 
 # Web app coding rules
@@ -142,12 +142,13 @@ if (Math.abs(dx) >= THRESHOLD) {
 
 Gestures live inside each pane's `bindEvents` (or the panel controller that owns the surface) and wire directly to **static handles** ([Pane Protocol Rule 6](pane-protocol.html#gestures)). Never wire a gesture to dynamic list items or anything else that re-renders. Each owner co-locates its gesture wiring next to the contract that owns the static handle:
 
-- `src/panes/content-pane-gestures.ts` — shell edge swipe, mouse dragging of the landing's card rows and the Starred sheet pager, Arrow/Home/End on focused landing rows, and edit-mode reorder. Wired to the content pane's static root, shell handle, and reorder handle.
+- `src/panes/content-pane-gestures.ts` — shell edge swipe, the left swipe that reveals a card row's star tray, and edit-mode reorder. Wired to the content pane's static root, shell handle, and reorder handle.
 - `src/components/bottom-sheet.ts` — swipe-down-to-dismiss on every action pane, starting from its `.sheet-handle` or `.pane-header`.
+- `src/panes/details-pane.ts` — swipe-down-to-dismiss on the breakdown sheet (`.details-surface`), only while its scroll area is at the top. Its `touchmove` is non-passive so an engaged dismiss drag can stop the content's native overscroll.
 
 All touch gestures follow the axis-lock, real-time tracking, and `data-dragging` suppression patterns above. They never call a transition during `touchmove` — only on `touchend`/`touchcancel`.
 
-Card rows are not swiped. A tap on a card row speaks it; a 500 ms long press, right-click, or Shift+F10/ContextMenu on a focused phrase row opens its details instead, and the click that ends the hold is suppressed (`src/panes/content-pane-actions.ts`). Product behavior is owned by [design](../design.md#phrasebook-view).
+A card row's left swipe reveals its star tray; keyboard focus on the star reveals it too, and the next tap on a swiped row only closes the tray (`resetReveal`). Otherwise a tap on a phrase row opens its details and a tap on any other row speaks it; every row's trailing sound button speaks it (`src/panes/content-pane-actions.ts`). Product behavior is owned by [design](../design.md#phrasebook-view).
 
 ## Pane Protocol
 

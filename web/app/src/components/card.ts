@@ -6,13 +6,31 @@ import { renderSourceContext } from "./source-context";
 
 export interface RenderCardRowOptions {
   conversation?: boolean;
+  /** A later response option in the same turn: announced as "or", not drawn. */
   optionSeparator?: boolean;
 }
 
+export interface CardCopy {
+  /** Trusted target-language markup: escaped text, ruby, or highlighted source. */
+  target: string;
+  lang: string;
+  translation: string;
+  reading?: string;
+  description?: string;
+}
+
+/** The text block shared by phrasebook rows and breakdown cards. */
+export function renderCardCopy({ target, lang, translation, reading, description }: CardCopy): string {
+  return `<span class="card-term-target fg-body" lang="${escapeHTML(lang)}">${target}</span>
+    ${reading ? `<span class="card-term-reading">${escapeHTML(reading)}</span>` : ""}
+    <span class="card-term-english">${escapeHTML(translation)}</span>
+    ${description ? `<span class="card-term-definition">${escapeHTML(description)}</span>` : ""}`;
+}
+
 /**
- * Renders one joined library entry. Occurrence metadata controls conversation
- * layout, while membership state controls whether phrasebook-scoped starring
- * is available.
+ * Renders one joined library entry. The trailing control always speaks the
+ * card; the row itself opens phrase details, or speaks any other card type.
+ * Membership starring sits in a tray that a left swipe or keyboard focus reveals.
  */
 export function renderCardRow(
   entry: LibraryEntry,
@@ -22,34 +40,42 @@ export function renderCardRow(
   const { card, occurrence } = entry;
   const entryKey = escapeHTML(entry.key);
   const cardId = escapeHTML(entry.cardId);
+  const translation = escapeHTML(card.translation);
   const isStarred = entry.membership?.starredAt != null;
   const speaker = conversation ? occurrence?.speaker : undefined;
-  const canStar = entry.membership !== undefined;
+  const copy = renderCardContent(entry, readingDisplay);
   return `
     <div
       class="card-row-wrapper shrink-0 overflow-hidden"
       ${speaker ? `data-speaker="${speaker}"` : ""}
-      ${optionSeparator ? "data-option-separator" : ""}
       data-entry-key="${entryKey}"
       data-card-id="${cardId}"
     >
-      ${optionSeparator
-        ? `<div class="card-option-separator" ${speaker ? `data-speaker="${speaker}"` : ""}>or</div>`
-        : ""}
+      ${entry.membership === undefined ? "" : `<div class="card-row-tray flex items-center">
+        <button
+          class="icon-button card-star tappable"
+          data-action="content/star-card"
+          data-entry-key="${entryKey}"
+          data-card-id="${cardId}"
+          aria-label="${isStarred ? "Unstar" : "Star"}: ${translation}"
+          aria-pressed="${isStarred}"
+          data-selected="${isStarred}"
+        >${icon(isStarred ? "star-fill" : "star")}</button>
+      </div>`}
       <div class="card-row flex-row items-start tappable"
         data-action="content/open-card"
         data-entry-key="${entryKey}"
         >
-        ${renderCardContent(entry, readingDisplay)}
-        ${canStar ? `<button
-          class="card-star tappable shrink-0"
-          data-action="content/star-card"
+        ${optionSeparator ? '<span class="card-option-separator">or</span>' : ""}
+        ${card.type === "phrase"
+          ? `<button type="button" class="card-term flex-col flex-1 min-w-0"
+              aria-label="Phrase details: ${translation}">${copy}</button>`
+          : `<div class="card-term flex-col flex-1 min-w-0">${copy}</div>`}
+        <button type="button" class="card-speak tappable shrink-0"
+          data-action="content/speak-card"
           data-entry-key="${entryKey}"
-          data-card-id="${cardId}"
-          aria-label="${isStarred ? "Unstar" : "Star"}: ${escapeHTML(card.translation)}"
-          aria-pressed="${isStarred}"
-          data-selected="${isStarred}"
-        >${icon(isStarred ? "star-fill" : "star")}</button>` : ""}
+          aria-label="Play pronunciation: ${translation}"
+        >${icon("sound")}</button>
         <div class="card-row-reorder-handle shrink-0" aria-hidden="true">
           ${icon("reorder")}
         </div>
@@ -58,10 +84,7 @@ export function renderCardRow(
   `;
 }
 
-function renderCardContent(
-  entry: LibraryEntry,
-  readingDisplay: ReadingDisplay,
-): string {
+function renderCardContent(entry: LibraryEntry, readingDisplay: ReadingDisplay): string {
   const { card } = entry;
   const japanese = card.lang === "ja";
   const showRomaji = japanese
@@ -77,23 +100,13 @@ function renderCardContent(
       : hasRuby
         ? renderRuby(card.reading)
         : escapeHTML(card.text);
-  const reading = !japanese && !hasRuby && readingDisplay === "romanization"
-    ? escapeHTML(card.romanization)
-    : "";
-  const actionLabel = `Play pronunciation: ${escapeHTML(card.translation)}${card.type === "phrase"
-    ? ". Hold or press Shift+F10 for phrase details"
-    : ""}`;
-
-  return `
-    <button type="button" class="card-term flex-col flex-1 min-w-0"
-      aria-label="${actionLabel}"
-      ${hasRuby ? "data-has-ruby" : ""}>
-      <span class="card-term-target fg-body" lang="${escapeHTML(card.lang)}">${target}</span>
-      ${reading ? `<span class="card-term-reading">${reading}</span>` : ""}
-      <span class="card-term-english fg-secondary">${escapeHTML(card.translation)}</span>
-      ${card.type === "word" && card.definition ? `<span class="card-term-definition">${escapeHTML(card.definition)}</span>` : ""}
-    </button>
-  `;
+  return renderCardCopy({
+    target,
+    lang: card.lang,
+    translation: card.translation,
+    reading: !japanese && !hasRuby && readingDisplay === "romanization" ? card.romanization : undefined,
+    description: card.type === "word" ? card.definition : undefined,
+  });
 }
 
 /** Renders a ReadingToken array as safe HTML with ruby annotations. */
