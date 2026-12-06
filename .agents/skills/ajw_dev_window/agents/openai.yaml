@@ -1,0 +1,5 @@
+interface:
+  display_name: "Open dev window"
+  short_description: "Open a tmux window with a shell and the web and API dev servers."
+policy:
+  allow_implicit_invocation: true

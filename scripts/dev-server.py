@@ -1,15 +1,17 @@
 #!/usr/bin/env python3
 """Start the web or API dev server of a checkout in a visible tmux pane and wait until it is ready.
 
-Usage: python3 scripts/dev-server.py {web,api} [--checkout DIR] [--timeout SECONDS]
+Usage: python3 scripts/dev-server.py {web,api} [--checkout DIR] [--pane PANE] [--timeout SECONDS]
 
 The checkout defaults to the one containing the current directory (main or a feature worktree).
 Ports come from the checkout's own settings: web `VITE_DEV_PORT` in `web/app/.env.local` (else the
 `vite.config.js` default 8000); API `PORT` in `api/.env.local`, then `api/.env` (else 8080).
 
 The pane is placed by `scripts/tmux-server.sh` in the window of a tmux pane that belongs to the
-checkout (normally its OMP pane), else in the caller's window. A server of this checkout that is
-already listening is reused, not restarted; a port held by anything else is an error, never killed.
+checkout (normally its OMP pane), else in the caller's window. `--pane` runs it in an existing pane
+instead, which must be open in the server's directory (`scripts/dev-window.py` uses this). A server
+of this checkout that is already listening is reused, not restarted; a port held by anything else
+is an error, never killed.
 
 Exit codes: 0 ready (started or reused), 1 failed or not ready, 2 no tmux pane to use, 64 usage.
 """
@@ -21,6 +23,7 @@ import http.client
 import os
 from pathlib import Path
 import re
+import shlex
 import socket
 import subprocess
 import sys
@@ -145,6 +148,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("kind", choices=["web", "api"])
     parser.add_argument("--checkout", default=".", help="any directory inside the checkout (default: current directory)")
+    parser.add_argument("--pane", help="run the server in this existing tmux pane (open in the server's directory)")
     parser.add_argument("--timeout", type=float, default=90, help="seconds to wait for readiness (default 90)")
     args = parser.parse_args()
 
@@ -170,6 +174,14 @@ def main() -> int:
     pane = None
     if held:
         print(f"Reusing the {args.kind} server already running from this checkout on port {port}.")
+    elif args.pane:
+        pane_path = run("tmux", "display-message", "-p", "-t", args.pane, "#{pane_current_path}")
+        if Path(pane_path).resolve() != directory.resolve():
+            raise Failure(f"pane {args.pane} is in {pane_path}, not {directory}")
+        pane = args.pane
+        run("tmux", "send-keys", "-t", pane, "-l", shlex.join(command))
+        run("tmux", "send-keys", "-t", pane, "Enter")
+        print(f"Started {args.kind} server in tmux pane {pane} ({run('tmux', 'display-message', '-p', '-t', pane, '#{session_name}:#{window_name}')}).")
     else:
         anchor = anchor_pane(root)
         if anchor is None:

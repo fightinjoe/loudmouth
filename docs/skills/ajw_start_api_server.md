@@ -3,7 +3,7 @@ kind: skill
 status: current
 summary: Start the local API dev server for the current checkout or a worktree in a placed tmux pane, verify it is listening and report its URLs.
 sources: [scripts/dev-server.py, scripts/tmux-server.sh, api/src/dev.js]
-verified: 2026-11-30
+verified: 2026-12-01
 ---
 
 # Start the API server
