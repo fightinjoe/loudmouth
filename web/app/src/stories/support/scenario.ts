@@ -1,11 +1,12 @@
 import { db } from '../../js/db';
+import { breakdownCache } from '../../js/breakdown-cache';
 import { mountApp, type AppMount } from '../../panes/app';
 import { seedLibrary, type FixtureOptions, type SeededLibrary } from './fixtures';
 import {
   configureTransport, installTransport, resetTransport, resolvePending, failPending,
   requests, type Endpoint, type Outcome,
 } from './transport';
-import { DATABASE_NAME, SESSION_PREFIX, PREFERENCE_PREFIX, BREAKDOWN_CACHE_PREFIX } from './storage-config';
+import { DATABASE_NAME, SESSION_PREFIX, PREFERENCE_PREFIX, BREAKDOWN_CACHE_DATABASE_NAME } from './storage-config';
 import { resetSpeech, speechEvents } from './speech';
 import { mountedStory, type StoryCleanup } from './mounted-story';
 
@@ -87,7 +88,8 @@ async function drainDatabase(): Promise<void> {
 function assertSandbox(): void {
   if (!DATABASE_NAME.startsWith('catchphrase-storybook.') || db.name !== DATABASE_NAME
     || SESSION_PREFIX !== `${DATABASE_NAME}.`
-    || !PREFERENCE_PREFIX.startsWith(SESSION_PREFIX) || !BREAKDOWN_CACHE_PREFIX.startsWith(SESSION_PREFIX)) {
+    || !PREFERENCE_PREFIX.startsWith(SESSION_PREFIX) || !BREAKDOWN_CACHE_DATABASE_NAME.startsWith(SESSION_PREFIX)
+    || breakdownCache.db.name !== BREAKDOWN_CACHE_DATABASE_NAME) {
     throw new Error('Workbench refuses to reset storage outside its preview-document sandbox');
   }
 }
@@ -99,6 +101,7 @@ async function clearSandbox(): Promise<void> {
     await Promise.all(db.tables.map((table) => table.clear()));
   });
   await drainDatabase();
+  await breakdownCache.clear();
   for (const storage of [localStorage, sessionStorage]) {
     const keys: string[] = [];
     for (let index = 0; index < storage.length; index += 1) {

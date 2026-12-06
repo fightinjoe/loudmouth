@@ -10,6 +10,7 @@ import {
   updateDeckOrder,
   updateDeckReadingDisplay,
 } from "../js/db";
+import { breakdownCache } from "../js/breakdown-cache";
 import type { AppHost, AppTransitions } from "../js/app-types";
 import type { Deck, LibraryEntry } from "../js/library-types";
 import { setAttrSafe } from "../js/uiState";
@@ -47,7 +48,10 @@ function openKind(
           updateDeckName,
           updateDeckOrder,
           updateDeckReadingDisplay,
-          deleteDeck,
+          deleteDeck: async (deckId) => {
+            await deleteDeck(deckId);
+            await breakdownCache.deleteDeck(deckId);
+          },
           exportJson: () => {
             if (isDisposed()) return;
             ui.transition("action/open", {

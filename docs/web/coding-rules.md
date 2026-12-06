@@ -3,7 +3,7 @@ kind: rules
 status: current
 summary: Coding rules for the web app — architecture constraints, source layout, CSS, rendering, gestures, panes and tests.
 sources: [web/app/src/styles, web/app/src/panes/app.ts, web/app/src/panes/content-pane-actions.ts, web/app/src/components/bottom-sheet.ts, web/app/e2e/action-panes.smoke.spec.js]
-verified: 2026-12-05
+verified: 2026-12-06
 ---
 
 # Web app coding rules
@@ -163,7 +163,7 @@ When implementing a new pane, follow the contract in Rule 3: a default export of
 
 Cross-pane communication goes through `host.ui` transitions, never through method bags or direct imports of other panes.
 
-The details layer is the phrase-breakdown modal. `src/panes/details-pane.ts` owns its namespace, request lifecycle, selection, disclosures and focus, and closes synchronously before an action pane opens or content changes. Analysis validation and tab-scoped caching belong in `src/js/phrase-breakdown.ts`; `src/components/phrase-breakdown.ts` stays pure markup. Analysis adds no persisted card field.
+The details layer is the phrase-breakdown modal. `src/panes/details-pane.ts` owns its namespace, request lifecycle, selection, disclosures and focus, and closes synchronously before an action pane opens or content changes. Analysis validation and cache keys belong in `src/js/phrase-breakdown.ts`, and cache storage in `src/js/breakdown-cache.ts` (its own Dexie database, never a library table); `src/components/phrase-breakdown.ts` stays pure markup. Analysis adds no persisted card field.
 
 ## Testing
 

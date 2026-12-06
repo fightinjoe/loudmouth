@@ -2,8 +2,8 @@
 kind: spec
 status: current
 summary: Normative v2 common card/exchange contract and v4 four-section phrasebook, library, identity, star and backup lifecycle.
-sources: [api/src/schema/index.ts, web/app/src/js/db.ts, web/app/src/js/library-types.ts, web/app/src/js/storage-config.ts, web/app/src/js/preferences.ts]
-verified: 2026-12-04
+sources: [api/src/schema/index.ts, web/app/src/js/db.ts, web/app/src/js/library-types.ts, web/app/src/js/storage-config.ts, web/app/src/js/preferences.ts, web/app/src/js/breakdown-cache.ts, web/app/src/js/phrase-breakdown.ts]
+verified: 2026-12-06
 ---
 
 # Card schema and lifecycle
@@ -119,7 +119,7 @@ Web organizes the landing by category: one card each for Words (headed by family
 
 ### Namespace isolation and backup
 
-Startup opens only `loudmouth-topic-v4`; it does not read, migrate or delete old databases or preferences. New namespaces are `loudmouth-topic-v4.lastDeckId`, `loudmouth-topic-v4.languageAbility.<lang>` and `loudmouth-topic-v4.phrase-breakdown.v1:`. Old physical databases and keys remain untouched. Repeated/concurrent initialization cannot erase learning data. Persisted pending illustration states become failed on startup because their nondurable HTTP requests ended with the previous browser session; startup never regenerates paid art.
+Startup opens only the `loudmouth-topic-v4` library; it does not read, migrate or delete old databases or preferences. New namespaces are `loudmouth-topic-v4.lastDeckId`, `loudmouth-topic-v4.languageAbility.<lang>` and the separate breakdown-cache database `loudmouth-topic-v4.phrase-breakdown`, which is outside the library graph, backup and restore. Breakdowns cached in `sessionStorage` under the earlier `loudmouth-topic-v4.phrase-breakdown.v1:` prefix are not read and end with their tab. Old physical databases and keys remain untouched. Repeated/concurrent initialization cannot erase learning data. Persisted pending illustration states become failed on startup because their nondurable HTTP requests ended with the previous browser session; startup never regenerates paid art.
 
 `LIBRARY_SCHEMA_VERSION = 4`, independent of common `SCHEMA_VERSION = 2`. Full backup is `{schemaVersion:4,cards,decks,groups,memberships,occurrences,topicWords,provenance}` including exchange/family metadata and all placement relationships. Export reads all seven tables in one readonly transaction. Restore validates the complete graph before one atomic clear/insert transaction. Old/missing versions are rejected. Invalid input or write failure preserves the current library. CardBatch import/export and breakdown remain v2, not compatibility paths for old phrasebooks.
 
@@ -136,7 +136,7 @@ Commit snapshots optional illustration state without delaying text. `setDeckIllu
 
 ## Contextual presentation
 
-Breakdown cache keys serialize the exact versioned request including refs/context/readings. Cache contains validated analysis, never authoritative resolved library IDs or stars. Open, retry, regeneration, close and cache clearing make no durable writes. Ready/reopened/toggled targets resolve against current DB identity and membership. Regeneration failure retains existing analysis; saved teaching remains unchanged. A pending save that commits remains durable even when the UI closes; stale UI updates are suppressed.
+The breakdown cache (`web/app/src/js/breakdown-cache.ts`) is a device-local IndexedDB database of its own, `loudmouth-topic-v4.phrase-breakdown`, with one `entries` store keyed by `v1:` plus the exact serialized versioned request including refs/context/readings; changing the `v1` prefix (`CACHE_KEY_VERSION` in `web/app/src/js/phrase-breakdown.ts`) discards every entry. An entry holds validated analysis, never authoritative resolved library IDs or stars, the ID of the phrasebook it was opened in, and its last-use time. It keeps at most 500 entries (`BREAKDOWN_CACHE_MAX_ENTRIES`) and removes the least recently used above that, with no expiry by age; deleting a phrasebook removes its entries. Every read is validated against its request, and an invalid entry is removed. Storage is best effort: a failure is a cache miss, and a storage call that takes more than 1.5 s is a miss that makes the rest of the session use only the 50 most recent analyses held in memory. Open, retry, regeneration, close and cache clearing make no library writes. Ready/reopened/toggled targets resolve against current DB identity and membership. Regeneration failure retains existing analysis; saved teaching remains unchanged. A pending save that commits remains durable even when the UI closes; stale UI updates are suppressed.
 
 Source rendering uses the full exact snapshot with only the selected UTF-16 span highlighted. Complete reading tokens can retain ruby; tokens cut at a span boundary render escaped plain text. Masking replaces the span with a constant blank placeholder and leaks no annotation. Never apply Japanese offsets to romaji.
 

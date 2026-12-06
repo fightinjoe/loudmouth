@@ -11,7 +11,13 @@ vi.mock("../js/db", () => ({
   setDeckIllustration: vi.fn(),
 }));
 
+vi.mock("../js/breakdown-cache", () => ({
+  breakdownCache: { deleteDeck: vi.fn(async () => undefined) },
+}));
+
 import actionPane from "../panes/action-pane";
+import { deleteDeck } from "../js/db";
+import { breakdownCache } from "../js/breakdown-cache";
 import { createDelegate } from "../js/delegate";
 import { createHost, createUIState } from "../js/uiState";
 import { openBottomSheet } from "../components/bottom-sheet";
@@ -99,6 +105,26 @@ describe("bottom-sheet dismissal", () => {
       expect(dismissed).toBe(1);
     } finally {
       vi.useRealTimers();
+    }
+  });
+});
+
+describe("phrasebook deletion", () => {
+  it("removes the phrasebook's cached breakdowns after the phrasebook", async () => {
+    vi.stubGlobal("confirm", () => true);
+    try {
+      const order = [];
+      deleteDeck.mockImplementation(async () => { order.push("deck"); });
+      breakdownCache.deleteDeck.mockImplementation(async () => { order.push("cache"); });
+      const { ui, rootEl } = mountPane();
+      ui.transition("action/open", { kind: "settings", payload: { deck, cards: [] } });
+      rootEl.querySelector("#ds-delete-row").click();
+      await vi.waitFor(() => expect(ui.get("content").deckId).toBeNull());
+      expect(deleteDeck).toHaveBeenCalledWith("d1");
+      expect(breakdownCache.deleteDeck).toHaveBeenCalledWith("d1");
+      expect(order).toEqual(["deck", "cache"]);
+    } finally {
+      vi.unstubAllGlobals();
     }
   });
 });

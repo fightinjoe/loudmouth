@@ -8,11 +8,12 @@ import {
 } from "../components/phrase-breakdown";
 import {
   breakdownCandidates,
+  cacheKey,
   cardRequest,
   readCache,
   writeCache,
 } from "../js/phrase-breakdown";
-import { PHRASE_BREAKDOWN_CACHE_PREFIX } from "../js/preferences";
+import { breakdownCache, createBreakdownCache } from "../js/breakdown-cache";
 import { commitPhrasebook, db, deleteDeck, exportAllData, getCards, getGroups, toggleCardStar } from "../js/db";
 import detailsPane from "../panes/details-pane";
 import { createUIState, createHost } from "../js/uiState";
@@ -28,6 +29,12 @@ vi.mock("../js/db", async (importOriginal) => {
     getGroups:deckId=>actual.getGroups(deckId,store),
     toggleCardStar:(deckId,target)=>actual.toggleCardStar(deckId,target,store),
   };
+});
+
+vi.mock("../js/breakdown-cache", async (importOriginal) => {
+  const actual = await importOriginal();
+  const { IDBFactory, IDBKeyRange } = await import("fake-indexeddb");
+  return {...actual,breakdownCache:actual.createBreakdownCache({indexedDB:new IDBFactory(),IDBKeyRange})};
 });
 
 const api = vi.hoisted(() => ({
@@ -186,6 +193,7 @@ function readyState(entry, breakdown, { deck, targets = {} } = {}) {
 let disposeModal;
 beforeEach(async () => {
   sessionStorage.clear();
+  await breakdownCache.clear();
   vi.stubGlobal("matchMedia", () => ({matches:true}));
   api.getPhraseBreakdown.mockReset();
   api.speak.mockReset();
@@ -293,20 +301,36 @@ describe("phrase breakdown request and cache", () => {
     expect(request.context).toEqual({generation:deck.generation,groupTitle:"Dietary needs"});
   });
 
-  it("keys validated content by the exact request and removes invalid cache entries", () => {
+  it("keys validated content by the exact request and removes invalid cache entries", async () => {
     const snapshot = { lang: "es", text: "caluroso", translation: "hot" };
     const request = cardRequest(phraseEntry(snapshot));
     const response = wordTargetBreakdown(snapshot, request.source.ref);
-    writeCache(request, response);
-    expect(readCache(request)).toEqual(response);
+    await writeCache(request, response);
+    expect(await readCache(request)).toEqual(response);
 
     const edited = cardRequest(phraseEntry({ ...snapshot, translation: "warm" }));
-    expect(readCache(edited)).toBeNull();
+    expect(await readCache(edited)).toBeNull();
 
-    const key = `${PHRASE_BREAKDOWN_CACHE_PREFIX}${JSON.stringify(request)}`;
-    sessionStorage.setItem(key, JSON.stringify({ ...response, schemaVersion: 1 }));
-    expect(readCache(request)).toBeNull();
-    expect(sessionStorage.getItem(key)).toBeNull();
+    const key = cacheKey(request);
+    await breakdownCache.put(key, { ...response, schemaVersion: 1 });
+    expect(await readCache(request)).toBeNull();
+    expect(await breakdownCache.db.entries.get(key)).toBeUndefined();
+    await expect(writeCache(request, { ...response, schemaVersion: 1 })).rejects.toThrow();
+  });
+
+  it("keeps validated analyses on the device for a later session", async () => {
+    const { IDBFactory, IDBKeyRange } = await import("fake-indexeddb");
+    const indexedDB = new IDBFactory();
+    const snapshot = { lang: "es", text: "caluroso", translation: "hot" };
+    const request = cardRequest(phraseEntry(snapshot));
+    const response = wordTargetBreakdown(snapshot, request.source.ref);
+    const first = createBreakdownCache({ indexedDB, IDBKeyRange });
+    await writeCache(request, response, "deck-a", first);
+    first.db.close();
+
+    const later = createBreakdownCache({ indexedDB, IDBKeyRange });
+    expect(await readCache(request, later)).toEqual(response);
+    later.db.close();
   });
 
 });

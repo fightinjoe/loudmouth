@@ -11,8 +11,14 @@ async function openStory(page, id) {
 }
 
 async function libraryRows(page, table) {
-  return page.evaluate(async table => {
-    const names = (await indexedDB.databases()).map(db => db.name).filter(name => name?.startsWith('catchphrase-storybook.'))
+  return previewRows(page, table, '')
+}
+
+// Rows of one store in the preview's library database or, with suffix `.phrase-breakdown`, its breakdown cache.
+async function previewRows(page, table, suffix) {
+  return page.evaluate(async ({ table, suffix }) => {
+    const names = (await indexedDB.databases()).map(db => db.name)
+      .filter(name => /^catchphrase-storybook\.[^.]+$/.test(name?.slice(0, name.length - suffix.length) ?? '') && name.endsWith(suffix))
     if (names.length !== 1) throw new Error(`Expected one isolated preview database, found ${names.length}`)
     const db = await new Promise((resolve, reject) => {
       const request = indexedDB.open(names[0])
@@ -26,7 +32,7 @@ async function libraryRows(page, table) {
         request.onerror = () => reject(request.error)
       })
     } finally { db.close() }
-  }, table)
+  }, { table, suffix })
 }
 
 const failures = new WeakMap()
@@ -94,6 +100,18 @@ test('details target starring persists historical evidence through reopen', asyn
   const provenance = await libraryRows(page, 'provenance')
   expect(provenance.some(row => row.source?.span.end > row.source?.span.start && row.source.snapshot.text)).toBe(true)
   expect((await libraryRows(page, 'memberships')).some(row => row.starredAt !== null)).toBe(true)
+})
+
+test('breakdown analyses are kept in IndexedDB beside the library, tagged with their phrasebook', async ({ page }) => {
+  await openStory(page, 'interactions-details--exact-context-cache-hit-and-miss')
+  const [deck] = await libraryRows(page, 'decks')
+  const entries = await previewRows(page, 'entries', '.phrase-breakdown')
+  expect(entries).toHaveLength(2)
+  for (const entry of entries) {
+    expect(entry.key.startsWith('v1:{')).toBe(true)
+    expect(entry.deckId).toBe(deck.id)
+    expect(entry.value.chunks.length).toBeGreaterThan(0)
+  }
 })
 
 test('Review close during peek leaves the replacement answer hidden', async ({ page }) => {

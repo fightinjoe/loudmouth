@@ -3,12 +3,11 @@ import type { Ability } from "./library-types";
 import { isAbility } from "./ability";
 import { isContentLanguage } from "./lang";
 
-import { PREFERENCE_PREFIX, BREAKDOWN_CACHE_PREFIX } from "./storage-config";
+import { PREFERENCE_PREFIX } from "./storage-config";
 
 export const LAST_DECK_KEY = `${PREFERENCE_PREFIX}lastDeckId`;
 export const CREATION_LANGUAGE_KEY = `${PREFERENCE_PREFIX}creationLanguage`;
 export const LANGUAGE_ABILITY_PREFIX = `${PREFERENCE_PREFIX}languageAbility.`;
-export const PHRASE_BREAKDOWN_CACHE_PREFIX = BREAKDOWN_CACHE_PREFIX;
 
 
 export function getLastDeckId(): string | null {

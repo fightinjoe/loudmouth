@@ -294,7 +294,7 @@ export const ExactContextCacheHitAndMiss: Story = {
     const { app, data } = getScenario();
     const state = app.ui.get('details')!;
     const firstRequest = cardRequest(state.entry, state.deck, state.group);
-    await expect(readCache(firstRequest)).not.toBeNull();
+    await expect(await readCache(firstRequest)).not.toBeNull();
     await close(); await open(); await ready();
     await expect(apiCount()).toBe(1);
     await close();
@@ -317,8 +317,8 @@ export const ExactContextCacheHitAndMiss: Story = {
     const changedRequest = cardRequest(current.entry, current.deck, current.group);
     await expect(changedRequest.source).toEqual(firstRequest.source);
     await expect(changedRequest.context).not.toEqual(firstRequest.context);
-    await expect(readCache(firstRequest)).not.toBeNull();
-    await expect(readCache(changedRequest)).not.toBeNull();
+    await expect(await readCache(firstRequest)).not.toBeNull();
+    await expect(await readCache(changedRequest)).not.toBeNull();
     await expect(await getReviewCards(data.deck!.id)).toHaveLength(0);
     logScenarioEvent('Exact source/context cache hit; persisted group-context change makes a new validated request');
   },

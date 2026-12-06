@@ -10,7 +10,7 @@ import type {
   Candidate,
 } from "@catchphrase/card-schema";
 import type { Deck, Group, LibraryEntry } from "./library-types";
-import { PHRASE_BREAKDOWN_CACHE_PREFIX } from "./preferences";
+import { breakdownCache, type BreakdownCache } from "./breakdown-cache";
 
 export type BreakdownTargetKind = "word" | "chunk";
 
@@ -84,39 +84,47 @@ export function cardRequest(
   });
 }
 
-function cacheKey(request: BreakdownRequest): string {
-  return `${PHRASE_BREAKDOWN_CACHE_PREFIX}${JSON.stringify(request)}`;
+/** Bump to discard every cached analysis, for example after a teaching change. */
+const CACHE_KEY_VERSION = "v1";
+
+export function cacheKey(request: BreakdownRequest): string {
+  return `${CACHE_KEY_VERSION}:${JSON.stringify(request)}`;
 }
 
-/** Reads only response content that still validates against this exact request. */
-export function readCache(request: BreakdownRequest): BreakdownResponse | null {
+/**
+ * Reads only response content that still validates against this exact request.
+ * A miss, a storage failure and an invalid entry all return null; an invalid
+ * entry is removed.
+ */
+export async function readCache(
+  request: BreakdownRequest,
+  store: BreakdownCache = breakdownCache,
+): Promise<BreakdownResponse | null> {
   const key = cacheKey(request);
+  const cached = await store.get(key);
+  if (cached === undefined) return null;
   try {
-    const cached = globalThis.sessionStorage?.getItem(key);
-    if (!cached) return null;
-    const parsed: unknown = JSON.parse(cached);
-    return validateBreakdownResponse(parsed, request);
+    return validateBreakdownResponse(cached, request);
   } catch {
-    try {
-      globalThis.sessionStorage?.removeItem(key);
-    } catch {
-      // Disabled storage is equivalent to a cache miss.
-    }
+    await store.delete(key);
     return null;
   }
 }
 
-/** Writes analysis content only; membership, card IDs and stars never enter the cache. */
-export function writeCache(
+/**
+ * Validates analysis content against its request and stores it on the device.
+ * Membership, card IDs and stars never enter the cache. Storage is best effort:
+ * the returned promise resolves even when the write fails, and rejects only
+ * when the content is invalid.
+ */
+export async function writeCache(
   request: BreakdownRequest,
   value: unknown,
-): BreakdownResponse {
+  deckId?: string,
+  store: BreakdownCache = breakdownCache,
+): Promise<BreakdownResponse> {
   const breakdown = validateBreakdownResponse(value, request);
-  try {
-    globalThis.sessionStorage?.setItem(cacheKey(request), JSON.stringify(breakdown));
-  } catch {
-    // Analysis caching is best effort.
-  }
+  await store.put(cacheKey(request), breakdown, deckId);
   return breakdown;
 }
 

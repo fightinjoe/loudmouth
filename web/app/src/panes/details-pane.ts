@@ -712,19 +712,24 @@ const detailsPane = {
         });
         return;
       }
-      const cached = shouldRegenerate ? null : readCache(request);
-      const task = cached
-        ? Promise.resolve(cached)
-        : getPhraseBreakdown({
-            source: request.source,
-            ...(request.context === undefined ? {} : { context: request.context }),
-            signal: controller.signal,
-          });
+      const deckId = next.deck?.id;
+      const generate = (): Promise<BreakdownResponse> => {
+        if (controller.signal.aborted) {
+          return Promise.reject(new DOMException("Breakdown closed.", "AbortError"));
+        }
+        return getPhraseBreakdown({
+          source: request.source,
+          ...(request.context === undefined ? {} : { context: request.context }),
+          signal: controller.signal,
+        }).then((breakdown) => writeCache(request, breakdown, deckId));
+      };
+      const task = shouldRegenerate
+        ? generate()
+        : readCache(request).then((cached) => cached ?? generate());
       void task.then((breakdown) => {
         if (controller.signal.aborted || requestController !== controller) return;
-        const validated = cached ?? writeCache(request, breakdown);
         requestController = null;
-        ui.transition("details/loaded", { requestId, breakdown: validated });
+        ui.transition("details/loaded", { requestId, breakdown });
       }).catch((error: unknown) => {
         if (controller.signal.aborted
           || requestController !== controller
