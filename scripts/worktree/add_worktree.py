@@ -2,7 +2,8 @@
 """Create and check port-isolated Loudmouth worktrees.
 
 Subcommands (each is one discrete step of docs/skills/add_worktree.md):
-  create <short-name> --intent TEXT [--id XYZ]   new worktree, env files, npm ci, OMP window, verify
+  create <short-name> --intent TEXT [--id XYZ] [--no-window]
+                                                 new worktree, env files, npm ci, OMP window, verify
   install <worktree>                             rerun npm ci in web/app and api/src (recovery)
   window <worktree>                              open the OMP tmux window if none exists for it
   verify <worktree>                              check notes, env files, ignores, dependencies, window
@@ -531,7 +532,7 @@ def verify(target: Path, number: int) -> bool:
     return ok
 
 
-def setup(short_name: str, requested_id: int | None, intent: str) -> dict[str, object]:
+def setup(short_name: str, requested_id: int | None, intent: str, window: bool) -> dict[str, object]:
     script_checkout = Path(__file__).resolve().parent
     initial_records = worktree_records(script_checkout)
     initial_main = main_checkout(initial_records)
@@ -601,7 +602,10 @@ def setup(short_name: str, requested_id: int | None, intent: str) -> dict[str, o
                 short_commit = git(main, "rev-parse", "--short", base_commit).stdout.decode().strip()
                 write_worktree_notes(
                     target,
-                    worktree_notes(branch, intent, short_commit, number, f"loudmouth:{target.name}"),
+                    worktree_notes(
+                        branch, intent, short_commit, number,
+                        f"loudmouth:{target.name}" if window else "none (created with --no-window)",
+                    ),
                 )
 
                 web_env = (
@@ -646,7 +650,7 @@ def setup(short_name: str, requested_id: int | None, intent: str) -> dict[str, o
         raise
 
 
-def print_result(result: dict[str, object], window: str) -> None:
+def print_result(result: dict[str, object], window: str | None) -> None:
     main = result["main"]
     target = result["target"]
     branch = result["branch"]
@@ -670,7 +674,10 @@ def print_result(result: dict[str, object], window: str) -> None:
         print(f"API credentials copied privately to {target / 'api' / '.env'}")
     else:
         print(f"API credentials absent: main had no api/.env; API startup may require {target / 'api' / '.env'} or process credentials")
-    print(f"tmux window: {window} ({target.name}), running omp at the worktree root")
+    if window:
+        print(f"tmux window: {window} ({target.name}), running omp at the worktree root")
+    else:
+        print(f"tmux window: none (--no-window); open a terminal at {target} yourself")
 
 
 def parse_args() -> argparse.Namespace:
@@ -695,6 +702,12 @@ def parse_args() -> argparse.Namespace:
             "their derived ports are restricted by Chromium"
         ),
     )
+    create.add_argument(
+        "--no-window",
+        dest="window",
+        action="store_false",
+        help="skip the OMP tmux window, so tmux is not required; open a terminal in the worktree yourself",
+    )
     for name, text in (
         ("install", "rerun npm ci in web/app and api/src"),
         ("window", "open the OMP tmux window if the worktree has none"),
@@ -708,11 +721,12 @@ def parse_args() -> argparse.Namespace:
 def create(arguments: argparse.Namespace) -> int:
     result: dict[str, object] | None = None
     try:
-        require_tmux_session()
-        result = setup(arguments.short_name, arguments.requested_id, arguments.intent)
+        if arguments.window:
+            require_tmux_session()
+        result = setup(arguments.short_name, arguments.requested_id, arguments.intent, arguments.window)
         target = result["target"]
         assert isinstance(target, Path)
-        window = open_tmux_window(target)
+        window = open_tmux_window(target) if arguments.window else None
     except (SetupError, OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         if result is not None:

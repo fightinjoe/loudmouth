@@ -3,7 +3,7 @@ kind: skill
 status: current
 summary: Create a port-isolated sibling worktree with its own feature branch, worktree.md intent notes, dependencies and an OMP tmux window; dev servers start separately.
 sources: [scripts/worktree/add_worktree.py, .gitignore, web/app/vite.config.js, web/app/playwright.config.js]
-verified: 2026-11-29
+verified: 2026-12-07
 ---
 
 # Add a worktree
@@ -36,10 +36,10 @@ Use a lowercase hyphen-separated task slug. Infer a short slug from a supplied t
 ## 1. Create
 
 ```text
-python3 scripts/worktree/add_worktree.py create <short-name> --intent <text> [--id XYZ]
+python3 scripts/worktree/add_worktree.py create <short-name> --intent <text> [--id XYZ] [--no-window]
 ```
 
-Resolve the script against the repository root. Python 3, npm, tmux, the `omp` executable and an existing `loudmouth` tmux session are required; the script fails before any change if one is missing. It does not fetch, pull or push; it uses the current local main and reports its commit.
+Resolve the script against the repository root. Python 3, npm, tmux, the `omp` executable and an existing `loudmouth` tmux session are required; the script fails before any change if one is missing. `--no-window` drops the tmux and session requirements and skips step 6: use it when the user does not use tmux and will open a terminal in the worktree themselves. The script does not fetch, pull or push; it uses the current local main and reports its commit.
 
 What `create` does, in order:
 
@@ -70,7 +70,7 @@ What `create` does, in order:
    `/commit_worktree` appends one ``- YYYY-MM-DD `<sha>` <subject>`` line per commit to the changelog.
 4. Generates local configuration rather than inheriting it: `web/app/.env.local` with `VITE_DEV_PORT=XYZ0`, `VITE_API_URL=http://tiny:XYZ1` and `PLAYWRIGHT_PORT=XYZ2` (`tiny` is the API host's Tailscale MagicDNS name; remote clients must be on the tailnet), and `api/.env.local` with `PORT=XYZ1`. Only main's ignored, untracked `api/.env` is copied, with private permissions; it is the approved credential allowlist. Never print it, add it to Git, or copy other secret files. Do not copy main's web `.env.local`: it can route requests to the wrong worktree. Additional local overrides need explicit approval first.
 5. Runs `npm ci` in `web/app` and `api/src`. Never symlink `node_modules`, build output, local configuration, or live databases between worktrees.
-6. Opens a detached window named `loudmouth-XYZ-short-name` in tmux session `loudmouth` with one pane running `omp` at the worktree root.
+6. Opens a detached window named `loudmouth-XYZ-short-name` in tmux session `loudmouth` with one pane running `omp` at the worktree root. Skipped with `--no-window`; `worktree.md` then records no tmux window.
 7. Runs `verify` and prints its checklist.
 
 ## 2. Recover a partial worktree
