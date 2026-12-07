@@ -13,13 +13,13 @@ The launch after Antsy Aphid, which ships the web app to the owner's trusted tes
 | Section | Open | In progress | Blocked | Done |
 |---|---|---|---|---|
 | Client › Web | 1 | 0 | 0 | 0 |
-| Client › iOS | 4 | 7 | 0 | 2 |
-| API + Server | 3 | 0 | 0 | 0 |
+| Client › iOS | 10 | 7 | 0 | 2 |
+| API + Server | 4 | 0 | 0 | 0 |
 | API + Server › Hardening | 3 | 0 | 0 | 0 |
-| Product + legal › Business model and positioning | 8 | 1 | 0 | 4 |
-| Product + legal › Store listings | 2 | 0 | 0 | 0 |
+| Product + legal › Business model and positioning | 6 | 0 | 0 | 8 |
+| Product + legal › Store listings | 3 | 0 | 0 | 0 |
 | Product + legal › Sensitive contexts | 1 | 0 | 0 | 0 |
-| **Total** | **22** | **8** | **0** | **6** |
+| **Total** | **28** | **7** | **0** | **10** |
 
 ## Client
 
@@ -33,6 +33,12 @@ The launch after Antsy Aphid, which ships the web app to the owner's trusted tes
 
 | Date | Status | Description | Details |
 |---|---|---|---|
+| 2026-12-07 | open | Refunds: a revoked transaction returns its period's phrasebooks to preview | [details](busy-beetle/business-model-build.md) |
+| 2026-12-07 | open | Client fair-use limits: 7 phrasebooks and 100 new breakdowns in any rolling 7 days | [details](busy-beetle/business-model-build.md) |
+| 2026-12-07 | open | Essentials phrasebooks: one per language and ability, offered after the first phrasebook in a language | [details](busy-beetle/business-model-build.md) |
+| 2026-12-07 | open | Archive view for lapsed learners and ended trials | [details](busy-beetle/business-model-build.md) |
+| 2026-12-07 | open | Previews: 3 personalized previews truncated to 3 cards per group, a preview counter, a one-week trial from the first generation and unlock on payment | [details](busy-beetle/business-model-build.md) |
+| 2026-12-07 | open | Subscriptions: one StoreKit 2 group with week, month and year at $4.99, $9.99 and $29.99, a paywall, restore and renewal reminders | [details](busy-beetle/business-model-build.md) |
 | 2026-11-12 | open | VoiceOver, enlarged-text and thumb-reach checks of the ported app | [details](busy-beetle/ios-port.md) |
 | 2026-11-27 | in-progress | Set the iOS app's display name to HatchPhrase (it shows Loudmouth) | [details](busy-beetle/ios-protection-acceptance.md) |
 | 2026-11-15 | open | Build with full Xcode and verify App Attest, token refresh and unsupported-device denial on a physical device and TestFlight | [details](busy-beetle/ios-protection-acceptance.md) |
@@ -51,6 +57,7 @@ The launch after Antsy Aphid, which ships the web app to the owner's trusted tes
 
 | Date | Status | Description | Details |
 |---|---|---|---|
+| 2026-12-07 | open | Detect abusive callers on the server, without checking subscriptions | [details](busy-beetle/business-model-build.md) |
 | 2026-12-06 | open | Size the shared daily and monthly spend ceilings for paying users, so a few heavy callers cannot use up the day for everyone | [details](busy-beetle/global-spend-ceilings.md) |
 | 2026-12-06 | open | Raise the per-caller daily allowance from 300 to 1000 weight units, so one caller can make 7 six-topic phrasebooks in a day with room for breakdowns | [details](busy-beetle/caller-daily-allowance.md) |
 | 2026-11-15 | open | App attestation | [details](busy-beetle/ios-protection-acceptance.md) |
@@ -77,15 +84,16 @@ The launch after Antsy Aphid, which ships the web app to the owner's trusted tes
 
 | Date | Status | Description | Details |
 |---|---|---|---|
+| 2026-12-07 | open | Decide the Android client: a Trusted Web Activity or a later native app | [details](busy-beetle/business-model.md) |
 | 2026-11-19 | open | Compare HatchPhrase and Travelwolf hands-on on the same situations, focused on design and user experience | [details](busy-beetle/business-model.md) |
-| 2026-11-19 | open | Decide the long-term relationship between the web app and the iOS app: market for a PWA, Apple limits on web apps, payment channels | [details](busy-beetle/business-model.md) |
 | 2026-11-19 | open | Choose channels to reach target users, for marketing and for recruiting early beta testers | [details](busy-beetle/business-model.md) |
 | 2026-11-19 | open | Set the growth strategy: how access is gated and widened while one person runs and supports the product | [details](busy-beetle/business-model.md) |
 | 2026-11-19 | open | Write the business model and market positioning wiki page from the settled answers | [details](busy-beetle/business-model.md) |
-| 2026-11-13 | in-progress | Compare business models against the product principles and the cost to serve | [details](busy-beetle/business-model.md) |
-| 2026-12-06 | open | Decide which essentials phrasebooks ship and how they are made | [details](busy-beetle/business-model.md) |
 | 2026-11-13 | open | Decide whether to measure production cost for more languages (Chinese, Czech, Ukrainian, more Japanese) | [details](busy-beetle/business-model.md) |
-| 2026-11-13 | open | Log the chosen business model in decisions | [details](busy-beetle/business-model.md) |
+| 2026-12-06 | done | ~~Decide the long-term relationship between the web app and the iOS app: market for a PWA, Apple limits on web apps, payment channels~~ | [details](busy-beetle/business-model.md) |
+| 2026-12-06 | done | ~~Compare business models against the product principles and the cost to serve~~ | [details](busy-beetle/business-model.md) |
+| 2026-12-06 | done | ~~Decide which essentials phrasebooks ship and how they are made~~ | [details](busy-beetle/business-model.md) |
+| 2026-12-06 | done | ~~Log the chosen business model in decisions~~ | [details](busy-beetle/business-model.md) |
 | 2026-12-06 | done | ~~Decide whether paid plans need their own fair-use cap~~ | [details](busy-beetle/business-model.md) |
 | 2026-12-06 | done | ~~Price the week, month and year subscriptions~~ | [details](busy-beetle/business-model.md) |
 | 2026-11-19 | done | ~~Define the target user and the market position against translation-style AI competitors~~ | [details](busy-beetle/business-model.md) |
@@ -95,6 +103,7 @@ The launch after Antsy Aphid, which ships the web app to the owner's trusted tes
 
 | Date | Status | Description | Details |
 |---|---|---|---|
+| 2026-12-07 | open | App Store categories: Education first, Travel second | [details](busy-beetle/store-listings.md) |
 | 2026-11-12 | open | App Store privacy details that match the policy | [details](busy-beetle/store-listings.md) |
 | 2026-11-27 | open | Use the name HatchPhrase in the App Store and Google Play listings | [details](busy-beetle/store-listings.md) |
 
@@ -106,4 +115,4 @@ The launch after Antsy Aphid, which ships the web app to the owner's trusted tes
 
 ## Notes
 
-- 2026-12-06: business model redrafted: native apps first with no login, a personalized but truncated preview of 3 phrasebooks, free essentials phrasebooks, and week, month and year subscriptions after which content stays in an archive view ([draft decision](busy-beetle/business-model.md#draft-decision-2026-12-06)). Not yet adopted.
+- 2026-12-06: business model adopted: native apps first with no login, a personalized but truncated preview of 3 phrasebooks with a one-week trial, free essentials phrasebooks, and week, month and year subscriptions at $4.99, $9.99 and $29.99, after which content stays in an archive view ([business model](../business.md#business-model), [decision record](../decisions/2026-12-06-business-model.md)). The build is in [Client › iOS](#ios).

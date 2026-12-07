@@ -54,6 +54,7 @@ Decided work not yet assigned to a milestone.
 
 | Date       | Status | Description                                                                                          | Details                                       |
 | ---------- | ------ | ---------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| 2026-12-07 | open | Casual and intensive subscription tiers, each with week, month and year | [details](backlog/subscription-tiers.md) |
 | 2026-12-02 | open | **Monitoring: SMS alerts**<br>Send the admission alerts to an SMS channel as well as email, kept across monitoring re-provisioning | [details](backlog/sms-alerts.md) |
 | 2026-11-30 | open | **Product: learner insight**<br>A purpose-built store for learners' situation seeds, separate from API logs, designed with the privacy policy | [details](backlog/learner-insight-store.md) |
 | 2026-11-19 | open | Learn from the Anki community how decks are shared, authored and reviewed, for use if early users want easier review or customization | [details](backlog/anki-community.md) |
