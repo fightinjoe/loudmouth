@@ -12,13 +12,14 @@ The launch after Antsy Aphid, which ships the web app to the owner's trusted tes
 
 | Section | Open | In progress | Blocked | Done |
 |---|---|---|---|---|
+| Client › Web | 1 | 0 | 0 | 0 |
 | Client › iOS | 4 | 7 | 0 | 2 |
-| API + Server | 1 | 0 | 0 | 0 |
+| API + Server | 3 | 0 | 0 | 0 |
 | API + Server › Hardening | 3 | 0 | 0 | 0 |
-| Product + legal › Business model and positioning | 10 | 1 | 0 | 2 |
+| Product + legal › Business model and positioning | 8 | 1 | 0 | 4 |
 | Product + legal › Store listings | 2 | 0 | 0 | 0 |
 | Product + legal › Sensitive contexts | 1 | 0 | 0 | 0 |
-| **Total** | **21** | **8** | **0** | **4** |
+| **Total** | **22** | **8** | **0** | **6** |
 
 ## Client
 
@@ -26,6 +27,7 @@ The launch after Antsy Aphid, which ships the web app to the owner's trusted tes
 
 | Date | Status | Description | Details |
 |---|---|---|---|
+| 2026-12-06 | open | Remove JSON export and import from the web app: the phrasebook Export JSON action, card-batch import and full-library backup and restore | [details](busy-beetle/remove-json-export-import.md) |
 
 ### iOS
 
@@ -49,6 +51,8 @@ The launch after Antsy Aphid, which ships the web app to the owner's trusted tes
 
 | Date | Status | Description | Details |
 |---|---|---|---|
+| 2026-12-06 | open | Size the shared daily and monthly spend ceilings for paying users, so a few heavy callers cannot use up the day for everyone | [details](busy-beetle/global-spend-ceilings.md) |
+| 2026-12-06 | open | Raise the per-caller daily allowance from 300 to 1000 weight units, so one caller can make 7 six-topic phrasebooks in a day with room for breakdowns | [details](busy-beetle/caller-daily-allowance.md) |
 | 2026-11-15 | open | App attestation | [details](busy-beetle/ios-protection-acceptance.md) |
 
 ### Hardening
@@ -79,11 +83,11 @@ The launch after Antsy Aphid, which ships the web app to the owner's trusted tes
 | 2026-11-19 | open | Set the growth strategy: how access is gated and widened while one person runs and supports the product | [details](busy-beetle/business-model.md) |
 | 2026-11-19 | open | Write the business model and market positioning wiki page from the settled answers | [details](busy-beetle/business-model.md) |
 | 2026-11-13 | in-progress | Compare business models against the product principles and the cost to serve | [details](busy-beetle/business-model.md) |
-| 2026-11-13 | open | Price the annual plan and the trip pass, and define the trip pass | [details](busy-beetle/business-model.md) |
-| 2026-11-13 | open | Decide how many demo phrasebooks ship | [details](busy-beetle/business-model.md) |
-| 2026-11-13 | open | Decide whether paid plans need their own fair-use cap | [details](busy-beetle/business-model.md) |
+| 2026-12-06 | open | Decide which essentials phrasebooks ship and how they are made | [details](busy-beetle/business-model.md) |
 | 2026-11-13 | open | Decide whether to measure production cost for more languages (Chinese, Czech, Ukrainian, more Japanese) | [details](busy-beetle/business-model.md) |
 | 2026-11-13 | open | Log the chosen business model in decisions | [details](busy-beetle/business-model.md) |
+| 2026-12-06 | done | ~~Decide whether paid plans need their own fair-use cap~~ | [details](busy-beetle/business-model.md) |
+| 2026-12-06 | done | ~~Price the week, month and year subscriptions~~ | [details](busy-beetle/business-model.md) |
 | 2026-11-19 | done | ~~Define the target user and the market position against translation-style AI competitors~~ | [details](busy-beetle/business-model.md) |
 | 2026-11-13 | done | ~~Measure the cost to serve per phrasebook and per user~~ | [details](busy-beetle/business-model.md) |
 
@@ -101,3 +105,5 @@ The launch after Antsy Aphid, which ships the web app to the owner's trusted tes
 | 2026-12-02 | open | Optional: /context flags safety-related situations, and web creation shows a safety notice for them | [details](busy-beetle/context-safety-flag.md) |
 
 ## Notes
+
+- 2026-12-06: business model redrafted: native apps first with no login, a personalized but truncated preview of 3 phrasebooks, free essentials phrasebooks, and week, month and year subscriptions after which content stays in an archive view ([draft decision](busy-beetle/business-model.md#draft-decision-2026-12-06)). Not yet adopted.

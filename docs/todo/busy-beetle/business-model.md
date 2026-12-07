@@ -3,7 +3,7 @@ kind: record
 status: current
 summary: "Settle the business model and market positioning in ordered discussion steps: target user and competitive position, web and iOS, reach and beta recruitment, growth, then pricing against the measured cost to serve."
 sources: [scripts/cost-report.mjs, api/src/pricing.js]
-verified: 2026-11-27
+verified: 2026-12-06
 ---
 
 # Business model and market positioning
@@ -75,7 +75,13 @@ Read from platform documentation, legal commentary and vendor guides on 2026-11-
 - **React Native** would replace the web app rather than sit beside it: the web app is plain TypeScript with three runtime dependencies (`web/app/package.json`: the shared card schema, Dexie and Firebase) and its own pane and gesture code. It runs against both stated preferences (few dependencies, native feel) and the drift problem it would solve exists only while two clients are maintained.
 - **Long-term native on three platforms** means three codebases for one person. The parity tools already in the repository are the shared card schema and versioned conformance fixtures ([beta delivery plan](../../proposals/beta-delivery-plan.md#native-ios-a-contract-and-storage-migration-before-polish)); the web app as reference implementation with native clients following it is the sequencing that matches them.
 - **Android needs no new codebase for the beta:** a Trusted Web Activity or a Chrome install serves the three or four Android users, and a native Android app can follow on evidence. The App Store's revenue share argues for native iOS eventually, not for blocking the Android beta on it.
-- **The free trial is the creation flow** (owner clarification, 2026-11-20): suggested seeds enter the normal creation flow, `/context` and `/phrasebook` answer from the server cache, and the learner saves the phrasebook for the options chosen ([step 5](#step-5-business-model-and-pricing)). So every client that ships needs the creation flow; a client limited to browsing and review would lack the free experience. A web trial still saves to local storage, so an iPhone learner who later adds the app to the Home Screen starts empty, but rebuilding a preset phrasebook costs no model calls because the same seed and options hit the cache; only stars are lost.
+- **The free trial is the creation flow:** every client that ships needs it, because the [draft model](#draft-decision-2026-12-06) gives free users personalized previews, not browsing alone. The 2026-11-20 plan of cached preset seeds as the free experience was dropped on 2026-12-06.
+
+#### Owner direction (2026-12-06)
+
+- **Native apps first.** HatchPhrase will be discovered through the app stores, so the native experience gets the product focus. The web app gets no web-only product work (install flow, web payments, web trial) until its value is clear. It stays the reference implementation and the fastest test bench.
+- **No login.** The platform account carries identity: StoreKit 2 restores a purchase on the learner's devices through their Apple ID, and Play Billing does the same through the Google account. The library stays on the device. A native app's storage is not evicted the way Safari's is, and the device backup covers it.
+- **Still open:** Android as a Trusted Web Activity (the web app in a Play listing) or a later native app. Three of the first five users are on Android.
 
 ### Step 3: Reach and beta recruitment
 
@@ -99,11 +105,96 @@ The owner runs and supports the product alone and wants a manageable growth rate
 Uses the step 1 audience's willingness to pay, the step 2 fee mix and the step 4 gating. The beta delivery plan keeps payments out of the invited beta.
 
 - **Questions:** Does Antsy Aphid charge at all, or launch free to a gated group with pricing later? Which model wins against the principles and the margins below? Does the cost model's split of 80% trip-prep users and 20% ongoing learners hold for the step 1 user, whose encounters may recur (visits, classes)? The owner's questions of 2026-11-13: what the annual plan and the trip pass cost, and whether a trip pass is a fixed 30 days or a set number of phrasebooks; how many demo phrasebooks ship (one per language, or several situations per language); whether paid plans need their own fair-use cap or the anonymous limits from [API protection](../antsy-aphid/api-protection.md) suffice; whether to generate more production phrasebooks (Chinese, Czech, Ukrainian, more Japanese; about $0.03–0.06 each) to firm up per-language cost, since the measured sample has none in Chinese, Czech or Ukrainian.
-- **Owner inputs (2026-11-20):** charge only for the value received, avoiding subscription fatigue and hidden fees, even at some short-term cost ([step 2 input](#owner-input-2026-11-20)). Cache `/context` and `/phrasebook` responses, filled as requests arrive rather than pre-generated. The planned free experience: (1) suggested seeds shown by the app (2) enter the creation flow, where `/context` returns the cached questions and checklist, and (3) the chosen options return the cached phrasebook. The free tier accepts no learner text: only displayed seeds, and no free-text Other answer. The paid tier allows personalized seeds and creation. The brief's "no server-held phrasebook" rule is about the learner's library, a phrasebook stored and associated with a learner; caching anonymous API responses to cut cost is a separate matter.
-- **Cache facts (verified in code, 2026-11-20):** the web client requests `/phrasebook` speculatively with every checklist label, ticked or not (`ensurePhrasebookRequest` in `web/app/src/components/creation-panel.ts`), and keeps only the ticked topics when it saves (`selectedIndexes` passed to `persistPhrasebook`). The API generates one topic per checklist entry with the other entries as `otherTopics` (`generationTasks` in `api/src/phrasebook/index.js`). Ticking topics therefore never changes a request: given a cached `/context` reply, the `/phrasebook` key is seed, language, ability and answers. Questions have 2–5 fixed options each ([POST /context](../../api/context.md)), so one preset seed has at most 3 abilities × 5⁵ answer combinations per language; filling on request pays only for combinations learners choose. The web flow ends every question with a free-text Other ([guided creation](../../design.md#guided-creation)), which the free path hides. Related: the backlog's [preset packs](../backlog/preset-packs.md) and the demo phrasebooks above.
+- **Owner inputs (2026-11-20):** cache `/context` and `/phrasebook` responses, filled as requests arrive rather than pre-generated. The brief's "no server-held phrasebook" rule is about the learner's library, a phrasebook stored and associated with a learner; caching anonymous API responses to cut cost is a separate matter. The 2026-11-20 free experience built on cached seeds, and the wish to avoid subscriptions, were replaced on 2026-12-06 by the [draft decision](#draft-decision-2026-12-06).
+- **Cache facts (verified in code, 2026-11-20):** the web client requests `/phrasebook` speculatively with every checklist label, ticked or not (`ensurePhrasebookRequest` in `web/app/src/components/creation-panel.ts`), and keeps only the ticked topics when it saves (`selectedIndexes` passed to `persistPhrasebook`). The API generates one topic per checklist entry with the other entries as `otherTopics` (`generationTasks` in `api/src/phrasebook/index.js`). Ticking topics therefore never changes a request: given a cached `/context` reply, the `/phrasebook` key is seed, language, ability and answers. Questions have 2–5 fixed options each ([POST /context](../../api/context.md)), so one preset seed has at most 3 abilities × 5⁵ answer combinations per language; filling on request pays only for combinations learners choose. The web flow ends every question with a free-text Other ([guided creation](../../design.md#guided-creation)), Related: the backlog's [preset packs](../backlog/preset-packs.md) and the [essentials phrasebooks](#draft-decision-2026-12-06).
 - **Open: caching learner-written seeds (paid tier).** The owner's idea: embed learner-entered content and count a cache hit within a similarity threshold. To settle: what counts as close enough when small differences change the content (a peanut versus a tree-nut allergy, see [contexts that need care](../../business.md#contexts-that-need-care)); whether answers, including free-text Other, join the comparison; whether a hit should also require the same `/context` reply, since the answers are keyed to its questions; and that storing learner text and embeddings server-side must be covered by the [privacy policy](../antsy-aphid/privacy.md).
 - **Research:** pricing and free tiers of the competitors on [business model and positioning](../../business.md#competitors) (Lokee already sells trip passes: $5.99 for 7 days, $14.99 for 30 days); a re-run of `node scripts/cost-report.mjs` on current production usage.
 - **Output:** the page's business model section, with the cost to serve moved there from this record; a decision row for the chosen model.
+
+#### Draft decision (2026-12-06)
+
+Drafted from the owner's discussion on 2026-12-06; not yet adopted. The owner changed position on subscriptions after the work put into prompt refinement and into how learners engage with content over time.
+
+- **Principle:** the generated phrasebook is the immediate value; the experience of using it is the ongoing value. A learner who stops paying keeps the immediate value and loses the ongoing value. Every feature is placed by one test: is it output or experience?
+- **What a subscription sells:** the way of engaging with the content (cards, stars, breakdowns, review, audio, topics and groupings) and its continued improvement, plus generation. That matches Apple's rule that auto-renewing subscriptions give ongoing value (guideline 3.1.2(a)).
+- **Wording:** the app prepares a phrasebook for the learner's situation; the learner does not "create" it. The paywall states the split plainly, for example "Your phrasebooks stay yours. Audio, stars, review and breakdowns come with a subscription."
+
+**States**
+
+| State | Content | Experience |
+|---|---|---|
+| Preview, during the trial | Truncated: every topic and group title, the first 3 cards of each group | Full: cards, stars, breakdowns, review, audio |
+| Preview, trial over, never paid | Truncated | Archive view |
+| Subscribed | Full | Full |
+| Lapsed | Full for phrasebooks made or unlocked while subscribed | Archive view |
+| Essentials phrasebook | Full | The learner's current state |
+
+- **Preview:** the full personalized creation flow, limited to 3 phrasebooks, because a learner may need two attempts to find a phrasing that works. A preview is a demo of the personalization, not preparation for the encounter, and the store listing, the locked cards and a counter ("2 of 3 previews left") all say "preview". Each group shows its first 3 cards; they need no special selection, because learners scan a phrasebook by its English groups first. In Likely exchanges and the example conversation, the first group shows its first 3 cards, and every other group is collapsed and cannot be opened.
+- **Unlock:** every preview is generated in full and stored on the device, so paying unlocks it at once, with no new generation.
+- **Trial:** one week from the first generation, as the app's own preview, not Apple's free-trial offer, which would give full content. Trials of 5 to 9 days are the most common length in Education apps ([pricing research](#pricing-research-2026-12-06)).
+- **Archive view:** a plain nested list, topics then groups then words and phrases, with no cards. No audio, no breakdowns, no adding or removing stars. A starred item shows a ★. Pronunciation is a separate line, not ruby, so Japanese and Chinese stay readable. Exchanges and the example conversation follow the same nested list as Words. Words and Chunks starred from breakdowns go into a "Breakdown" topic at the end of the phrasebook. The layout adds friction to export but does not prevent it, since screenshots and an LLM can copy it, so no engineering goes into copy protection. Text selection and system speech (VoiceOver, Speak Screen) stay available for accessibility.
+- **Content and stars are always kept.** Breakdown analysis is not kept after a lapse.
+- **Audio is a paid feature.** It is on-device speech today; server-generated audio, for regional variants, is a future idea.
+- **Essentials phrasebooks:** free, cached generic phrasebooks of essential travel phrases per language and ability, made once by the owner. One is offered after the learner's first phrasebook in that language, because the language and ability are then known and adding it takes one tap with no creation flow. Spanish variants are related ([backlog](../backlog/spanish-variants.md)).
+- **Subscriptions:** one auto-renewing subscription group with week, month and year durations and the same features, at $4.99 a week, $9.99 a month and $29.99 a year for the first release (owner decision, 2026-12-06). The week serves travel: a trip-prep learner can buy one week, prepare, and keep the content in the archive view. The month adds audio and review through the trip. The year serves ongoing learners, the educational use the owner intends for the mid to long term. Start strict with one structure, and add others later (a pass, lifetime, regional prices, a higher tier for future features such as reading and listening stories) on evidence.
+- **Prices follow what the app does now, not the roadmap.** A later rise applies to new subscribers only: App Store Connect can keep existing subscribers at their price, so early users keep theirs. The Education yearly median, $44.99, is where the yearly price can go as educational features land ([pricing research](#pricing-research-2026-12-06)).
+- **Renewal transparency:** the paywall states the renewal period and price. The app schedules a local notification about a day before each renewal, using the renewal date that StoreKit 2 gives it, with a button to Apple's manage-subscription sheet; when notifications are off, an in-app banner shows near the renewal date. With these reminders the owner accepts a weekly auto-renewing subscription.
+- **Fair-use cap:** 7 phrasebook generations in any rolling 7 days, stated on the paywall. A rolling window also bounds bursts: no more than 7 in one day. See [options under comparison](#options-under-comparison) for what it means for the yearly price.
+- **Server limits:** the preview count lives on the device. A reinstall resets it, but a reinstall also deletes the library, and preview content stays hidden until payment, so there is little reason to farm previews. The per-caller daily allowance in [API protection](../../api-design.md#api-protection) stays the server's limit against abuse.
+- **App Store categories:** Education as the primary category, Travel as the secondary. The owner positions HatchPhrase as an educational tool for the mid to long term, with travel as a valid shorter use.
+- **No content export or import:** the web app's JSON export and import are removed ([todo](remove-json-export-import.md)); the native iOS app already has none.
+- **Refunds:** an Apple refund revokes the transaction, and the client then treats the refunded period as never paid: content made in it goes back to preview, unlike a lapse.
+- **Abuse policy:** prevent basic abuse; do not plan for sophisticated abuse at the first launch. The fair-use cap is enforced at least on the client, and the server detects abuse rather than enforcing subscription limits. The per-caller daily allowance in [API protection](../../api-design.md#api-protection) stays the server's hard limit; it is to be raised with Busy Beetle from 300 to 1000 weight units, about 3 to 12 six-topic phrasebooks a day, so the fair-use cap's 7 in one day fit with room for breakdowns ([todo](caller-daily-allowance.md)). It is one pool shared by all routes, each request weighted by its route.
+- **Breakdowns:** about 40% of a phrasebook's all-in cost. Limited to 100 new breakdowns in any rolling 7 days, enforced on the client (owner decision, 2026-12-06): a pool rather than a per-phrasebook limit, so an ongoing learner can spend it on one phrasebook. Reopening a cached breakdown does not count; Regenerate does. At the cap a week of breakdowns costs about $0.42.
+- **To measure:** how often learners make a second or third phrasebook on the same situation, and why, which shows creation quality, not only trial behavior; the plan mix, since a mostly weekly mix makes HatchPhrase a travel product in practice; and paywall conversion before and after a price change.
+
+**Open questions in the draft**
+
+- After a refund, whether content made before the refunded period keeps its archive access.
+
+**Future idea: two tiers** (owner, 2026-12-06; not for the first release)
+
+- Casual and intensive tiers, each with week, month and year, so that reaching the weekly generation cap (or a future breakdown limit) is a moment to offer the next tier. App Store subscription groups support levels: an upgrade to a higher level takes effect at once.
+- A limit that leads to an offer must inform, not nag, to keep the [no pressure](../../brief.md#product-principles) principle.
+- A tier split changes what existing subscribers have, so it needs a plan for them, such as moving them to the tier that matches what they have.
+
+#### Pricing research (2026-12-06)
+
+US App Store in-app purchase lists and vendor sites, read on 2026-12-06. The App Store shows at most 10 purchases per app, often without durations, so a duration is given only where the name states it. Nothing was bought or tried.
+
+| Group | App | Prices seen |
+|---|---|---|
+| Travel phrases, curated | [Lokee](https://www.lokeeapp.com/) | Passes: $5.99 for 7 days, $14.99 for 30 days, $33.99 lifetime |
+| | Travel Phrasebook: Offline Japanese, Chinese & Thai | $3.99 weekly, $4.99 monthly, $14.99 yearly, $9.99 lifetime |
+| | SpeakEasy Japanese Phrasebook | $2.99 monthly, $8.99 annual, $19.99 lifetime |
+| | Arrive Japan | $19.99 one-month trip pass, $29.99 premium, $49.99 lifetime |
+| | Lingola Travel | $6.99 and $49.99 premium, durations not shown |
+| | SayLocal | $4.99 monthly (launch), $24.99 annual (launch), $49.99 annual |
+| | Falora | $6.99 monthly, $49.99 yearly |
+| | Travelwolf | Free, no in-app purchases |
+| Situation rehearsal | [Loquala](https://loquala.com/) | Free 10 minutes a week; $9.99 a month or $99.99 a year (60 minutes a month); $19.99 or $199.99 (200 minutes) |
+| AI conversation tutors | Praktika | $9.99 a month, $59.99 to $139.99 a year |
+| | Speak | $17.99 to $21.99 a month, $83.99 to $109.99 a year; Premium Plus $29.99 to $39.99 a month |
+| | Talkpal | $19.99 a month, $49.99 for 3 months, $119.99 a year |
+| | Langua | $19.99 to $29.99 a month, $149.99 to $199.99 a year |
+| Course apps | Duolingo (Super) | $9.99 to $12.99, and $79.99 to $119.99, durations not shown |
+| | Babbel | $17.99 a month, $45.99 for 3 months, $89.99 to $107.99 a year |
+| | Memrise | $61.99 a year, $329.99 lifetime |
+| | Mondly | $14.90 to $15.90 a month, $74.90 a year |
+| | Pimsleur | $19.99 to $20.99 a month, $131.99 to $164.99 a year |
+
+Market benchmarks from RevenueCat's [State of Subscription Apps 2026](https://www.revenuecat.com/state-of-subscription-apps/), across all categories unless stated:
+
+- **Common prices:** weekly most often $5 (top percentile $10), monthly $10 (median $8), yearly $30 (median $34.80).
+- **By category:** Education has the highest yearly median, $44.99, and a $9.99 monthly median; Travel is the lowest at every duration, with a $20 yearly median.
+- **Plan mix:** Education and Travel sell mostly yearly plans (59–66%); Travel's weekly share is 18%. Weekly plans rarely bring more than 30% of a category's revenue, except in Gaming.
+- **Trials:** half of Education trials last 5 to 9 days, with a median trial-to-paid rate of 37.4% for that length, against 25.5% for 4 days or less.
+
+Analysis:
+
+- **Where HatchPhrase sits:** above curated phrasebooks, which sell fixed content for $15–35 a year or lifetime, and below AI tutors, which sell open conversation for $60–200 a year. Its App Store category (Education or Travel) changes which benchmark buyers compare it with.
+- **The week is the trip-prep purchase.** Generation comes in a burst and the archive view keeps the content, so a trip-prep learner can buy one week, prepare and let it lapse. The week price is therefore the main price for the 80% of trip-prep users. The month adds audio and review through the trip itself. The year is for ongoing learners.
+- **The chosen prices ($4.99, $9.99, $29.99):** the week matches Lokee's $5.99 7-day pass and the Travel weekly median. The month is the median for both Education and Travel. The year is the market's most common yearly price, about three months of the monthly plan, and below the about $42 needed to break even for a learner at the fair-use cap ([options under comparison](#options-under-comparison)). Example prices of $10, $12.50 and $25, also discussed, put the week at the market's top percentile.
 
 ### Step 6: Publish and retire
 
@@ -138,16 +229,14 @@ Measured 2026-11-13 from 3 production phrasebooks (2 Spanish, 1 Japanese, 6 topi
 
 ## Options under comparison
 
-Free tier being modeled: static demo phrasebooks only, with breakdowns pre-generated, so a free user costs nothing per use. Owner rationale (2026-11-13): a phrasebook is rich enough that one free creation may satisfy a user and remove the reason to subscribe. Pre-generating one demo costs about $0.85 once (creation plus breakdowns for about 190 phrases).
+The structure of the [draft decision](#draft-decision-2026-12-06), at the first-release prices the owner chose on 2026-12-06. All purchases go through the stores at 15%: the App Store Small Business Program rate, and Google's service fee plus billing fee for subscriptions from 2026-06-30 ([research brief](#research-brief-2026-11-20)). Model cost uses $0.098 per phrasebook with 10 breakdowns from the [cost to serve](#cost-to-serve). "Typical" is the owner's 5 phrasebooks per active month; "at the cap" is 7 phrasebooks every 7 days.
 
-Paid structures, at $4.99 monthly. The annual and trip-pass prices are placeholders the owner has not set. Fees assume 70% of purchases through iOS in-app purchase at the 15% App Store Small Business Program rate (30% without enrollment) and 30% through Stripe at 2.9% + $0.30. There is no fair-use cap.
+| Plan | Price | Fee | Net | Model cost, typical | Model cost, at the cap | Margin at the cap |
+|---|---|---|---|---|---|---|
+| Week | $4.99 | $0.75 | $4.24 | $0.49 | $0.69 | $3.55 |
+| Month | $9.99 | $1.50 | $8.49 | $0.49 | $2.94 (30 phrasebooks) | $5.55 |
+| Year | $29.99 | $4.50 | $25.49 | $0.49 (trip user) to $5.88 (ongoing) | $35.67 (364 phrasebooks) | −$10.18 |
 
-| Plan | Price | Blended fee | Net | Model cost | Margin |
-|---|---|---|---|---|---|
-| Monthly subscription | $4.99 / month | $0.66 | $4.33 | $0.49 per active month | $3.84 per active month |
-| Annual subscription | $29.99 / year (placeholder) | $3.50 | $26.49 | $0.49 (trip user) to $5.88 (ongoing) | $20.61–26.00 |
-| Trip pass, 30 days | $7.99 (placeholder) | $1.00 | $6.99 | $0.49 | $6.50 |
-
-- Payment fees exceed a month of model cost, so margin depends on price, fees and conversion rather than serving cost.
-- A monthly subscriber breaks even at about 44 phrasebooks a month.
-- Trip-prep users are 80% of the base, and a monthly subscription is likely to be cancelled after the trip, which makes it equivalent to a one-month purchase at $4.99.
+- Only the yearly plan can lose money, and only for a learner who uses the full cap all year. It breaks even at the cap at about $42 a year. Pricing follows the average subscriber; the cap bounds the worst case at about $10 a year at $29.99.
+- The free preview costs about $0.17 for 3 phrasebooks, plus breakdowns of the visible cards. Essentials cost about $0.85 each once, breakdowns included: 5 languages × 3 abilities is about $13.
+- Payment fees still exceed a month of typical model cost, so margin depends on price and conversion more than on serving cost.
