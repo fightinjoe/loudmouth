@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: HatchPhrase API architecture, endpoint table, shared contract conventions, failure levels, trust boundaries and API protection.
 sources: [api/src/index.js, api/src/server.js, api/src/protection/body.js, api/src/llm-config.js, api/src/pricing.js, api/src/schema/index.ts, api/config/api-gateway.yaml, api/src/protection/identity.js, api/src/protection/policy.js, api/src/protection/ledger.js, api/src/protection/work.js, api/src/llms/bounds.js]
-verified: 2026-12-03
+verified: 2026-12-08
 ---
 
 # HatchPhrase API design

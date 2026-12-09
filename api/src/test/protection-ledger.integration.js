@@ -137,7 +137,7 @@ describe('Firestore protection ledger (real emulator transactions)', { concurren
     assert.deepEqual([day.reservedMicros, day.settledMicros], [0, 400]);
     const control = (await db.doc('protectionControl/current').get()).data();
     assert.deepEqual([control.activeReservationIds, control.activeLeases], [[], {}]);
-    const report = await ledger.status({ now: NOW + 100, monitor: true });
+    const report = await ledger.status({ now: NOW + 100 });
     assert.deepEqual([report.activeReservations, report.uncertainReservations, report.staleReservations], [0, 0, 0]);
   });
 
@@ -172,7 +172,7 @@ describe('Firestore protection ledger (real emulator transactions)', { concurren
     for (let i = 1; i <= 3; i += 1) filled.push(await clients[i].ledger.reserve(request(`within-${i}`, { now: within })));
     await assert.rejects(clients[4].ledger.reserve(request('within-blocked', { now: within })), error => error.code === 'GLOBAL_CAPACITY');
     const later = NOW + LEASE_MS + 1000;
-    const report = await clients[1].ledger.status({ now: later, monitor: true });
+    const report = await clients[1].ledger.status({ now: later });
     assert.deepEqual([report.activeReservations, report.staleReservations, report.dailyReservedMicros], [3, 1, 4000]);
     // After the lease no operator is needed: the slot is free and the admission settles the money.
     const next = await clients[5].ledger.reserve(request('after-lease', { now: later }));
@@ -344,16 +344,15 @@ describe('Firestore protection ledger (real emulator transactions)', { concurren
     assert.equal((await db.doc(`protectionCallers/${next.callerKey}`).get()).data().usedWeight, 10);
   });
 
-  test('monitor is read-only and emits bounded numeric status fields', async () => {
+  test('status is read-only, writes no log and reports bounded numeric fields', async () => {
     const entries = [];
-    const monitor = createLedger({ db, projectId, pricing, logger: entry => entries.push(entry), clock: () => NOW });
+    const operator = createLedger({ db, projectId, pricing, logger: entry => entries.push(entry), clock: () => NOW });
     const beforeState = (await db.doc('protectionControl/current').get()).data();
-    await monitor.status({ now: NOW, monitor: true });
+    const report = await operator.status({ now: NOW });
     assert.deepEqual((await db.doc('protectionControl/current').get()).data(), beforeState);
-    assert.equal(entries.length, 1);
-    assert.equal(entries[0].event, 'protection_monitor');
-    for (const field of ['dailyReservedMicros', 'dailySettledMicros', 'dailyLimitMicros', 'monthlyReservedMicros', 'monthlySettledMicros', 'monthlyLimitMicros', 'activeReservations', 'uncertainReservations', 'staleReservations', 'dailyUtilization', 'monthlyUtilization']) assert.equal(typeof entries[0][field], 'number');
-    assert.equal(JSON.stringify(entries).includes('callerKey'), false);
+    assert.equal(entries.length, 0);
+    for (const field of ['dailyReservedMicros', 'dailySettledMicros', 'dailyLimitMicros', 'monthlyReservedMicros', 'monthlySettledMicros', 'monthlyLimitMicros', 'activeReservations', 'uncertainReservations', 'staleReservations', 'dailyUtilization', 'monthlyUtilization']) assert.equal(typeof report[field], 'number');
+    assert.equal(JSON.stringify(report).includes('callerKey'), false);
   });
 
   test('a real emulator connection outage fails closed without provider work', { timeout: 30_000 }, async () => {

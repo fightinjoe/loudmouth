@@ -420,13 +420,18 @@ test('the logs phase checks concurrency per burst and the disconnected request a
     'Burst (one caller): at most 4 admitted requests ran at once', 'The disconnected request was admitted before the abort and settled after it, during its work']);
 });
 
-test('monitoring alerts on every settled expiry, retires the stale-capacity alert and the drill names the alert it forces', () => {
-  const { ALERTS, RETIRED_ALERTS } = require('../../scripts/provision-protection-monitoring');
+test('monitoring alerts on every settled expiry, reads budget use from the API logs and retires the monitor alerts', () => {
+  const { ALERTS, RETIRED_ALERTS, RETIRED_METRICS } = require('../../scripts/provision-protection-monitoring');
   const titles = ALERTS.map(([title]) => title);
   assert.ok(titles.includes('Expired reservation settled'));
-  assert.ok(titles.includes('Uncertain reservations'));
-  assert.deepEqual(RETIRED_ALERTS, ['Stale uncertain capacity']);
+  assert.deepEqual(RETIRED_ALERTS, ['Stale uncertain capacity', 'Uncertain reservations', 'Monitor missing']);
   assert.equal(titles.some(title => RETIRED_ALERTS.includes(title)), false);
+  assert.ok(RETIRED_METRICS.includes('protection_monitor_heartbeat'));
+  // No alert reads the retired minute monitor's events.
+  for (const [title, filter] of ALERTS) assert.doesNotMatch(filter, /protection_monitor/, title);
+  for (const title of ['Daily admission 50%', 'Daily admission 80%', 'Monthly admission 50%', 'Monthly admission 80%']) {
+    assert.match(ALERTS.find(([name]) => name === title)[1], /jsonPayload\.event="ledger_outcome" AND jsonPayload\.outcome="accepted" AND jsonPayload\.(daily|monthly)Utilization>=0\.[58]/);
+  }
   const [, filter] = ALERTS.find(([title]) => title === 'Expired reservation settled');
   assert.match(filter, /jsonPayload\.event="reservation_outcome" AND jsonPayload\.outcome="expired"/);
   // Sweep failures carry the ledger-failure code, so the ledger-failure alert covers them.

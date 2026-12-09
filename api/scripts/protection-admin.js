@@ -10,14 +10,12 @@ const apiRequire = createRequire(path.join(__dirname, '../src/package.json'));
 function parseArguments(argv) {
   const [command, ...rest] = argv;
   if (!['init', 'pause', 'resume', 'status', 'reconcile', 'clear-overshoot'].includes(command)) {
-    throw new Error('Use init, pause, resume, status [--monitor], reconcile --reservation ID --terminal-evidence TEXT [--known-cost-micros N], or clear-overshoot --evidence TEXT.');
+    throw new Error('Use init, pause, resume, status, reconcile --reservation ID --terminal-evidence TEXT [--known-cost-micros N], or clear-overshoot --evidence TEXT.');
   }
   const options = {};
   for (let i = 0; i < rest.length; i += 1) {
     const key = rest[i];
-    if (key === '--monitor' && command === 'status' && options.monitor === undefined) {
-      options.monitor = true;
-    } else if ((command === 'reconcile' && ['--reservation', '--terminal-evidence', '--known-cost-micros'].includes(key))
+    if ((command === 'reconcile' && ['--reservation', '--terminal-evidence', '--known-cost-micros'].includes(key))
       || (command === 'clear-overshoot' && key === '--evidence')) {
       if (Object.hasOwn(options, key) || !rest[i + 1] || rest[i + 1].startsWith('--')) throw new Error('Missing or repeated command argument.');
       options[key] = rest[++i];
@@ -64,8 +62,7 @@ async function main(argv = process.argv.slice(2), environment = process.env) {
         concurrencyReleased: result.concurrencyReleased, reservedMicros: result.reservedMicros, knownCostMicros: result.knownCostMicros,
         settledMicros: result.settledMicros ?? null, estimated: result.estimated === true };
     } else if (command === 'status') {
-      // Reservation IDs go to the operator only, never to the monitor log.
-      result = await ledger.status({ monitor: options.monitor === true, details: options.monitor !== true });
+      result = await ledger.status({ details: true });
     } else if (command === 'clear-overshoot') {
       const control = await ledger.clearOvershoot({ evidence: options['--evidence'] });
       result = { enabled: control.enabled, overshoot: control.overshoot, overshootClearedAt: control.overshootClearedAt };
@@ -76,7 +73,7 @@ async function main(argv = process.argv.slice(2), environment = process.env) {
         callerConcurrency: control.callerConcurrency, callerDailyWeight: control.callerDailyWeight,
         pricingVersion: control.pricingVersion, overshoot: control.overshoot === true };
     }
-    if (!options.monitor) console.log(JSON.stringify({ command, projectId, ...result }));
+    console.log(JSON.stringify({ command, projectId, ...result }));
   } finally {
     await db.terminate();
     await deleteApp(app);
@@ -85,9 +82,8 @@ async function main(argv = process.argv.slice(2), environment = process.env) {
 
 if (require.main === module) {
   main().catch(error => {
-    const monitor = process.argv.includes('--monitor');
     // SDK errors may contain credentials or infrastructure detail; emit categories only.
-    console.error(JSON.stringify({ event: monitor ? 'protection_monitor_failure' : 'protection_admin_failure',
+    console.error(JSON.stringify({ event: 'protection_admin_failure',
       code: error.code && /^[A-Z_]+$/.test(error.code) ? error.code : 'OPERATOR_COMMAND_FAILED',
       // Ledger messages are fixed text that never echoes operator input.
       ...(error instanceof ProtectionError ? { error: error.message } : {}),

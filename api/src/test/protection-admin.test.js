@@ -17,6 +17,8 @@ test('reconcile and status keep their arguments', () => {
   assert.deepEqual(parseArguments(['reconcile', '--reservation', 'id-1', '--terminal-evidence', 'Provider log shows the end.']).options,
     { '--reservation': 'id-1', '--terminal-evidence': 'Provider log shows the end.' });
   assert.throws(() => parseArguments(['reconcile', '--reservation', 'id-1', '--evidence', 'text']), /Unsupported/);
-  assert.deepEqual(parseArguments(['status', '--monitor']), { command: 'status', options: { monitor: true } });
+  assert.deepEqual(parseArguments(['status']), { command: 'status', options: {} });
+  // The minute monitor was retired on 2026-12-08: the API logs budget use on each admission.
+  assert.throws(() => parseArguments(['status', '--monitor']), /Unsupported/);
   assert.throws(() => parseArguments(['reset']), /Use init/);
 });

@@ -3,7 +3,7 @@ kind: guide
 status: current
 summary: "HatchPhrase API operations: diagnostics, model selection, implementation map, local development, tests and evals, and adding a provider."
 sources: [api/src/index.js, api/src/server.js, api/src/protection/ledger.js, api/src/log.js, api/src/test/log-hygiene.test.js, api/src/llm-config.js, api/src/llms/openrouter.js, api/src/dev.js, api/dev/local-protection.js, api/src/package.json, api/.env.example, api/evals/scripts/eval-adversarial.js, scripts/generation-report.mjs, scripts/cost-report.mjs, scripts/lib/log-events.mjs, api/src/protection/identity.js, api/scripts/deployment-config.js]
-verified: 2026-12-04
+verified: 2026-12-08
 ---
 
 # HatchPhrase API operations
@@ -18,7 +18,7 @@ Every structured event goes through `api/src/log.js` as one JSON line with a Clo
 
 Events carry no content: no learner text (seeds, answers, phrases), no provider output, no error messages or stacks, and no tokens. Messages from parsers and provider SDKs can quote the reply or the request, so they are never logged ([decision](../decisions/2026-11-30-content-free-api-logs.md)). Events carry sizes and fixed fields instead: `seedLength` on `context_ok`, `context_clamped` and `phrasebook_ok`; `rawBytes` on `validation_error`; `sections` (the unusable section names) on a `/phrasebook` English `validation_error`; and, from `errorFields` in `api/src/log.js`, `errorKind` (`invalid_json`, `schema`, `incomplete`, `unusable_sections`, `timeout`, `cancelled`, `rate_limited` or `provider_error`), `errorName` (the error class), `status` and `providerCode`. A name or code that does not look like an identifier is dropped. `request_invalid` carries only the route and failure level; the router logs the same rejection as `admission_outcome` before the handler runs. No setting turns content logging on. `api/src/test/log-hygiene.test.js` puts a canary in the seed, the replies and the provider errors of every route and fails when a log line contains it or an event has a content field.
 
-The router logs one `admission_outcome` per request: `accepted` with the caller's platform, `rejected` with its `code` and status, or `provider_failed`, each with the route and duration. Rejections with 401 or 403 are logged for 1% of requests and marked `sampled`, so counts built on them are estimates. The ledger logs `ledger_outcome` for each admission decision and `reservation_outcome` for each settlement, both with the `reservationId`; every `ADMISSION_UNAVAILABLE` rejection carries the ID. A reservation that can still have committed (a timeout or client failure) is then abandoned: `reservation_outcome` with `abandoned` and `admission` `released` (it had committed) or `prevented` (a late commit now fails), or `abandon_failed` with code `ADMISSION_UNAVAILABLE`. The `durationMs` of `ledger_outcome` ends at the admission decision; the `durationMs` of `admission_outcome` also includes the abandon step. A settlement logs `reservation_outcome` with `settled`, `reservedMicros`, `knownCostMicros` (the known part), `estimatedMicros` (the bounds charged for attempts with an unknown bill), `settledMicros` (their sum), `estimated`, `overshoot` and `at` (the ledger's clock in milliseconds; the accepted `ledger_outcome` carries it too, so the acceptance run can measure how many requests ran at once). A settlement that fails logs `settlement_failed` with the `reservationId` and status `active`: the reservation stays active until its lease ends. An admission that settles a reservation whose lease ended logs `expired` (with `estimated: true` and the full reserve), and one that cannot logs `expire_failed` with code `ADMISSION_UNAVAILABLE`. The operator uses these IDs to [recover a stuck reservation](deployment.md#recovering-a-stuck-reservation). The monitor job logs `protection_monitor` ([monitoring](environment-setup.md#monitoring-alerts-and-invoice-budget)).
+The router logs one `admission_outcome` per request: `accepted` with the caller's platform, `rejected` with its `code` and status, or `provider_failed`, each with the route and duration. Rejections with 401 or 403 are logged for 1% of requests and marked `sampled`, so counts built on them are estimates. The ledger logs `ledger_outcome` for each admission decision and `reservation_outcome` for each settlement, both with the `reservationId`; an accepted `ledger_outcome` also carries `dailyUtilization` and `monthlyUtilization`, the share of each ceiling used once its reserve is counted, which the [budget alerts](environment-setup.md#monitoring-alerts-and-invoice-budget) read; every `ADMISSION_UNAVAILABLE` rejection carries the ID. A reservation that can still have committed (a timeout or client failure) is then abandoned: `reservation_outcome` with `abandoned` and `admission` `released` (it had committed) or `prevented` (a late commit now fails), or `abandon_failed` with code `ADMISSION_UNAVAILABLE`. The `durationMs` of `ledger_outcome` ends at the admission decision; the `durationMs` of `admission_outcome` also includes the abandon step. A settlement logs `reservation_outcome` with `settled`, `reservedMicros`, `knownCostMicros` (the known part), `estimatedMicros` (the bounds charged for attempts with an unknown bill), `settledMicros` (their sum), `estimated`, `overshoot` and `at` (the ledger's clock in milliseconds; the accepted `ledger_outcome` carries it too, so the acceptance run can measure how many requests ran at once). A settlement that fails logs `settlement_failed` with the `reservationId` and status `active`: the reservation stays active until its lease ends. An admission that settles a reservation whose lease ended logs `expired` (with `estimated: true` and the full reserve), and one that cannot logs `expire_failed` with code `ADMISSION_UNAVAILABLE`. The operator uses these IDs to [recover a stuck reservation](deployment.md#recovering-a-stuck-reservation). The monitor job logs `protection_monitor` ([monitoring](environment-setup.md#monitoring-alerts-and-invoice-budget)).
 
 `node scripts/generation-report.mjs [--since 7d] [--project <id>]` summarizes production logs as Markdown: request outcomes and failure levels, per-topic English latency (p50/p90/p95, share under 3/6/10 s), attempts by provider, invalid replies by `errorKind`, retries and response flags by code and section. `--file <log>` reads local dev-server output instead (one JSON event per line; other lines are skipped).
 
@@ -44,8 +44,7 @@ api/
 ├── .env.example                    # variables `npm run dev` reads; copy to the ignored .env
 ├── .env.deploy.example             # operator settings for one deployed environment; copy to the ignored .env.staging/.env.production
 ├── config/
-│   ├── api-gateway.yaml            # API Gateway (Swagger 2.0) routes, Firebase JWT security, deadlines, wire schemas
-│   └── monitor.*                   # monitor job image: Dockerfile, Cloud Build config, upload ignore file
+│   └── api-gateway.yaml            # API Gateway (Swagger 2.0) routes, Firebase JWT security, deadlines, wire schemas
 ├── deploy.sh                       # Preflight, identities, secrets, private Cloud Run deploy, Firestore rules/TTL, gateway
 ├── dev/
 │   └── local-protection.js         # PROTECTION_ENV=local admission for the dev launcher; outside src, never deployed
@@ -56,7 +55,7 @@ api/
 │   ├── inventory-protection.js     # read-only exposure inventory
 │   ├── protection-admin.js         # operator CLI: init, pause, resume, status, reconcile, clear-overshoot
 │   ├── provision-environment.js    # creates a new environment's project, Firebase app, Firestore, reCAPTCHA key and App Check
-│   ├── provision-protection-monitoring.js
+│   ├── provision-protection-monitoring.js  # log bucket, metrics, alerts, dashboard and invoice budget
 │   ├── release.js                  # releases the checked-out commit: staging, then production
 │   └── verify-deployment.js        # read-only post-deployment checks
 ├── evals/
@@ -120,7 +119,7 @@ In this mode the launcher builds the router with `localProtection` from `api/dev
 
 Local mode cannot be enabled on a deployed service:
 
-- The module is outside `api/src`, the only tree `api/deploy.sh` uploads (`--source=./src`) and the monitor image copies, so no deployed artifact contains it.
+- The module is outside `api/src`, the only tree `api/deploy.sh` uploads (`--source=./src`), so no deployed artifact contains it.
 - The deployed entrypoint (`api/src/index.js`) never selects it: `loadProtectionConfig` accepts only `development`, `staging` and `production`, and answers 503 for any other value.
 - `api/scripts/deployment-config.js` accepts only `staging` and `production` and writes the runtime `PROTECTION_ENV` itself.
 - `localProtection` throws when `K_SERVICE` is set (Cloud Run) or `NODE_ENV` is `production`.

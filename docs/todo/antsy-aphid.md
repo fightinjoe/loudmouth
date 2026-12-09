@@ -16,13 +16,13 @@ The first public launch: everything that must be done before HatchPhrase is open
 | API + Server › Admission control | 11 | 6 | 0 | 8 |
 | API + Server › Robustness | 1 | 3 | 0 | 2 |
 | API + Server › Staging environment | 0 | 0 | 0 | 4 |
-| API + Server › Monitoring | 5 | 0 | 0 | 1 |
+| API + Server › Monitoring | 5 | 0 | 0 | 2 |
 | API + Server › Generation reliability | 1 | 0 | 0 | 4 |
 | Launch | 1 | 1 | 0 | 1 |
 | Product + legal › Privacy | 2 | 0 | 0 | 2 |
 | Product + legal › Name | 0 | 0 | 0 | 2 |
 | Product + legal › Sensitive contexts | 0 | 0 | 0 | 1 |
-| **Total** | **26** | **10** | **0** | **33** |
+| **Total** | **26** | **10** | **0** | **34** |
 
 ## Client
 
@@ -59,7 +59,7 @@ The first public launch: everything that must be done before HatchPhrase is open
 | 2026-12-01 | open | Verify provider prices again and redeploy both environments before the sessions start, so that the pricing verification (30 days, now ending about 2026-12-26) lasts past 2026-12-27 | [details](antsy-aphid/api-protection.md) |
 | 2026-11-30 | open | Accept the 2026-11-30 admission and server changes in protected staging: deploy without `--function`, settlement before the response, gateway size and gzip limits, route body limits against real clients, and the operator commands against real Firestore | [details](antsy-aphid/api-protection.md) |
 | 2026-11-17 | open | Add an npm script for the Firestore emulator ledger suite, re-run it on the merged code, and run the API tests in CI | [details](antsy-aphid/api-protection.md) |
-| 2026-11-17 | open | Audit housekeeping: pin `firebase-admin`, move the monitor image to Node 24, decide `allowScripts` for the Firebase packages | [details](antsy-aphid/api-protection.md) |
+| 2026-11-17 | open | Audit housekeeping: pin `firebase-admin`, decide `allowScripts` for the Firebase packages | [details](antsy-aphid/api-protection.md) |
 | 2026-11-17 | open | Review the pilot limits against the creation flow: shared dollar ceilings, global and per-caller concurrency, route weights and the per-caller daily allowance | [details](antsy-aphid/api-protection.md) |
 | 2026-11-17 | open | Compare the three provider calls admitted per topic per stage with observed retry rates (`llm_call` events) once protected staging has traffic | [details](antsy-aphid/api-protection.md) |
 | 2026-11-17 | open | Measure the real cost of a six-topic creation and replace the worst-case reserve estimate (bytes counted as tokens, full output cap, 1.25 margin) with a bound based on it | [details](antsy-aphid/api-protection.md) |
@@ -105,11 +105,12 @@ The first public launch: everything that must be done before HatchPhrase is open
 
 | Date | Status | Description | Details |
 |---|---|---|---|
-| 2026-11-17 | open | Alert on uncertain reservations and on pricing verification nearing its 30-day expiry | [details](antsy-aphid/monitoring.md) |
-| 2026-11-15 | open | Provision the admission monitor job, alerts and cloud-invoice budget alert, and confirm delivery to the notification channel | [details](antsy-aphid/monitoring.md) |
+| 2026-12-08 | open | Alert on pricing verification nearing its 30-day expiry | [details](antsy-aphid/monitoring.md) |
+| 2026-12-08 | open | Provision the admission alerts and cloud-invoice budget alert in production, provision staging again to delete the retired minute monitor, and confirm delivery to the notification channel | [details](antsy-aphid/monitoring.md) |
 | 2026-11-15 | open | Name the budget, privacy and incident owners | [details](antsy-aphid/monitoring.md) |
 | 2026-11-12 | open | Error-rate and spend alerts, fired in a test | [details](antsy-aphid/monitoring.md) |
 | 2026-11-12 | open | Budget caps or alerts in the OpenRouter and Google Cloud accounts | [details](antsy-aphid/monitoring.md) |
+| 2026-12-08 | done | ~~Log daily and monthly budget use with each accepted admission, point the 50% and 80% alerts at it and retire the minute monitor job~~ | [details](antsy-aphid/monitoring.md) |
 | 2026-12-02 | done | ~~Add 100% daily and monthly admission alerts to the monitoring provisioning, which defines 50% and 80% only~~ | [details](antsy-aphid/monitoring.md) |
 
 ### Generation reliability
@@ -163,6 +164,7 @@ Non-prompt API work that makes `/phrasebook` English generation (DeepSeek v4.1 F
 
 ## Notes
 
+- 2026-12-08: The owner retired the minute monitor job after the first week's staging bill showed it cost about $1.55 a day ([decision](../decisions/2026-12-08-retire-minute-monitor.md)). The API now logs budget use on each admission; the "Monitor missing" and "Uncertain reservations" alerts are gone. The staging scheduler is paused until monitoring is provisioned again.
 - 2026-12-03: The owner moved the UXR sessions one week, to 2026-12-13 through 2026-12-27, and approved a ledger change before the launch: settlement always releases concurrency, crashed reservations stop counting after their lease, unknown provider calls settle at a per-call bound without an operator, and the admission reserve is sized from the actual request. The first scripted staging run (2026-12-03) showed two provider timeouts holding half the global slots until a manual reconcile.
 - 2026-11-30: The owner chose a web-only launch to the first ten people by private link, with the owner alone deciding to stop generation; the iOS app and store listings are not part of Antsy Aphid. The launch supports the owner's 1:1 UXR sessions with trusted testers from 2026-12-06 to 2026-12-20, on the production URL, under a compatibility freeze. The [draft launch plan](../proposals/antsy-aphid-launch-plan.md) awaits approval; until then the coordinated-release policy of the 2026-11-15 note stands. The rows only the next launch needs moved to [Launch: Busy Beetle](busy-beetle.md) on 2026-12-01: the iOS and store rows and the business model, plus free-text abuse, the load and abuse test and dashboards.
 - 2026-11-15: The API protection baseline is in the repository, undeployed. The rows it implements are in progress until it is deployed and accepted in protected staging, and the provisioning, acceptance and release steps from its plan became rows. Its 2026-11-04 release policy (protected web and migrated native clients together, production generation paused until then) predates the 2026-11-13 web launch and awaits the owner's confirmation ([open questions](antsy-aphid/api-protection.md#open-questions)).

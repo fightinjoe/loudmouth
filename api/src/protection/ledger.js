@@ -201,9 +201,12 @@ function createLedger({ db, projectId, pricing = () => ({ valid: false }), clock
     const reservationRef = reservations.doc(reservationId);
     // Reservations whose lease expired, seen by the last transaction attempt; settled after acceptance.
     let expired = [];
+    // Share of the daily and monthly ceilings used once this reservation is counted, for the budget alerts.
+    let usage = {};
     try {
       const reservation = await transaction(async tx => {
         expired = [];
+        usage = {};
         const [controlSnap, daySnap, monthSnap, callerSnap, priorSnap] = await tx.getAll(
           controlRef, budgets.doc(window.dayKey), budgets.doc(window.monthKey), callerRef, reservationRef,
         );
@@ -242,6 +245,12 @@ function createLedger({ db, projectId, pricing = () => ({ valid: false }), clock
           const boundary = monthlyExceeded ? window.monthEnd : window.dayEnd;
           throw new ProtectionError('GLOBAL_BUDGET', 503, Math.max(1, Math.ceil((boundary - startedAt) / 1000)));
         }
+        // Only an admission raises spend: a settlement releases its reserve and charges at most that
+        // (more is an overshoot, which pauses admission), so the accepted log carries the peak use.
+        usage = {
+          dailyUtilization: (day.reservedMicros + day.settledMicros + workPlan.reserveMicros) / control.dailyLimitMicros,
+          monthlyUtilization: (month.reservedMicros + month.settledMicros + workPlan.reserveMicros) / control.monthlyLimitMicros,
+        };
         const leaseExpiresAt = startedAt + LEASE_MS;
         const record = {
           callerKey, route: path, weight: workPlan.weight, pricingVersion: workPlan.pricingVersion,
@@ -262,7 +271,7 @@ function createLedger({ db, projectId, pricing = () => ({ valid: false }), clock
           activeLeases: { ...controlLeases, [reservationId]: leaseExpiresAt } });
         return { ...workPlan, ...record, reservationId };
       });
-      emit({ event: 'ledger_outcome', route: path, outcome: 'accepted', reservationId, reservedMicros: workPlan.reserveMicros, at: clock(), durationMs: Math.max(0, clock() - startedAt) });
+      emit({ event: 'ledger_outcome', route: path, outcome: 'accepted', reservationId, reservedMicros: workPlan.reserveMicros, ...usage, at: clock(), durationMs: Math.max(0, clock() - startedAt) });
       await sweep(expired, startedAt);
       return reservation;
     } catch (error) {
@@ -569,8 +578,8 @@ function createLedger({ db, projectId, pricing = () => ({ valid: false }), clock
     };
   }
 
-  // `details` adds the open reservations for the operator CLI; the monitor log stays numeric.
-  async function status({ now, monitor = false, details = false } = {}) {
+  // Read-only operator view of the ledger; `details` adds the open reservations. It writes no log.
+  async function status({ now, details = false } = {}) {
     const at = timestamp(now);
     const window = windows(at);
     try {
@@ -592,7 +601,6 @@ function createLedger({ db, projectId, pricing = () => ({ valid: false }), clock
       const dailyLimitMicros = state.control?.dailyLimitMicros || 0;
       const monthlyLimitMicros = state.control?.monthlyLimitMicros || 0;
       const report = {
-        event: 'protection_monitor',
         enabled: Boolean(validControl(state.control) && state.control.enabled),
         pricingValid: price?.valid === true && price.expiresAt > at && price.pricingVersion === state.control?.pricingVersion,
         dailyReservedMicros: state.day.reservedMicros, dailySettledMicros: state.day.settledMicros, dailyLimitMicros,
@@ -610,7 +618,6 @@ function createLedger({ db, projectId, pricing = () => ({ valid: false }), clock
         oldestLeaseAgeSeconds: Math.max(0, ...state.active.map(record => record ? Math.floor((at - record.createdAt) / 1000) : 330)),
         overshoot: state.control?.overshoot === true,
       };
-      if (monitor) emit(report);
       if (!details) return report;
       const listed = new Map(state.activeIds.map((id, index) => [id, state.active[index]]));
       for (const [id, record] of state.open) if (!listed.has(id)) listed.set(id, record);
@@ -619,7 +626,6 @@ function createLedger({ db, projectId, pricing = () => ({ valid: false }), clock
       return { ...report, reservations: reservationsList.slice(0, STATUS_LIST_LIMIT),
         reservationsTruncated: reservationsList.length > STATUS_LIST_LIMIT || state.open.length > STATUS_LIST_LIMIT };
     } catch {
-      if (monitor) emit({ event: 'protection_monitor_failure', code: 'ADMISSION_UNAVAILABLE' });
       throw unavailable();
     }
   }

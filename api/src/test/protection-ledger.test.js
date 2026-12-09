@@ -389,10 +389,9 @@ test('status separates running and stale reservations and lists legacy uncertain
   assert.deepEqual([closed.status, closed.settledMicros, closed.estimated], ['settled', 1000, true]);
   assert.equal(control(db).uncertainReservationCount, 0);
 
-  await ledger.status({ now: NOW + LEASE_MS, monitor: true });
-  const monitor = logs.find(entry => entry.event === 'protection_monitor');
-  assert.equal('reservations' in monitor, false, 'The monitor log stays numeric');
-  assert.equal(JSON.stringify(monitor).includes(stale.reservationId), false);
+  const before = logs.length;
+  await ledger.status({ now: NOW + LEASE_MS });
+  assert.equal(logs.length, before, 'status writes no log');
 });
 
 test('an expiry sweep that fails is logged as a ledger failure and does not refuse the admission', async () => {
@@ -418,4 +417,26 @@ test('settlement log events carry the reservation ID', async () => {
   assert.equal(logs.find(entry => entry.event === 'reservation_outcome').reservationId, reservation.reservationId);
   await assert.rejects(ledger.settle({ reservationId: 'missing-reservation', attempts: complete(10), now: NOW + 10 }), { code: 'ADMISSION_UNAVAILABLE' });
   assert.deepEqual(logs.at(-1), { event: 'reservation_outcome', outcome: 'ADMISSION_UNAVAILABLE', reservationId: 'missing-reservation' });
+});
+
+test('an accepted admission logs the daily and monthly ceiling use including its own reserve', async () => {
+  const { db, ledger, logs } = await setup();
+  // Earlier spend this day and month: 4.0 of the 10 dollars a day and 99 of the 200 a month.
+  db.write('protectionBudgets/day-2026-11-04', { reservedMicros: 0, settledMicros: 4_000_000 });
+  db.write('protectionBudgets/month-2026-11', { reservedMicros: 0, settledMicros: 99_000_000 });
+  const big = { ...plan, reserveMicros: 1_000_000 };
+  const first = await ledger.reserve(request('budget', { workPlan: big }));
+  const accepted = logs.filter(entry => entry.event === 'ledger_outcome' && entry.outcome === 'accepted');
+  assert.deepEqual([accepted[0].dailyUtilization, accepted[0].monthlyUtilization], [0.5, 0.5]);
+  // A settlement below the reserve lowers use; the next admission reports the new level.
+  await ledger.settle({ reservationId: first.reservationId, attempts: complete(0), now: NOW + 10 });
+  await ledger.reserve(request('budget', { workPlan: big }));
+  const second = logs.filter(entry => entry.event === 'ledger_outcome' && entry.outcome === 'accepted')[1];
+  assert.deepEqual([second.dailyUtilization, second.monthlyUtilization], [0.5, 0.5]);
+  // A rejection carries no utilization; the GLOBAL_BUDGET code is the 100% signal.
+  db.write('protectionBudgets/day-2026-11-04', { reservedMicros: 1_000_000, settledMicros: 9_000_000 });
+  await assert.rejects(ledger.reserve(request('budget-2', { workPlan: big })), { code: 'GLOBAL_BUDGET' });
+  const rejected = logs.at(-1);
+  assert.equal(rejected.code, 'GLOBAL_BUDGET');
+  assert.equal('dailyUtilization' in rejected, false);
 });
