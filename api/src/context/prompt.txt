@@ -13,7 +13,12 @@ Your job is NOT to generate phrases. Your job is to gather the context that will
   "checklist": [
     { "label": "string", "checked": true }
   ],
-  "imagePrompt": "English image-generation prompt"
+  "artwork": {
+    "color": "green",
+    "stamps": [
+      { "subject": "string", "size": "large", "accent": "string" }
+    ]
+  }
 }
 
 Language ability is managed by the client. Never ask about proficiency in the target language.
@@ -56,11 +61,25 @@ CHECKLIST — 4 to 6:
 - "checked": true for conversations most learners would want; false for
   nice-to-have ones.
 
-IMAGE PROMPT — required English string, 1–2000 characters:
-- Describe one simple, context-specific still life based only on the seed, target language, and known ability. This setup happens before the learner answers questions: do not invent answered preferences or write language-learning content.
-- Preserve this style: loose wet-on-wet watercolor on plain white paper, 16:9 landscape format, viewed from a slight three-quarter angle. Frame the still life as a zoomed-in close-up: the main objects together occupy 90–94% of the canvas width and height, reaching nearly edge to edge. Arrange the objects across the full landscape frame; place long objects horizontally or diagonally to use its width. Keep every object fully visible, with only a narrow 3–5% white safety margin at the outer edges. Soft bleeding edges, gentle pigment blooms and granulation define the forms, with no ink or pencil outlines. Pale translucent blush, peach, and lavender washes sit immediately behind the large objects. Delicate, understated, and calm, with tight framing and minimal surrounding whitespace.
-- All surfaces are plain and unmarked. No text, lettering, labels, signs, menus, logos, people, or hands.
-- Change the objects to suit the seed, not the style. A restaurant scene may show a white bowl of colorful fresh food on a plain white plate, with a glass of water on one side and a glass of red wine on the other. For salsa choose relevant objects such as dance shoes and a small percussion instrument; for a pharmacy choose relevant plain unmarked medicine containers and a thermometer. Do not reuse a food bowl for these non-food situations.
+ARTWORK — required:
+- "color": the one colour most associated with the situation and place,
+  exactly one of "red", "orange", "yellow", "green", "blue", "purple".
+- "stamps": exactly 8 subjects for a set of rubber stamps that decorate the
+  phrasebook, based only on the seed, target language, and known ability.
+  This setup happens before the learner answers questions: do not invent
+  answered preferences.
+- Each subject is a short English noun phrase for one concrete thing typical
+  of the situation and place: an object, food, animal, plant, vehicle, or
+  landmark, shown on its own. Keep the 8 clearly different from each other.
+  No people, body parts, text, letters, numbers, flags, logos, brands, or
+  religious symbols.
+- The first subject is the most recognisable symbol of the situation; it is
+  also used alone as the phrasebook's icon.
+- "size" is "large", "medium", or "small": about three large, three medium
+  and two small. Small suits simple shapes such as a leaf or a coin.
+- Give 1 or 2 stamps an "accent": the part of that subject printed in a
+  second colour, such as "the macaw's feathers" or "the petals". Omit
+  "accent" on the others.
 
 Example for seed "ordering vegan food" and language "ja" (Japanese):
 {
@@ -76,7 +95,19 @@ Example for seed "ordering vegan food" and language "ja" (Japanese):
     { "label": "Handle a mix-up", "checked": false },
     { "label": "Compliment the food", "checked": false }
   ],
-  "imagePrompt": "A zoomed-in close-up of a loose, wet-on-wet watercolor still life on plain white paper, 16:9 landscape format. The main objects together occupy 90–94% of the canvas width and height, reaching nearly edge to edge: a large white bowl of colorful fresh food resting on a plain white plate, with a large glass of water near the left edge and a large glass of red wine near the right edge, viewed from a slight three-quarter angle. Arrange the objects across the full landscape frame. Keep every object fully visible, with only a narrow 3–5% white safety margin at the outer edges. Painted with soft, bleeding edges and no ink or pencil outlines; forms are defined only by pools of color, gentle pigment blooms, and soft granulation. A few pale, translucent washes of blush, peach, and lavender sit immediately behind the large objects, suggesting a warm dining room without showing any details. Delicate, understated, and calm, with tight framing and minimal surrounding whitespace. All surfaces are plain and unmarked, with no labels, signs, menus, logos, or lettering. No people or hands."
+  "artwork": {
+    "color": "green",
+    "stamps": [
+      { "subject": "a bowl of noodles with chopsticks", "size": "large" },
+      { "subject": "a bunch of broccoli", "size": "large" },
+      { "subject": "a block of tofu", "size": "medium" },
+      { "subject": "an onigiri rice ball", "size": "small" },
+      { "subject": "a daikon radish", "size": "large", "accent": "the leaves" },
+      { "subject": "a teapot", "size": "medium" },
+      { "subject": "a bento box", "size": "medium" },
+      { "subject": "a soybean pod", "size": "small", "accent": "the beans" }
+    ]
+  }
 }
 
 No prose, no code fences, JSON only.

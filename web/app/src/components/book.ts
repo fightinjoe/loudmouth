@@ -1,19 +1,27 @@
-import type { Deck } from '../js/library-types';
+import type { Deck, DeckIllustration } from '../js/library-types';
 import { LANG_FLAGS, LANG_NAMES } from '../js/lang';
 import { escapeHTML } from '../js/utils';
+import { renderStampEmblem } from './stamp-art';
 
 export interface BookOptions {
   deck: Pick<Deck, 'id' | 'name' | 'lang' | 'illustration'>;
   subtitle: string;
 }
 
+/** The emblem stamp or a saved watercolor cover when ready; otherwise the frog paper fallback in CSS. */
+function renderThumbnail(illustration?: DeckIllustration): string {
+  if (illustration?.state !== 'ready') return '<span class="nav-book-thumbnail" aria-hidden="true"></span>';
+  if (illustration.kind === 'stamps') {
+    return `<span class="nav-book-thumbnail" data-artwork="stamps" aria-hidden="true">${renderStampEmblem(illustration)}</span>`;
+  }
+  return `<span class="nav-book-thumbnail" aria-hidden="true"><img class="nav-book-art" src="${escapeHTML(illustration.image.dataUrl)}" alt="" loading="lazy" decoding="async"></span>`;
+}
+
 /** One library shelf tile; its owner handles navigation and artwork errors. */
 export function renderBook({ deck, subtitle }: BookOptions): string {
-  const art = deck.illustration?.state === 'ready'
-    ? `<img class="nav-book-art" src="${escapeHTML(deck.illustration.image.dataUrl)}" alt="" loading="lazy" decoding="async">` : '';
   return `<button type="button" class="nav-book" data-action="nav/open-deck" data-deck-id="${escapeHTML(deck.id)}">
       <span class="nav-book-meta"><strong>${escapeHTML(deck.name)}</strong><small>${escapeHTML(LANG_FLAGS[deck.lang])} ${escapeHTML(LANG_NAMES[deck.lang])}</small><small>${escapeHTML(subtitle)}</small></span>
-      <span class="nav-book-thumbnail" aria-hidden="true">${art}</span>
+      ${renderThumbnail(deck.illustration)}
     </button>`;
 }
 

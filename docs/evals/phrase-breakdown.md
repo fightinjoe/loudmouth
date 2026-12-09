@@ -3,7 +3,7 @@ kind: guide
 status: current
 summary: "Phrase-breakdown prompt evaluation: the paid Node runner in api/evals, its fixtures, review workflow and priorities."
 sources: [api/evals/scripts/eval-phrase-breakdown.js, api/evals/fixtures/phrase-breakdown.json, api/src/phrase-breakdown/prompt.txt]
-verified: 2026-12-05
+verified: 2026-12-08
 ---
 
 # Phrase-breakdown evaluation methodology
@@ -30,9 +30,9 @@ node --env-file=api/.env api/evals/scripts/eval-phrase-breakdown.js \
 node --env-file=api/.env api/evals/scripts/eval-phrase-breakdown.js \
   --prompt=/tmp/phrase-breakdown-v2-candidate.txt --candidate-only --repetitions=3
 
-# One fixture; Luna uses the existing chatgpt registry key
+# One fixture with GPT-5.6 Luna through OpenRouter
 node --env-file=api/.env api/evals/scripts/eval-phrase-breakdown.js \
-  --case=ja-meat-fish --backend=chatgpt
+  --case=ja-meat-fish --openrouter-model=openai/gpt-5.6-luna
 
 # Any OpenRouter model, without a production adapter (eval only; default reasoning, no JSON mode)
 node --env-file=api/.env api/evals/scripts/eval-phrase-breakdown.js \

@@ -425,14 +425,14 @@ export function openCreationPanel(
     const request: ContextRequest = { controller };
     state.contextRequest = request;
     try {
-      const { questions, checklist, imagePrompt } = await getContext({
+      const { questions, checklist, artwork } = await getContext({
         seed: topic,
         language: lang,
         ...(rememberedAbility ? { ability: rememberedAbility } : {}),
         signal: controller.signal,
       });
       if (dismissed || state.contextRequest !== request) return;
-      state.illustrationTask = createIllustrationTask(imagePrompt, (deckId, illustration) => {
+      state.illustrationTask = createIllustrationTask(artwork, (deckId, illustration) => {
         if (!ownerDisposed) onIllustrationUpdated(deckId, illustration);
       });
       // This question is client-owned; model-provided options are never used.

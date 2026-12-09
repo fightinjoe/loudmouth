@@ -12,10 +12,8 @@
     "gcp-build": "npm run schema:build"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.39.0",
     "@google/genai": "^1.50.1",
     "firebase-admin": "^14.5.0",
-    "openai": "^4.85.0",
     "sharp": "0.35.5",
     "wanakana": "^5.3.1"
   },

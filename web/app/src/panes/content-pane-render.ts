@@ -15,17 +15,20 @@ import { renderCardRow } from "../components/card";
 import { icon } from "../components/icon";
 import { headerIconButton, headerSpacer, headerTitle, renderPaneHeader } from "../components/pane-header";
 import { renderPhrasebookTitle } from "../components/phrasebook-title";
+import { renderStampTile } from "../components/stamp-art";
 import type { ContentDeck } from "./content-pane";
 
 function isSystem(deck: ContentDeck): boolean {
   return "system" in deck && deck.system;
 }
 
-/** Generated cover art, or the static paper texture while none is ready. */
+/** The stamp lattice or a saved watercolor cover when ready; otherwise the static frog paper. */
 export function renderIllustration(illustration?: DeckIllustration): string {
-  const ready = illustration?.state === "ready";
-  const source = ready ? illustration.image.dataUrl : "/textbook/frogs.png";
-  return `<div class="textbook-pattern${ready ? " textbook-cover" : ""}" aria-hidden="true" style="background-image:url(&quot;${escapeHTML(source)}&quot;)"></div>`;
+  if (illustration?.state === "ready" && illustration.kind === "stamps") {
+    return `<div class="textbook-pattern textbook-stamps" aria-hidden="true">${renderStampTile(illustration)}</div>`;
+  }
+  const cover = illustration?.state === "ready" && illustration.kind === undefined ? illustration.image.dataUrl : null;
+  return `<div class="textbook-pattern${cover ? " textbook-cover" : ""}" aria-hidden="true" style="background-image:url(&quot;${escapeHTML(cover ?? "/textbook/frogs.png")}&quot;)"></div>`;
 }
 
 /** Language browsing retains every card type, without phrasebook star state. */

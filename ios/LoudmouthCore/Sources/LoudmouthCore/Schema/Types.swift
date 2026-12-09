@@ -414,9 +414,83 @@ public struct ChecklistItem: Hashable, Sendable {
 public struct ContextResponse: Hashable, Sendable {
     public var questions: [ContextQuestion]
     public var checklist: [ChecklistItem]
-    public var imagePrompt: String
+    public var artwork: ContextArtwork
     public var usage: Usage
 }
+
+public enum ArtworkColor: String, Codable, CaseIterable, Hashable, Sendable {
+    case red, orange, yellow, green, blue, purple
+}
+
+public enum StampSize: String, Codable, CaseIterable, Hashable, Sendable {
+    case large, medium, small
+}
+
+/// Stamps per sheet, drawn in two rows of four; the first is the emblem.
+public let stampCount = 8
+public let maxStampAccents = 2
+public let maxStampSubject = 120
+public let maxStampAccent = 60
+
+public struct StampSubject: Hashable, Sendable, Codable {
+    public var subject: String
+    public var size: StampSize
+    /// Omitted from the wire shape when nil.
+    public var accent: String?
+
+    public init(subject: String, size: StampSize, accent: String? = nil) {
+        self.subject = subject
+        self.size = size
+        self.accent = accent
+    }
+}
+
+/// Seed-based artwork plan from `/context`: the base colour and the stamps to draw.
+public struct ContextArtwork: Hashable, Sendable, Codable {
+    public var color: ArtworkColor
+    public var stamps: [StampSubject]
+
+    public init(color: ArtworkColor, stamps: [StampSubject]) {
+        self.color = color
+        self.stamps = stamps
+    }
+}
+
+public struct PhrasebookImageRequest: Hashable, Sendable, Codable {
+    public var stamps: [StampSubject]
+
+    public init(stamps: [StampSubject]) {
+        self.stamps = stamps
+    }
+}
+
+/// OKLCH: lightness 0–1, chroma, hue in degrees.
+public struct OklchColor: Hashable, Sendable {
+    public var l: Double
+    public var c: Double
+    public var h: Double
+
+    public init(l: Double, c: Double, h: Double) {
+        self.l = l
+        self.c = c
+        self.h = h
+    }
+}
+
+public struct ArtworkPaletteEntry: Hashable, Sendable {
+    public var base: OklchColor
+    public var accent: OklchColor
+}
+
+/// Rendering palette (`ARTWORK_PALETTE`). Each stamp's tint shifts only the base.
+public let artworkPalette: [ArtworkColor: ArtworkPaletteEntry] = [
+    .red: ArtworkPaletteEntry(base: OklchColor(l: 0.4781, c: 0.0829, h: 27), accent: OklchColor(l: 0.7333, c: 0.1283, h: 329.4)),
+    .orange: ArtworkPaletteEntry(base: OklchColor(l: 0.4781, c: 0.0829, h: 55), accent: OklchColor(l: 0.7333, c: 0.1283, h: 357.4)),
+    .yellow: ArtworkPaletteEntry(base: OklchColor(l: 0.4781, c: 0.0829, h: 100), accent: OklchColor(l: 0.7333, c: 0.1283, h: 42.4)),
+    .green: ArtworkPaletteEntry(base: OklchColor(l: 0.4781, c: 0.0829, h: 157.0585), accent: OklchColor(l: 0.7333, c: 0.1283, h: 99.4585)),
+    .blue: ArtworkPaletteEntry(base: OklchColor(l: 0.4781, c: 0.0829, h: 255), accent: OklchColor(l: 0.7333, c: 0.1248, h: 197.4)),
+    .purple: ArtworkPaletteEntry(base: OklchColor(l: 0.4781, c: 0.0829, h: 305), accent: OklchColor(l: 0.7333, c: 0.1283, h: 247.4)),
+]
 
 public struct PhrasebookImage: Hashable, Sendable, Codable {
     /// `data:image/png;base64,...`, validated against the image API bounds.
@@ -437,6 +511,137 @@ public struct PhrasebookImage: Hashable, Sendable, Codable {
         guard let comma = dataUrl.firstIndex(of: ",") else { return nil }
         return Data(base64Encoded: String(dataUrl[dataUrl.index(after: comma)...]))
     }
+}
+
+/// A position in the sprite, in sprite pixels.
+public struct SpriteSlot: Hashable, Sendable, Codable {
+    public var x: Int
+    public var y: Int
+
+    public init(x: Int, y: Int) {
+        self.x = x
+        self.y = y
+    }
+}
+
+/// Shift of a stamp's base colour: hue in degrees, OKLCH lightness.
+public struct StampTint: Hashable, Sendable, Codable {
+    public var hue: Double
+    public var lightness: Double
+
+    public init(hue: Double, lightness: Double) {
+        self.hue = hue
+        self.lightness = lightness
+    }
+}
+
+public struct StampPlacement: Hashable, Sendable, Codable {
+    /// Size of the rotated stamp in sprite pixels; the base and accent slots share it.
+    public var width: Int
+    public var height: Int
+    /// Clockwise degrees already baked into the sprite.
+    public var rotation: Double
+    public var base: SpriteSlot
+    /// Encoded as `null` when absent.
+    public var accent: SpriteSlot?
+    public var tint: StampTint
+
+    public init(width: Int, height: Int, rotation: Double, base: SpriteSlot, accent: SpriteSlot?, tint: StampTint) {
+        self.width = width
+        self.height = height
+        self.rotation = rotation
+        self.base = base
+        self.accent = accent
+        self.tint = tint
+    }
+
+    private enum CodingKeys: String, CodingKey { case width, height, rotation, base, accent, tint }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(width, forKey: .width)
+        try c.encode(height, forKey: .height)
+        try c.encode(rotation, forKey: .rotation)
+        try c.encode(base, forKey: .base)
+        try c.encode(accent, forKey: .accent)
+        try c.encode(tint, forKey: .tint)
+    }
+}
+
+/// Staggered rows: odd rows shift half a cell; each stamp is centred in its cell. Sprite pixels.
+public struct StampLattice: Hashable, Sendable, Codable {
+    public var kind = "staggered-rows"
+    public var cellWidth: Int
+    public var cellHeight: Int
+
+    public init(cellWidth: Int, cellHeight: Int) {
+        self.cellWidth = cellWidth
+        self.cellHeight = cellHeight
+    }
+}
+
+public struct StampLayout: Hashable, Sendable, Codable {
+    public var version = 1
+    /// Index of the stamp shown alone as the phrasebook's icon.
+    public var emblem: Int
+    public var lattice: StampLattice
+    public var stamps: [StampPlacement]
+
+    public init(emblem: Int, lattice: StampLattice, stamps: [StampPlacement]) {
+        self.emblem = emblem
+        self.lattice = lattice
+        self.stamps = stamps
+    }
+}
+
+/// A transparent PNG whose alpha holds the base masks, and below them the accent masks.
+public struct StampArtwork: Hashable, Sendable, Codable {
+    public var sprite: PhrasebookImage
+    public var layout: StampLayout
+
+    public init(sprite: PhrasebookImage, layout: StampLayout) {
+        self.sprite = sprite
+        self.layout = layout
+    }
+}
+
+public struct PhrasebookImageStage: Hashable, Sendable, Codable {
+    public var provider: String
+    public var model: String
+    public var costUsd: Double?
+    public var durationMs: Int
+
+    private enum CodingKeys: String, CodingKey { case provider, model, costUsd, durationMs }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(provider, forKey: .provider)
+        try c.encode(model, forKey: .model)
+        try c.encode(costUsd, forKey: .costUsd)
+        try c.encode(durationMs, forKey: .durationMs)
+    }
+}
+
+public struct PhrasebookImageUsage: Hashable, Sendable, Codable {
+    public var model: String
+    public var costUsd: Double?
+    public var durationMs: Int
+    public var stages: [PhrasebookImageStage]
+
+    private enum CodingKeys: String, CodingKey { case model, costUsd, durationMs, stages }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(model, forKey: .model)
+        try c.encode(costUsd, forKey: .costUsd)
+        try c.encode(durationMs, forKey: .durationMs)
+        try c.encode(stages, forKey: .stages)
+    }
+}
+
+public struct PhrasebookImageResponse: Hashable, Sendable, Codable {
+    public var artwork: StampArtwork
+    public var usage: PhrasebookImageUsage
 }
 
 // MARK: - /phrase-breakdown (v2)

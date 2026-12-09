@@ -21,5 +21,5 @@ Deprecations:
 
 - **`sourcemap-codec@1.4.8`, `source-map@0.8.0-beta.0`:** gone; `workbox-build@7.4.1` uses non-deprecated versions.
 - **`glob@11.1.0` (`web/app`): blocked upstream.** `workbox-build@7.4.1` requires `glob ^11.0.1`, and 11.1.0 is the last 11.x release.
-- **`node-domexception@1.0.0` (`api/src`): blocked upstream.** One path is `@google/genai` → `google-auth-library` → `gaxios` → `node-fetch@3.3.2` (its latest) → `fetch-blob`, and even `fetch-blob@4.0.0` depends on it. The other path, `@anthropic-ai/sdk@0.39` → `formdata-node`, was left in place: a major SDK upgrade would not remove the warning.
+- **`node-domexception@1.0.0` (`api/src`): blocked upstream.** Its only path is `@google/genai` → `google-auth-library` → `gaxios` → `node-fetch@3.3.2` (its latest) → `fetch-blob`, and even `fetch-blob@4.0.0` depends on it. The other path, through `@anthropic-ai/sdk`, went away when that SDK was removed (2026-12-08).
 - **`uuid@8.3.2` (`api/src`): gone.** It came with `@google-cloud/functions-framework` → `cloudevents`; the API no longer uses the framework (2026-11-30, [decision](../../decisions.md)).

@@ -17,48 +17,130 @@ public enum ReadingDisplay: String, Codable, CaseIterable, Hashable, Sendable {
     case reading, romanization
 }
 
-public struct DeckIllustration: Hashable, Sendable, Codable {
-    public enum State: Hashable, Sendable {
-        case pending
-        case failed
-        case ready(PhrasebookImage)
-    }
+/// Progress of one illustration request; `Art` is the ready payload.
+public enum IllustrationState<Art: Hashable & Sendable>: Hashable, Sendable {
+    case pending
+    case failed
+    case ready(Art)
+}
 
+/// A legacy 16:9 watercolor cover, kept on phrasebooks created before stamp artwork.
+public struct WatercolorIllustration: Hashable, Sendable {
     public var requestId: String
     public var prompt: String
-    public var state: State
+    public var state: IllustrationState<PhrasebookImage>
 
-    public init(requestId: String, prompt: String, state: State) {
+    public init(requestId: String, prompt: String, state: IllustrationState<PhrasebookImage>) {
         self.requestId = requestId
         self.prompt = prompt
         self.state = state
     }
+}
 
-    private enum CodingKeys: String, CodingKey { case requestId, prompt, state, image }
+/// Rubber-stamp artwork requested from the `/context` artwork plan.
+public struct StampIllustration: Hashable, Sendable {
+    public var requestId: String
+    public var color: ArtworkColor
+    public var stamps: [StampSubject]
+    public var state: IllustrationState<StampArtwork>
+
+    public init(requestId: String, color: ArtworkColor, stamps: [StampSubject], state: IllustrationState<StampArtwork>) {
+        self.requestId = requestId
+        self.color = color
+        self.stamps = stamps
+        self.state = state
+    }
+}
+
+/// Web `DeckIllustration`: the legacy watercolor shape (no `kind`) or `kind: "stamps"`.
+public enum DeckIllustration: Hashable, Sendable, Codable {
+    case watercolor(WatercolorIllustration)
+    case stamps(StampIllustration)
+
+    public var requestId: String {
+        switch self {
+        case let .watercolor(art): art.requestId
+        case let .stamps(art): art.requestId
+        }
+    }
+
+    public var isPending: Bool {
+        switch self {
+        case let .watercolor(art): art.state == .pending
+        case let .stamps(art): art.state == .pending
+        }
+    }
+
+    public var isReady: Bool {
+        switch self {
+        case let .watercolor(art): if case .ready = art.state { true } else { false }
+        case let .stamps(art): if case .ready = art.state { true } else { false }
+        }
+    }
+
+    /// The same request, failed.
+    public func failed() -> DeckIllustration {
+        switch self {
+        case var .watercolor(art):
+            art.state = .failed
+            return .watercolor(art)
+        case var .stamps(art):
+            art.state = .failed
+            return .stamps(art)
+        }
+    }
+
+    private enum CodingKeys: String, CodingKey { case kind, requestId, prompt, color, stamps, state, image, artwork }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        requestId = try c.decode(String.self, forKey: .requestId)
-        prompt = try c.decode(String.self, forKey: .prompt)
-        switch try c.decode(String.self, forKey: .state) {
-        case "pending": state = .pending
-        case "failed": state = .failed
-        case "ready": state = .ready(try c.decode(PhrasebookImage.self, forKey: .image))
-        case let other:
-            throw DecodingError.dataCorruptedError(forKey: .state, in: c, debugDescription: "Unknown illustration state \(other)")
+        let requestId = try c.decode(String.self, forKey: .requestId)
+        func state<Art: Decodable & Hashable & Sendable>(_ key: CodingKeys) throws -> IllustrationState<Art> {
+            switch try c.decode(String.self, forKey: .state) {
+            case "pending": return .pending
+            case "failed": return .failed
+            case "ready": return .ready(try c.decode(Art.self, forKey: key))
+            case let other:
+                throw DecodingError.dataCorruptedError(forKey: .state, in: c, debugDescription: "Unknown illustration state \(other)")
+            }
+        }
+        switch try c.decodeIfPresent(String.self, forKey: .kind) {
+        case nil:
+            self = .watercolor(WatercolorIllustration(
+                requestId: requestId, prompt: try c.decode(String.self, forKey: .prompt), state: try state(.image)
+            ))
+        case "stamps":
+            self = .stamps(StampIllustration(
+                requestId: requestId, color: try c.decode(ArtworkColor.self, forKey: .color),
+                stamps: try c.decode([StampSubject].self, forKey: .stamps), state: try state(.artwork)
+            ))
+        case let other?:
+            throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "Unknown illustration kind \(other)")
         }
     }
 
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
-        try c.encode(requestId, forKey: .requestId)
-        try c.encode(prompt, forKey: .prompt)
-        switch state {
-        case .pending: try c.encode("pending", forKey: .state)
-        case .failed: try c.encode("failed", forKey: .state)
-        case let .ready(image):
-            try c.encode("ready", forKey: .state)
-            try c.encode(image, forKey: .image)
+        func encodeState<Art: Encodable & Hashable & Sendable>(_ state: IllustrationState<Art>, _ key: CodingKeys) throws {
+            switch state {
+            case .pending: try c.encode("pending", forKey: .state)
+            case .failed: try c.encode("failed", forKey: .state)
+            case let .ready(art):
+                try c.encode("ready", forKey: .state)
+                try c.encode(art, forKey: key)
+            }
+        }
+        switch self {
+        case let .watercolor(art):
+            try c.encode(art.requestId, forKey: .requestId)
+            try c.encode(art.prompt, forKey: .prompt)
+            try encodeState(art.state, .image)
+        case let .stamps(art):
+            try c.encode("stamps", forKey: .kind)
+            try c.encode(art.requestId, forKey: .requestId)
+            try c.encode(art.color, forKey: .color)
+            try c.encode(art.stamps, forKey: .stamps)
+            try encodeState(art.state, .artwork)
         }
     }
 }

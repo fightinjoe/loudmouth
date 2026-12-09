@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: HatchPhrase API architecture, endpoint table, shared contract conventions, failure levels, trust boundaries and API protection.
 sources: [api/src/index.js, api/src/server.js, api/src/protection/body.js, api/src/llm-config.js, api/src/pricing.js, api/src/schema/index.ts, api/config/api-gateway.yaml, api/src/protection/identity.js, api/src/protection/policy.js, api/src/protection/ledger.js, api/src/protection/work.js, api/src/llms/bounds.js]
-verified: 2026-12-08
+verified: 2026-12-09
 ---
 
 # HatchPhrase API design
@@ -16,11 +16,11 @@ All routes accept `POST` JSON and return complete JSON responses, not streaming 
 
 | Endpoint | Responsibility | Contract, pipeline and step outcomes |
 |---|---|---|
-| `/context` | Clarifying questions, suggested conversations and seed-based image prompt | [Context](api/context.md) |
+| `/context` | Clarifying questions, suggested conversations and a seed-based stamp artwork plan | [Context](api/context.md) |
 | `/phrasebook-title` | Independent English UI naming | [Title](api/phrasebook-title.md) |
 | `/phrasebook` | Per-topic English generation and parallel translation | [Phrasebook](api/phrasebook.md) |
 | `/phrase-breakdown` | Exact-source contextual teaching and Word/Chunk targets | [Breakdown](api/phrase-breakdown.md) |
-| `/phrasebook-image` | Independent, nonblocking PNG cover generation | [Image](api/phrasebook-image.md) |
+| `/phrasebook-image` | Independent, nonblocking stamp artwork: one generated sheet cut into a sprite and tiling layout | [Image](api/phrasebook-image.md) |
 
 Guided creation calls `/context`, collects answers, then speculatively calls `/phrasebook` for all suggested topics while the learner chooses which to keep. Naming runs independently; context completion starts cover generation. Breakdown is on demand, outside creation. Detailed client states, cancellation, fallback and saving belong to [interaction design](design.md#guided-creation) and [card lifecycle](card-schema.md#atomic-lifecycle), not endpoint execution.
 
@@ -28,7 +28,7 @@ Guided creation calls `/context`, collects answers, then speculatively calls `/p
 
 - Supported languages: `zh`, `ja`, `es`, `cs`, `uk` (native Ukrainian Cyrillic).
 - Phrasebook responses/library backups use v4; common card/breakdown exchange remains v2. Topics contain Things to say, Likely exchanges with explicit response options, titled Word families, and a linear Example conversation. Translation uses flat phrase/Word arrays; code restores nesting. Cards and readings follow the [card schema](card-schema.md) and the executable shared validator in `api/src/schema/index.ts`. Server draft UUIDs are remapped at local commit; cards contain no storage metadata.
-- Clients cannot choose a model. English generation uses `PHRASEBOOK_GENERATION_BACKEND`; other text work uses `LLM_BACKEND`. Image routing is fixed. Invalid configuration fails startup. [Backend values, configuration and deployment](api/operations.md#server-owned-model-selection) belong to the operations reference.
+- Clients cannot choose a model. English generation uses `PHRASEBOOK_GENERATION_BACKEND`; other text work uses `LLM_BACKEND_DEFAULT`. Image routing is fixed. Invalid configuration fails startup. [Backend values, configuration and deployment](api/operations.md#server-owned-model-selection) belong to the operations reference.
 - The router allowlists exact browser origins (`CORS_ALLOWED_ORIGINS`) and sets `Vary: Origin`; another origin gets 403, and native requests may omit `Origin`. Allowed methods are `POST, OPTIONS`; allowed headers are `Content-Type, Authorization, X-Firebase-AppCheck`; `Retry-After` is exposed. Unknown paths return 404. On a known path, `OPTIONS` from an approved origin returns 204 without credentials, other non-POST methods return 405, and every `POST` requires identity and app evidence ([API protection](#api-protection)).
 - A request body is a UTF-8 JSON object within its route's byte limit (`BODY_LIMITS` in `api/src/protection/body.js`), counted as received. A bounded route's limit is about twice its largest field-valid body, so no field-valid body is refused for its size; `/phrase-breakdown` keeps the 64 KiB maximum ([known gap](api/phrase-breakdown.md#known-implementation-gaps)). The HTTP entry point (`api/src/server.js`) parses no body: the router reads it after the method checks and before identity. A content encoding other than identity, a non-JSON content type or a charset other than UTF-8 returns 415 before any byte is read. A declared length above the limit returns 413 at once, and a body that passes the limit while it arrives returns 413 and closes the connection, so the rest is never read. Malformed JSON, invalid UTF-8 and an empty body return 400 `INVALID_REQUEST`. These rejections use the error shape below and reach no identity check, ledger or provider.
 - Protection failures use `{error, code, retryAfterSeconds?}`: identity 401, app or origin 403, caller allowance or concurrency 429, and paused, capacity, budget or admission outage 503. Timed rejections include `Retry-After`. `/phrasebook` answers in the same shape with 503 `PROVIDER_BUSY` when its providers refuse the work ([limits](api/phrasebook.md#execution-limits-and-recovery)). Clients never automatically replay a paid POST.

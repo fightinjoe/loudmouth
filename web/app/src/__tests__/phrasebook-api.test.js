@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { generatePhrasebook, generatePhrasebookImage, getPhraseBreakdown, getContext, ApiError } from '../js/phrasebook-api';
 import { getApiCredentials, invalidateApiCredentials } from '../js/api-identity';
 import { getApiConfiguration } from '../js/api-config';
+import { STAMP_ARTWORK, STAMP_PLAN } from '../stories/support/stamp-artwork';
 
 vi.mock('../js/api-config', () => ({
   getApiConfiguration: vi.fn(() => ({apiUrl: 'https://api.example.test', identity: {}})),
@@ -66,18 +67,37 @@ describe('content response trust boundary',()=>{
     serve({...phrasebook(),schemaVersion:2});
     await expect(generatePhrasebook(request)).rejects.toThrow(/schemaVersion/);
   });
-  it('rejects missing, blank and overlong cover prompts',async()=>{
-    const context = {questions:[{label:'Where?',options:['Restaurant','Cafe']}],checklist:[{label:'Order',checked:true}],imagePrompt:'A watercolor still life of a bowl and a glass.',usage};
-    for (const imagePrompt of [undefined,'','x'.repeat(2001)]) {
-      serve({...context,imagePrompt});
-      await expect(getContext({seed:'dinner',language:'es'})).rejects.toThrow(/imagePrompt/);
+  it('returns the artwork plan and rejects a missing or malformed one',async()=>{
+    const context = {questions:[{label:'Where?',options:['Restaurant','Cafe']}],checklist:[{label:'Order',checked:true}],artwork:STAMP_PLAN,usage};
+    serve(context);
+    expect((await getContext({seed:'dinner',language:'es'})).artwork).toEqual(STAMP_PLAN);
+    for (const artwork of [undefined,{...STAMP_PLAN,color:'teal'},{...STAMP_PLAN,stamps:STAMP_PLAN.stamps.slice(1)}]) {
+      serve({...context,artwork});
+      await expect(getContext({seed:'dinner',language:'es'})).rejects.toThrow(/artwork/);
     }
+    serve({...context,artwork:undefined,imagePrompt:'A watercolor still life.'});
+    await expect(getContext({seed:'dinner',language:'es'})).rejects.toThrow(/imagePrompt/);
   });
-  it('rejects remote or malformed image results instead of saving an unsafe URL',async()=>{
-    const usage = {model:'fixture',costUsd:null,durationMs:1,stages:[{provider:'openrouter',model:'fixture',costUsd:null,durationMs:1}]};
-    for (const dataUrl of ['https://untrusted.example/image.png','data:image/png;base64,invalid']) {
-      serve({image:{dataUrl,mediaType:'image/png',width:160,height:90},usage});
-      await expect(generatePhrasebookImage({prompt:'A watercolor.'})).rejects.toThrow(/image/);
+  const imageUsage = {model:'fixture',costUsd:null,durationMs:1,stages:[{provider:'openrouter',model:'fixture',costUsd:null,durationMs:1}]};
+  it('posts only the planned stamps and returns the validated sprite and layout',async()=>{
+    serve({artwork:STAMP_ARTWORK,usage:imageUsage});
+    expect((await generatePhrasebookImage({stamps:STAMP_PLAN.stamps})).artwork).toEqual(STAMP_ARTWORK);
+    const [url,init] = fetch.mock.calls[0];
+    expect(url).toBe('https://api.example.test/phrasebook-image');
+    expect(JSON.parse(init.body)).toEqual({stamps:STAMP_PLAN.stamps});
+  });
+  it('refuses an invalid stamp request before any network call',async()=>{
+    serve({artwork:STAMP_ARTWORK,usage:imageUsage});
+    await expect(generatePhrasebookImage({stamps:STAMP_PLAN.stamps.slice(1)})).rejects.toThrow(/stamps/);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it('rejects remote, malformed or out-of-sprite artwork instead of saving it',async()=>{
+    const sprite = (dataUrl) => ({artwork:{...STAMP_ARTWORK,sprite:{...STAMP_ARTWORK.sprite,dataUrl}},usage:imageUsage});
+    const outside = structuredClone(STAMP_ARTWORK);
+    outside.layout.stamps[0].base.x = STAMP_ARTWORK.sprite.width;
+    for (const body of [sprite('https://untrusted.example/image.png'),sprite('data:image/png;base64,invalid'),{artwork:outside,usage:imageUsage},{image:STAMP_ARTWORK.sprite,usage:imageUsage}]) {
+      serve(body);
+      await expect(generatePhrasebookImage({stamps:STAMP_PLAN.stamps})).rejects.toThrow(/artwork|image/);
     }
   });
   it('lets dismissal abort the actual image network request',async()=>{
@@ -85,7 +105,7 @@ describe('content response trust boundary',()=>{
     vi.stubGlobal('fetch',vi.fn((_url,{signal})=>new Promise((_resolve,reject)=>{
       signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')),{once:true});
     })));
-    const result = generatePhrasebookImage({prompt:'A watercolor.',signal:controller.signal});
+    const result = generatePhrasebookImage({stamps:STAMP_PLAN.stamps,signal:controller.signal});
     controller.abort();
     await expect(result).rejects.toMatchObject({name:'AbortError'});
   });

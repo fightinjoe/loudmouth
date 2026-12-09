@@ -176,9 +176,43 @@ export type PhrasebookResponse = {
 export type ContextResponse = {
   questions: { label: string; options: string[] }[];
   checklist: { label: string; checked: boolean }[];
-  imagePrompt: string;
+  artwork: ContextArtwork;
   usage: ExistingUsage;
 };
+
+export const ARTWORK_COLORS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple'] as const;
+export type ArtworkColor = typeof ARTWORK_COLORS[number];
+export const STAMP_SIZES = ['large', 'medium', 'small'] as const;
+export type StampSize = typeof STAMP_SIZES[number];
+/** Stamps per sheet, drawn in two rows of four; the first is the emblem. */
+export const STAMP_COUNT = 8;
+export const MAX_STAMP_ACCENTS = 2;
+export const MAX_STAMP_SUBJECT = 120;
+export const MAX_STAMP_ACCENT = 60;
+
+export type StampSubject = { subject: string; size: StampSize; accent?: string };
+
+/** Seed-based artwork plan from /context: the base colour and the stamps to draw. */
+export type ContextArtwork = { color: ArtworkColor; stamps: StampSubject[] };
+
+export type PhrasebookImageRequest = { stamps: StampSubject[] };
+
+export type OklchColor = { l: number; c: number; h: number };
+
+/**
+ * Rendering palette in OKLCH (lightness 0–1, chroma, hue in degrees). Bases share the lightness and chroma
+ * of the approved green; accents share the approved yellow's and sit 16% of the hue circle below their base
+ * (blue's accent chroma is lowered to stay in sRGB). Clients render these values; each stamp's tint shifts
+ * only the base.
+ */
+export const ARTWORK_PALETTE: Readonly<Record<ArtworkColor, { base: OklchColor; accent: OklchColor }>> = Object.freeze({
+  red: { base: { l: 0.4781, c: 0.0829, h: 27 }, accent: { l: 0.7333, c: 0.1283, h: 329.4 } },
+  orange: { base: { l: 0.4781, c: 0.0829, h: 55 }, accent: { l: 0.7333, c: 0.1283, h: 357.4 } },
+  yellow: { base: { l: 0.4781, c: 0.0829, h: 100 }, accent: { l: 0.7333, c: 0.1283, h: 42.4 } },
+  green: { base: { l: 0.4781, c: 0.0829, h: 157.0585 }, accent: { l: 0.7333, c: 0.1283, h: 99.4585 } },
+  blue: { base: { l: 0.4781, c: 0.0829, h: 255 }, accent: { l: 0.7333, c: 0.1248, h: 197.4 } },
+  purple: { base: { l: 0.4781, c: 0.0829, h: 305 }, accent: { l: 0.7333, c: 0.1283, h: 247.4 } },
+});
 
 export type PhrasebookImage = {
   dataUrl: string;
@@ -187,8 +221,35 @@ export type PhrasebookImage = {
   height: number;
 };
 
+/** A position in the sprite, in sprite pixels. */
+export type SpriteSlot = { x: number; y: number };
+
+export type StampPlacement = {
+  /** Size of the rotated stamp, in sprite pixels; the base and accent slots share it. */
+  width: number;
+  height: number;
+  /** Clockwise degrees already baked into the sprite. */
+  rotation: number;
+  base: SpriteSlot;
+  accent: SpriteSlot | null;
+  /** Shift of this stamp's base colour: hue in degrees, OKLCH lightness. */
+  tint: { hue: number; lightness: number };
+};
+
+export type StampLayout = {
+  version: 1;
+  /** Index of the stamp shown alone as the phrasebook's icon. */
+  emblem: number;
+  /** Staggered rows: odd rows shift half a cell; each stamp is centred in its cell. Sprite pixels. */
+  lattice: { kind: 'staggered-rows'; cellWidth: number; cellHeight: number };
+  stamps: StampPlacement[];
+};
+
+/** A transparent PNG whose alpha holds the base masks, and below them the accent masks. */
+export type StampArtwork = { sprite: PhrasebookImage; layout: StampLayout };
+
 export type PhrasebookImageResponse = {
-  image: PhrasebookImage;
+  artwork: StampArtwork;
   usage: {
     model: string;
     costUsd: number | null;
@@ -899,7 +960,7 @@ export function validatePhrasebookResponse(value: unknown): PhrasebookResponse {
 
 export function validateContextResult(value: unknown): ContextResponse {
   const response = objectValue(value, 'response');
-  assertExactFields(response, ['questions', 'checklist', 'imagePrompt', 'usage'], 'response');
+  assertExactFields(response, ['questions', 'checklist', 'artwork', 'usage'], 'response');
   if (!Array.isArray(response.questions) || response.questions.length < 1 || response.questions.length > 5) {
     throw new Error('response.questions must contain 1 to 5 questions');
   }
@@ -923,39 +984,133 @@ export function validateContextResult(value: unknown): ContextResponse {
     requiredString(item.label, `${prefix}.label`, MAX_GROUP_TITLE);
     if (typeof item.checked !== 'boolean') throw new Error(`${prefix}.checked must be a boolean`);
   });
-  const prompt = requiredString(response.imagePrompt, 'response.imagePrompt', 2000);
-  if (prompt !== prompt.trim()) throw new Error('response.imagePrompt must be trimmed');
+  validateContextArtwork(response.artwork, 'response.artwork');
   validateUsage(response.usage, 'response.usage');
   return value as ContextResponse;
 }
 
-export function validatePhrasebookImage(value: unknown, prefix = 'image'): PhrasebookImage {
-  const image = objectValue(value, prefix);
-  assertExactFields(image, ['dataUrl', 'mediaType', 'width', 'height'], prefix);
-  if (image.mediaType !== 'image/png') throw new Error(`${prefix}.mediaType must be "image/png"`);
+export function validateStampSubjects(value: unknown, prefix = 'stamps'): StampSubject[] {
+  if (!Array.isArray(value) || value.length !== STAMP_COUNT) throw new Error(`${prefix} must contain ${STAMP_COUNT} stamps`);
+  let accents = 0;
+  value.forEach((entry, index) => {
+    const path = `${prefix}[${index}]`;
+    const stamp = objectValue(entry, path);
+    assertExactFields(stamp, ['subject', 'size', 'accent'], path);
+    const subject = requiredString(stamp.subject, `${path}.subject`, MAX_STAMP_SUBJECT);
+    if (subject !== subject.trim()) throw new Error(`${path}.subject must be trimmed`);
+    enumValue(stamp.size, STAMP_SIZES, `${path}.size`);
+    if (Object.hasOwn(stamp, 'accent')) {
+      const accent = requiredString(stamp.accent, `${path}.accent`, MAX_STAMP_ACCENT);
+      if (accent !== accent.trim()) throw new Error(`${path}.accent must be trimmed`);
+      accents += 1;
+    }
+  });
+  if (accents > MAX_STAMP_ACCENTS) throw new Error(`${prefix} must have at most ${MAX_STAMP_ACCENTS} accents`);
+  return value as StampSubject[];
+}
+
+export function validateContextArtwork(value: unknown, prefix = 'artwork'): ContextArtwork {
+  const artwork = objectValue(value, prefix);
+  assertExactFields(artwork, ['color', 'stamps'], prefix);
+  enumValue(artwork.color, ARTWORK_COLORS, `${prefix}.color`);
+  validateStampSubjects(artwork.stamps, `${prefix}.stamps`);
+  return value as ContextArtwork;
+}
+
+export function validatePhrasebookImageRequest(value: unknown): PhrasebookImageRequest {
+  const request = objectValue(value, 'request');
+  assertExactFields(request, ['stamps'], 'request');
+  validateStampSubjects(request.stamps, 'request.stamps');
+  return value as PhrasebookImageRequest;
+}
+
+function pngDataUrl(value: unknown, prefix: string): void {
   const header = 'data:image/png;base64,';
-  const dataUrl = requiredString(image.dataUrl, `${prefix}.dataUrl`, header.length + 8 * 1024 * 1024);
-  if (!dataUrl.startsWith(header)) throw new Error(`${prefix}.dataUrl must be a PNG data URI`);
+  const dataUrl = requiredString(value, prefix, header.length + 8 * 1024 * 1024);
+  if (!dataUrl.startsWith(header)) throw new Error(`${prefix} must be a PNG data URI`);
   const encoded = dataUrl.slice(header.length);
   if (!encoded.startsWith('iVBORw0KGgo') || encoded.length % 4 !== 0
     || !/^[A-Za-z0-9+/]+={0,2}$/u.test(encoded)) {
-    throw new Error(`${prefix}.dataUrl must contain PNG-signature base64 bytes`);
+    throw new Error(`${prefix} must contain PNG-signature base64 bytes`);
   }
   const padding = encoded.endsWith('==') ? 2 : encoded.endsWith('=') ? 1 : 0;
   const bytes = encoded.length / 4 * 3 - padding;
-  if (bytes < 33 || bytes > 6 * 1024 * 1024) throw new Error(`${prefix}.dataUrl exceeds PNG byte bounds`);
+  if (bytes < 33 || bytes > 6 * 1024 * 1024) throw new Error(`${prefix} exceeds PNG byte bounds`);
+}
+
+function boundedImage(value: unknown, prefix: string): { width: number; height: number } {
+  const image = objectValue(value, prefix);
+  assertExactFields(image, ['dataUrl', 'mediaType', 'width', 'height'], prefix);
+  if (image.mediaType !== 'image/png') throw new Error(`${prefix}.mediaType must be "image/png"`);
+  pngDataUrl(image.dataUrl, `${prefix}.dataUrl`);
   const width = nonnegativeInteger(image.width, `${prefix}.width`);
   const height = nonnegativeInteger(image.height, `${prefix}.height`);
-  if (!width || !height || width * height > 4_000_000 || Math.abs(width / height - 16 / 9) > 0.03) {
-    throw new Error(`${prefix} must have bounded 16:9 dimensions`);
-  }
+  if (!width || !height || width * height > 4_000_000) throw new Error(`${prefix} must have bounded dimensions`);
+  return { width, height };
+}
+
+/** A saved 16:9 watercolor cover; new phrasebooks use stamp artwork instead. */
+export function validatePhrasebookImage(value: unknown, prefix = 'image'): PhrasebookImage {
+  const { width, height } = boundedImage(value, prefix);
+  if (Math.abs(width / height - 16 / 9) > 0.03) throw new Error(`${prefix} must have bounded 16:9 dimensions`);
   return value as PhrasebookImage;
+}
+
+function finiteInRange(value: unknown, prefix: string, limit: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || Math.abs(value) > limit) {
+    throw new Error(`${prefix} must be a finite number from -${limit} to ${limit}`);
+  }
+  return value;
+}
+
+export function validateStampArtwork(value: unknown, prefix = 'artwork'): StampArtwork {
+  const artwork = objectValue(value, prefix);
+  assertExactFields(artwork, ['sprite', 'layout'], prefix);
+  const sprite = boundedImage(artwork.sprite, `${prefix}.sprite`);
+  const layout = objectValue(artwork.layout, `${prefix}.layout`);
+  assertExactFields(layout, ['version', 'emblem', 'lattice', 'stamps'], `${prefix}.layout`);
+  if (layout.version !== 1) throw new Error(`${prefix}.layout.version must be 1`);
+  const lattice = objectValue(layout.lattice, `${prefix}.layout.lattice`);
+  assertExactFields(lattice, ['kind', 'cellWidth', 'cellHeight'], `${prefix}.layout.lattice`);
+  enumValue(lattice.kind, ['staggered-rows'], `${prefix}.layout.lattice.kind`);
+  if (!nonnegativeInteger(lattice.cellWidth, `${prefix}.layout.lattice.cellWidth`)
+    || !nonnegativeInteger(lattice.cellHeight, `${prefix}.layout.lattice.cellHeight`)) {
+    throw new Error(`${prefix}.layout.lattice cells must be positive`);
+  }
+  if (!Array.isArray(layout.stamps) || layout.stamps.length !== STAMP_COUNT) {
+    throw new Error(`${prefix}.layout.stamps must contain ${STAMP_COUNT} stamps`);
+  }
+  const emblem = nonnegativeInteger(layout.emblem, `${prefix}.layout.emblem`);
+  if (emblem >= STAMP_COUNT) throw new Error(`${prefix}.layout.emblem must index a stamp`);
+  layout.stamps.forEach((entry, index) => {
+    const path = `${prefix}.layout.stamps[${index}]`;
+    const stamp = objectValue(entry, path);
+    assertExactFields(stamp, ['width', 'height', 'rotation', 'base', 'accent', 'tint'], path);
+    const width = nonnegativeInteger(stamp.width, `${path}.width`);
+    const height = nonnegativeInteger(stamp.height, `${path}.height`);
+    if (!width || !height) throw new Error(`${path} must have positive dimensions`);
+    finiteInRange(stamp.rotation, `${path}.rotation`, 45);
+    const slot = (slotValue: unknown, slotPath: string): void => {
+      const position = objectValue(slotValue, slotPath);
+      assertExactFields(position, ['x', 'y'], slotPath);
+      const x = nonnegativeInteger(position.x, `${slotPath}.x`);
+      const y = nonnegativeInteger(position.y, `${slotPath}.y`);
+      if (x + width > sprite.width || y + height > sprite.height) throw new Error(`${slotPath} must lie inside the sprite`);
+    };
+    slot(stamp.base, `${path}.base`);
+    if (stamp.accent !== null) slot(stamp.accent, `${path}.accent`);
+    const tint = objectValue(stamp.tint, `${path}.tint`);
+    assertExactFields(tint, ['hue', 'lightness'], `${path}.tint`);
+    finiteInRange(tint.hue, `${path}.tint.hue`, 180);
+    finiteInRange(tint.lightness, `${path}.tint.lightness`, 0.5);
+  });
+  return value as StampArtwork;
 }
 
 export function validatePhrasebookImageResponse(value: unknown): PhrasebookImageResponse {
   const response = objectValue(value, 'response');
-  assertExactFields(response, ['image', 'usage'], 'response');
-  validatePhrasebookImage(response.image, 'response.image');
+  assertExactFields(response, ['artwork', 'usage'], 'response');
+  validateStampArtwork(response.artwork, 'response.artwork');
   const usage = objectValue(response.usage, 'response.usage');
   assertExactFields(usage, ['model', 'costUsd', 'durationMs', 'stages'], 'response.usage');
   requiredString(usage.model, 'response.usage.model', MAX_CONTENT_STRING);

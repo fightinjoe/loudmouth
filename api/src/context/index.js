@@ -3,7 +3,8 @@
  *
  * First step of the prompt-first guided-creation split: given a seed
  * (situation, activity, or topic) and a target language, one model call
- * returns clarifying questions, a checklist, and a contextual image prompt.
+ * returns clarifying questions, a checklist, and a seed-based artwork plan
+ * (base colour and eight stamp subjects) for /phrasebook-image.
  * The client's selections feed the /phrasebook endpoint together with the
  * seed.
  *
@@ -17,7 +18,7 @@
  *   validateContextResponse(raw)
  *        │  3. FINISH: parse + validate + clamp caps                → 502
  *        ▼
- *   200 { questions, checklist, imagePrompt, usage }
+ *   200 { questions, checklist, artwork, usage }
  */
 
 const { buildContextPrompt } = require('./prompt');
@@ -27,12 +28,12 @@ const { callWithTimeout } = require('../llms/timeout');
 const log = require('../log');
 
 const { sanitizeAbility } = require('../ability');
-const { PHRASEBOOK_MAX_TOPICS } = require('../schema');
+const { PHRASEBOOK_MAX_TOPICS, STAMP_COUNT, MAX_STAMP_ACCENTS, ARTWORK_COLORS, STAMP_SIZES, validateContextArtwork } = require('../schema');
 
 const LANGUAGES = ['zh', 'ja', 'es', 'cs', 'uk'];
 const MAX_SEED_LENGTH = 200;
 
-// Preserve the setup call's 2,000-token budget, including its image prompt.
+// Preserve the setup call's 2,000-token budget, including its artwork plan.
 const CONTEXT_MAX_TOKENS = 2000;
 
 // Latency is the primary metric (<10s). gemini-3.5-flash-lite measured
@@ -78,13 +79,60 @@ function isNonEmptyString(v) {
   return typeof v === 'string' && v.trim() !== '';
 }
 
+const trimmed = (value) => (typeof value === 'string' ? value.trim() : value);
+
+// Artwork is decorative and must not fail setup over a style choice: these replace a missing or unknown
+// colour or stamp size.
+const FALLBACK_COLOR = 'green';
+const FALLBACK_SIZE = 'medium';
+
+/**
+ * Trims the artwork plan, keeps the first STAMP_COUNT stamps and the first
+ * MAX_STAMP_ACCENTS accents, replaces a missing or unknown colour with
+ * FALLBACK_COLOR and an unknown stamp size with FALLBACK_SIZE (each with a
+ * warning), then applies the shared contract (`validateContextArtwork`).
+ * A missing plan, fewer stamps, a missing, blank or overlong subject, or an
+ * overlong accent throws. A null or blank accent means no accent. Stamps
+ * beyond the eighth are discarded unexamined.
+ */
+function normalizeArtwork(artwork, warnings) {
+  if (!artwork || typeof artwork !== 'object' || Array.isArray(artwork) || !Array.isArray(artwork.stamps)) {
+    throw new Error('"artwork" must be an object with a stamps array');
+  }
+  if (artwork.stamps.length < STAMP_COUNT) throw new Error(`"artwork.stamps" must contain ${STAMP_COUNT} stamps`);
+  if (artwork.stamps.length > STAMP_COUNT) warnings.push(`clamped ${artwork.stamps.length} stamps to ${STAMP_COUNT}`);
+  let color = trimmed(artwork.color);
+  if (!ARTWORK_COLORS.includes(color)) {
+    warnings.push(`artwork.color: replaced a missing or unknown colour with ${FALLBACK_COLOR}`);
+    color = FALLBACK_COLOR;
+  }
+  let accents = 0;
+  const stamps = artwork.stamps.slice(0, STAMP_COUNT).map((stamp, i) => {
+    if (!stamp || typeof stamp !== 'object' || Array.isArray(stamp)) throw new Error(`artwork.stamps[${i}] must be an object`);
+    let size = trimmed(stamp.size);
+    if (!STAMP_SIZES.includes(size)) {
+      warnings.push(`artwork.stamps[${i}].size: replaced a missing or unknown size with ${FALLBACK_SIZE}`);
+      size = FALLBACK_SIZE;
+    }
+    const projected = { subject: trimmed(stamp.subject), size };
+    const accent = trimmed(stamp.accent);
+    if (accent === undefined || accent === null || accent === '') return projected;
+    if (++accents > MAX_STAMP_ACCENTS) {
+      warnings.push(`artwork.stamps[${i}]: dropped an accent beyond ${MAX_STAMP_ACCENTS}`);
+      return projected;
+    }
+    return { ...projected, accent };
+  });
+  return validateContextArtwork({ color, stamps }, 'artwork');
+}
+
 /**
  * Parses and validates the model's JSON. Overflow (too many questions,
- * options, or checklist items) is clamped with a warning; structural
- * violations throw.
+ * options, checklist items, stamps or stamp accents) is clamped with a
+ * warning; structural violations throw.
  *
  * @param {string} raw   model output text
- * @returns {{ response: { questions: object[], checklist: object[], imagePrompt: string }, warnings: string[] }}
+ * @returns {{ response: { questions: object[], checklist: object[], artwork: object }, warnings: string[] }}
  */
 function validateContextResponse(raw) {
   let data;
@@ -101,9 +149,6 @@ function validateContextResponse(raw) {
   }
   if (!Array.isArray(data.checklist) || data.checklist.length === 0) {
     throw new Error('"checklist" must be a non-empty array');
-  }
-  if (!isNonEmptyString(data.imagePrompt) || data.imagePrompt.trim().length > 2000) {
-    throw new Error('"imagePrompt" must contain 1–2000 characters');
   }
 
   const warnings = [];
@@ -137,7 +182,9 @@ function validateContextResponse(raw) {
     checklist = checklist.slice(0, PHRASEBOOK_MAX_TOPICS);
   }
 
-  return { response: { questions, checklist, imagePrompt: data.imagePrompt.trim() }, warnings };
+  const artwork = normalizeArtwork(data.artwork, warnings);
+
+  return { response: { questions, checklist, artwork }, warnings };
 }
 
 /**
@@ -147,7 +194,7 @@ function validateContextResponse(raw) {
  * @param {{ seed: string, language: string }} parsedRequest
  * @param {Record<string, Function>} registry   LLM_REGISTRY
  * @param {{ timeoutMs?: number }} [opts]
- * @returns {Promise<object>} { questions, checklist, imagePrompt, usage }
+ * @returns {Promise<object>} { questions, checklist, artwork, usage }
  */
 async function performContext(
   parsedRequest,
@@ -197,12 +244,12 @@ async function performContext(
   }
 
   const usageReport = buildUsageReport(reply.model, reply.usage, durationMs);
-  const { questions, checklist, imagePrompt } = result.response;
+  const { questions, checklist, artwork } = result.response;
   const failureLevel = result.warnings.length > 0 ? 1 : 0;
   log.info({ event: 'context_ok', llm: backendName, language, questions: questions.length, checklist: checklist.length, seedLength: seed.length, failureLevel });
   log.info({ event: 'usage', route: 'context', llm: backendName, ...usageReport, failureLevel });
 
-  return { questions, checklist, imagePrompt, usage: usageReport };
+  return { questions, checklist, artwork, usage: usageReport };
 }
 
 /**

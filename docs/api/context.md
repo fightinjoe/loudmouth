@@ -1,18 +1,18 @@
 ---
 kind: spec
 status: current
-summary: "POST /context contract: clarifying questions, conversation checklist and seed-based image prompt from one model call."
-sources: [api/src/context/index.js, api/src/context/prompt.js, api/src/context/prompt.txt, api/src/ability.js, api/src/llms/timeout.js]
-verified: 2026-11-27
+summary: "POST /context contract: clarifying questions, conversation checklist and seed-based stamp artwork plan from one model call."
+sources: [api/src/context/index.js, api/src/context/prompt.js, api/src/context/prompt.txt, api/src/ability.js, api/src/llms/timeout.js, api/src/schema/index.ts]
+verified: 2026-12-08
 ---
 
 # POST /context
 
 ## Purpose and boundaries
 
-Sets up situation preparation: one model call turns a situation, activity, or topic seed and target language into clarifying questions, a conversation checklist, and an English seed-based `imagePrompt`. The API retains no setup session or content. The model decides which unknown facts and conversations matter; code owns request limits, ability sanitization, structure, normalization, and usage. Latency is the primary operational metric; under 10 seconds end to end is a target, not a provider-independent guarantee.
+Sets up situation preparation: one model call turns a situation, activity, or topic seed and target language into clarifying questions, a conversation checklist, and a seed-based `artwork` plan: a base colour and eight English stamp subjects for the phrasebook's background. The API retains no setup session or content. The model decides which unknown facts and conversations matter; code owns request limits, ability sanitization, structure, normalization, and usage. Latency is the primary operational metric; under 10 seconds end to end is a target, not a provider-independent guarantee.
 
-The client collects answers, independently requests a title and cover, and later calls [`/phrasebook`](phrasebook.md). Detailed interaction and cancellation behavior belongs to [guided creation](../design.md#guided-creation); persistence belongs to [the shared card schema](../card-schema.md#atomic-lifecycle). See the [API overview](../api-design.md) for shared routing, trust, backend selection, and outcome conventions.
+The client collects answers, independently requests a title and the artwork (sending `artwork.stamps` to [`/phrasebook-image`](phrasebook-image.md)), and later calls [`/phrasebook`](phrasebook.md). Detailed interaction and cancellation behavior belongs to [guided creation](../design.md#guided-creation); persistence belongs to [the shared card schema](../card-schema.md#atomic-lifecycle). See the [API overview](../api-design.md) for shared routing, trust, backend selection, and outcome conventions.
 
 ## Request and response
 
@@ -28,7 +28,7 @@ The client collects answers, independently requests a title and cover, and later
 | `language` | yes | One of `zh`, `ja`, `es`, `cs`, `uk`. |
 | `ability` | no | `none`, `basics`, or `conversational`; invalid values are omitted. |
 
-The body must be a JSON object, not an array. Client-supplied `llm` is rejected; the server selects the text backend through `LLM_BACKEND` ([model selection](operations.md#server-owned-model-selection)). Trusted instructions are separate from JSON-serialized user task data, including the language and optional ability; this separation does not eliminate prompt extraction risk.
+The body must be a JSON object, not an array. Client-supplied `llm` is rejected; the server selects the text backend through `LLM_BACKEND_DEFAULT` ([model selection](operations.md#server-owned-model-selection)). Trusted instructions are separate from JSON-serialized user task data, including the language and optional ability; this separation does not eliminate prompt extraction risk.
 
 ### Response
 
@@ -36,7 +36,10 @@ The body must be a JSON object, not an array. Client-supplied `llm` is rejected;
 {
   questions: {label: string; options: string[]}[];
   checklist: {label: string; checked: boolean}[];
-  imagePrompt: string;
+  artwork: {
+    color: 'red' | 'orange' | 'yellow' | 'green' | 'blue' | 'purple';
+    stamps: {subject: string; size: 'large' | 'medium' | 'small'; accent?: string}[];
+  };
   usage: {
     model: string; inputTokens: number; outputTokens: number; totalTokens: number;
     costUsd: number | null; durationMs: number;
@@ -44,7 +47,15 @@ The body must be a JSON object, not an array. Client-supplied `llm` is rejected;
 }
 ```
 
-Runtime validation accepts one or more questions and one or more checklist items. Each question requires a nonblank string label and at least two nonblank string options; each checklist item requires a nonblank string label and boolean `checked`. Strings are trimmed and objects projected to these fields. Every entry is validated before overflow is discarded, including malformed entries in excess tails. Valid overflow is clamped to five questions, five options per question, and six checklist items (`PHRASEBOOK_MAX_TOPICS` in `api/src/schema/index.ts`). A question has no `default` field. `imagePrompt` is required and must contain 1–2,000 characters after trimming.
+Runtime validation accepts one or more questions and one or more checklist items. Each question requires a nonblank string label and at least two nonblank string options; each checklist item requires a nonblank string label and boolean `checked`. Strings are trimmed and objects projected to these fields. Every entry is validated before overflow is discarded, including malformed entries in excess tails. Valid overflow is clamped to five questions, five options per question, and six checklist items (`PHRASEBOOK_MAX_TOPICS` in `api/src/schema/index.ts`). A question has no `default` field.
+
+`artwork` is required; its fields are the `ContextArtwork` type in `api/src/schema/index.ts`, and the normalized plan must pass `validateContextArtwork` (`normalizeArtwork` in `api/src/context/index.js`). Artwork is decorative, so style choices never fail setup; content defects do:
+
+- **Repaired with a warning:** a missing or unknown `color` becomes `green`; a missing or unknown stamp `size` becomes `medium`; more than `STAMP_COUNT` (8) stamps keeps the first eight, and stamps beyond the eighth are discarded unexamined; more than `MAX_STAMP_ACCENTS` (2) accents keeps the first two and drops the rest.
+- **Repaired silently:** strings are trimmed, each stamp is projected to `subject`, `size` and `accent`, and a null or blank `accent` is omitted.
+- **Failure (502):** a missing `artwork` or `stamps`, fewer than eight stamps, a stamp that is not an object, a missing or blank `subject`, a subject longer than `MAX_STAMP_SUBJECT` (120) characters, or an accent longer than `MAX_STAMP_ACCENT` (60).
+
+Stamps keep the model's order: they are drawn in that order in two rows of four, and the first is the phrasebook's emblem.
 
 Usage reports the actual reply model and token metadata. Costs prefer finite nonnegative provider-reported charges, then configured estimates; unknown cost is `null`. Token defaults do not prove zero consumption. Duration is rounded milliseconds. Warnings are logged, not extra wire fields.
 
@@ -52,11 +63,11 @@ Usage reports the actual reply model and token metadata. Costs prefer finite non
 
 [`prompt.txt`](../../api/src/context/prompt.txt) owns the semantic rules. It asks for 2–5 questions with 2–5 options each and 4–6 checklist items ([decision](../decisions.md), 2026-11-26); the runtime minima above are deliberately less strict. Questions gather unknown facts about the learner or situation that change which phrases to prepare; they never ask about proficiency, because the client owns ability. The checklist owns **conversations to prepare**, and `checked` is the model's suggested default.
 
-`imagePrompt` is based on the seed before answers are collected and follows the prompt's watercolor style and framing instructions. These are generation instructions, not validated framing, visual quality, cropping or transparency guarantees; see [`/phrasebook-image`](phrasebook-image.md) for image acceptance bounds.
+`artwork` is based on the seed before answers are collected. The prompt asks for the colour most associated with the situation, eight clearly different concrete subjects (no people, text, flags, logos or religious symbols), about three large, three medium and two small, and an accent part on one or two stamps. These are generation instructions, not validated relevance or drawability; see [`/phrasebook-image`](phrasebook-image.md) for how the stamps are drawn and cut.
 
 ## Pipeline and step outcomes
 
-These eight IDs are logical documentation/reporting checkpoints, not extra calls or emitted log stages; validation and normalization may interleave in one function. Apply the shared [success/warning/failure method](../evals/index.md#step-outcomes-and-criteria) at the named step and scope. `context.quality` is evaluation-only review of relevance, checklist usefulness, and image prompt usefulness, not a runtime stage or guarantee.
+These eight IDs are logical documentation/reporting checkpoints, not extra calls or emitted log stages; validation and normalization may interleave in one function. Apply the shared [success/warning/failure method](../evals/index.md#step-outcomes-and-criteria) at the named step and scope. `context.quality` is evaluation-only review of relevance, checklist usefulness, and artwork subject usefulness, not a runtime stage or guarantee.
 
 | Step | Responsibility / success | Warning or recovery | Failure |
 |---|---|---|---|
@@ -64,18 +75,18 @@ These eight IDs are logical documentation/reporting checkpoints, not extra calls
 | `context.prompt` | Build trusted instructions separate from JSON task data and server-selected 2,000-token request. | No alternate prompt/backend recovery. | Configuration/construction errors are not model-output failures; unexpected errors may be 500. |
 | `context.call` | Obtain text, reported model, and usage from one provider invocation. | No application retry. | Provider, no-text, or deadline error: 502. |
 | `context.decode` | Directly parse model text as JSON. | No fence stripping or JSON repair. | Invalid JSON: failed output attempt and endpoint, 502; wrong decoded shape proceeds to required validation. |
-| `context.validate` | Validate all questions/options/checklist entries and required image prompt against the bounds above. | No semantic question/style validator or separate final-envelope pass. | Malformed required entries, even beyond retained caps: 502. |
-| `context.normalize` | Trim/project valid fields and bound lists. | Valid overflow logs `context_clamped` and retains success at failure level 1. Routine trimming/projection is not a logged warning. | Required defects are not repaired by discarding excess tails; validation fails them. |
+| `context.validate` | Validate all questions/options/checklist entries and the required artwork plan against the bounds above. | No semantic question/style validator or separate final-envelope pass. | Malformed required entries, even beyond retained caps, and artwork content defects: 502. |
+| `context.normalize` | Trim/project valid fields, bound lists and repair artwork style fields. | Valid overflow, colour and size fallbacks and dropped accents log `context_clamped` and retain success at failure level 1. Routine trimming/projection is not a logged warning. | Required defects are not repaired by discarding excess tails; validation fails them. |
 | `context.assemble` | Attach provider metadata and shared pricing usage to shaped content. | Missing cost stays null; token defaults are not evidence of zero consumption. | No further model call, inferred quality grade, or independent envelope-validation recovery. Unexpected assembly errors may be 500. |
 | `context.respond` | Return complete HTTP 200 result. | Clamping succeeds with log warnings, not warning response fields. | Required input: 400; provider/output: 502; unexpected configuration/programming errors may be 500. |
 
 ## Execution limits and recovery
 
-One single-turn model call runs per request, with a 2,000-token output ceiling and JSON output (`responseMimeType: application/json` on Google backends). The timeout is 15 seconds on the default backend, or the adapter's timeout: 60 seconds on `g-flash`, `claude`, and `chatgpt`. There is no application-level or SDK transport retry. The handler accepts an optional cancellation signal, which the router connects to client disconnect and the admission deadline ([API protection](../api-design.md#api-protection)). Cancellation aborts outstanding work and prevents new attempts, but does not prove remote billing stopped. Provider input and reply sizes follow the [shared provider bounds](../api-design.md#provider-work-bounds); oversize fails with 502 without truncation or another provider call. Client cancellation/stale-response suppression is a separate boundary, described in [guided creation](../design.md#guided-creation).
+One single-turn model call runs per request, with a 2,000-token output ceiling and JSON output (`responseMimeType: application/json` on Vertex). The timeout is 15 seconds, or the adapter's timeout: 60 seconds on `g-flash`. There is no application-level or SDK transport retry. The handler accepts an optional cancellation signal, which the router connects to client disconnect and the admission deadline ([API protection](../api-design.md#api-protection)). Cancellation aborts outstanding work and prevents new attempts, but does not prove remote billing stopped. Provider input and reply sizes follow the [shared provider bounds](../api-design.md#provider-work-bounds); oversize fails with 502 without truncation or another provider call. Client cancellation/stale-response suppression is a separate boundary, described in [guided creation](../design.md#guided-creation).
 
 ## Implementation references
 
-- [`api/src/context/index.js`](../../api/src/context/index.js): `parseContextRequest`, `validateContextResponse`, `performContext`, `handleContext`.
+- [`api/src/context/index.js`](../../api/src/context/index.js): `parseContextRequest`, `validateContextResponse`, `normalizeArtwork`, `performContext`, `handleContext`.
 - [`api/src/context/prompt.js`](../../api/src/context/prompt.js): `buildContextPrompt`.
 - [`api/src/context/prompt.txt`](../../api/src/context/prompt.txt): canonical semantic instructions.
 - [`api/src/llms/timeout.js`](../../api/src/llms/timeout.js): single-call deadline and signal cleanup.

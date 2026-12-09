@@ -3,7 +3,7 @@ kind: guide
 status: current
 summary: iOS development — Xcode project, the LoudmouthCore package and its conformance tests, build configurations, protected-request build inputs, bundle identifiers, App Attest and the Firebase SDK pin.
 sources: [ios/Config/Protection.xcconfig, ios/Config/Info.plist, ios/Config/Debug.xcconfig, ios/Config/Release.xcconfig, ios/Loudmouth/Loudmouth.entitlements, ios/Loudmouth/Services/APIIdentity.swift, ios/Loudmouth.xcodeproj/project.pbxproj, ios/LoudmouthCore/Package.swift, scripts/ios-conformance-fixtures.mjs]
-verified: 2026-12-01
+verified: 2026-12-08
 ---
 
 # iOS development
@@ -55,6 +55,6 @@ The transitive pins are in `ios/Loudmouth.xcodeproj/project.xcworkspace/xcshared
 
 ## Known gaps
 
-- The pins were resolved with the Swift command-line resolver, not Xcode, and the app target has not been compiled with full Xcode since the SDK was added or since the port to the v4 experience ([local verification record](../evals/results/2026-11-04-api-protection-local-verification.md)).
-- That the built Info.plist carries the build inputs and the HatchPhrase display name is unconfirmed until a full-Xcode build.
+- The pins were resolved with the Swift command-line resolver, not Xcode ([local verification record](../evals/results/2026-11-04-api-protection-local-verification.md)). The app target compiles with Xcode 26.3 for the iOS Simulator (`xcodebuild -project ios/Loudmouth.xcodeproj -scheme Loudmouth -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build`, checked 2026-12-08 with empty build inputs); no signed device build has been made.
+- With empty build inputs the built Info.plist carries the HatchPhrase display name, the staging environment and every `Loudmouth*` key with no `$(` left; that real input values land in it is unconfirmed until a build with an environment's values.
 - Only `ios/LoudmouthCore` has tests; SwiftUI views, SwiftData persistence and `PhrasebookAPI` are verified only by running the app.

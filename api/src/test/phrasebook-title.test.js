@@ -4,7 +4,7 @@ const { handlePhrasebookTitle, parsePhrasebookTitleRequest, validatePhrasebookTi
 const { buildPhrasebookTitlePrompt } = require('../phrasebook-title/prompt');
 
 const BACKEND = 'gemini-3.5-flash-lite';
-process.env.LLM_BACKEND = BACKEND;
+process.env.LLM_BACKEND_DEFAULT = BACKEND;
 const makeRes = () => ({
   statusCode: null, body: null, headers: {},
   setHeader(k, v) { this.headers[k] = v; },

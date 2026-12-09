@@ -1,21 +1,39 @@
 import type {
+  ArtworkColor,
   BreakdownGenerationContext,
   Card,
   Evidence,
   Lang,
   PhrasebookGroup,
   PhrasebookImage,
+  StampArtwork,
+  StampSubject,
 } from "@catchphrase/card-schema";
 
 export const LIBRARY_SCHEMA_VERSION = 4 as const;
 
-export type DeckIllustration = {
+/** A saved 16:9 cover from before stamp artwork; kept and rendered as it was. */
+export type WatercolorIllustration = {
+  kind?: never;
   requestId: string;
   prompt: string;
 } & (
   | { state: "pending" | "failed" }
   | { state: "ready"; image: PhrasebookImage }
 );
+
+/** The stamp sheet requested from /context's artwork plan. */
+export type StampIllustration = {
+  kind: "stamps";
+  requestId: string;
+  color: ArtworkColor;
+  stamps: StampSubject[];
+} & (
+  | { state: "pending" | "failed" }
+  | { state: "ready"; artwork: StampArtwork }
+);
+
+export type DeckIllustration = WatercolorIllustration | StampIllustration;
 
 export type DeckMode = "study" | "review" | "reverse";
 export type DeckOrder = "default" | "random" | "reverse";

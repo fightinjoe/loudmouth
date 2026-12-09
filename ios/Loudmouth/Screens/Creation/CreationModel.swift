@@ -182,7 +182,7 @@ let situationPrompt = "What are you preparing for?"
             do {
                 let context = try await PhrasebookAPI.context(seed: topic, language: language, ability: ability)
                 guard !self.dismissed, self.contextRequest === request else { return }
-                self.illustrationTask = IllustrationTask(prompt: context.imagePrompt, library: self.library)
+                self.illustrationTask = IllustrationTask(artwork: context.artwork, library: self.library)
                 // This question is client-owned; model-provided options are never used.
                 var questions = context.questions
                     .filter { $0.label != abilityQuestion }

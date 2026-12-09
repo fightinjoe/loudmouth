@@ -2,9 +2,12 @@
 const { serializeInput, readBoundedJson } = require('./bounds');
 const { recordProviderReply, isTerminalRejection } = require('../protection/work');
 
+const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const DEEPSEEK_MODEL = 'deepseek/deepseek-v4.1-flash';
-// Last-resort cap: OpenRouter retries failed or timed-out providers, but a slow, still-streaming one only loses later traffic.
-const DEEPSEEK_TIMEOUT_MS = 120000;
+const OPENROUTER_GEMINI_MODEL = 'google/gemini-3.5-flash-lite';
+// Last-resort cap on every OpenRouter call: OpenRouter retries failed or timed-out providers, but a slow,
+// still-streaming one only loses later traffic. Callers' own timeouts are usually shorter.
+const OPENROUTER_TIMEOUT_MS = 120000;
 // OpenRouter routes across every DeepSeek provider: require_parameters keeps only those that support the
 // strict response schema, the throughput preference (tokens/s over a rolling 5-minute window) moves slow
 // providers to the back, and data_collection excludes providers that may store prompts. Providers that keep
@@ -23,32 +26,44 @@ const DEEPSEEK_PROVIDER_ROUTING = Object.freeze({
   preferred_min_throughput: { p90: 150 },
   max_price: { prompt: 0.25, completion: 0.9 },
 });
+// The same Gemini model and Vertex AI standard tier as the direct adapter (src/llms/genai.js), reached through
+// OpenRouter so its charge comes back with each reply. The endpoint tag excludes Vertex's flex and priority
+// tiers and Google AI Studio, so prompts stay on Vertex; max_price also caps each call at the rate admission
+// reserves for (`PRICING` in src/pricing.js). USD per million tokens.
+const OPENROUTER_GEMINI_ROUTING = Object.freeze({
+  only: ['google-vertex/global'],
+  allow_fallbacks: false,
+  require_parameters: true,
+  data_collection: 'deny',
+  max_price: { prompt: 0.3, completion: 2.5 },
+});
 
 /**
  * One provider attempt; orchestration owns validation and retries. A strict schema fixes the reply's
  * structure; JSON mode alone still let providers misplace brackets inside strings (2026-11-13 live sample).
+ * `jsonMode` asks for a JSON object when no schema is supplied.
  */
-async function callDeepSeek(prompt, { maxOutputTokens = 6000, signal, responseJsonSchema } = {}) {
+async function callOpenRouter(model, routing, reasoning, jsonMode, prompt, { maxOutputTokens, signal, responseJsonSchema }) {
   const key = process.env.OPENROUTER_API_KEY;
   if (!key) throw new Error('OPENROUTER_API_KEY environment variable is not set');
-  const timeout = AbortSignal.timeout(DEEPSEEK_TIMEOUT_MS);
+  const timeout = AbortSignal.timeout(OPENROUTER_TIMEOUT_MS);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
-  const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+  const response = await fetch(OPENROUTER_URL, {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     signal: requestSignal,
     body: serializeInput({
-      model: DEEPSEEK_MODEL,
+      model,
       messages: [
         { role: 'system', content: prompt.instructions },
         { role: 'user', content: prompt.input },
       ],
       max_tokens: maxOutputTokens,
-      reasoning: { enabled: false },
-      provider: DEEPSEEK_PROVIDER_ROUTING,
+      ...(reasoning ? { reasoning } : {}),
+      provider: routing,
       ...(responseJsonSchema ? {
         response_format: { type: 'json_schema', json_schema: { name: 'response', strict: true, schema: responseJsonSchema } },
-      } : {}),
+      } : jsonMode ? { response_format: { type: 'json_object' } } : {}),
       stream: false,
     }),
   });
@@ -64,7 +79,7 @@ async function callDeepSeek(prompt, { maxOutputTokens = 6000, signal, responseJs
   }
   const usage = data?.usage;
   const reply = {
-    model: typeof data?.model === 'string' && data.model ? data.model : DEEPSEEK_MODEL,
+    model: typeof data?.model === 'string' && data.model ? data.model : model,
     ...(typeof data?.provider === 'string' ? { provider: data.provider } : {}),
     ...(usage ? { usage: {
       inputTokens: usage.prompt_tokens,
@@ -96,6 +111,20 @@ async function callDeepSeek(prompt, { maxOutputTokens = 6000, signal, responseJs
   return { ...reply, text };
 }
 
-callDeepSeek.timeoutMs = DEEPSEEK_TIMEOUT_MS;
+function callDeepSeek(prompt, { maxOutputTokens = 6000, signal, responseJsonSchema } = {}) {
+  return callOpenRouter(DEEPSEEK_MODEL, DEEPSEEK_PROVIDER_ROUTING, { enabled: false }, false, prompt,
+    { maxOutputTokens, signal, responseJsonSchema });
+}
+callDeepSeek.timeoutMs = OPENROUTER_TIMEOUT_MS;
 
-module.exports = { callDeepSeek, DEEPSEEK_MODEL, DEEPSEEK_TIMEOUT_MS };
+/**
+ * Gemini 3.5 Flash Lite through OpenRouter. Like the direct adapter it always asks for JSON (a schema when the
+ * caller supplies one, otherwise JSON mode) and keeps the model's default reasoning unless asked.
+ */
+function callOpenRouterGemini(prompt, { maxOutputTokens = 1024, signal, responseJsonSchema, reasoning } = {}) {
+  return callOpenRouter(OPENROUTER_GEMINI_MODEL, OPENROUTER_GEMINI_ROUTING,
+    reasoning === 'minimal' || reasoning === 'low' ? { effort: reasoning } : null, true, prompt,
+    { maxOutputTokens, signal, responseJsonSchema });
+}
+
+module.exports = { callDeepSeek, callOpenRouterGemini, DEEPSEEK_MODEL, OPENROUTER_GEMINI_MODEL };

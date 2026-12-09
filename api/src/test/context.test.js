@@ -8,7 +8,7 @@ const { buildContextPrompt } = require('../context/prompt');
 const { getBackendName } = require('../llm-config');
 
 const BACKEND = 'gemini-3.5-flash-lite';
-process.env.LLM_BACKEND = BACKEND;
+process.env.LLM_BACKEND_DEFAULT = BACKEND;
 
 function makeRes() {
   return {
@@ -25,9 +25,23 @@ function makeRes() {
   };
 }
 
+const ARTWORK = {
+  color: 'red',
+  stamps: [
+    { subject: 'a pair of dance shoes', size: 'large' },
+    { subject: 'a pair of maracas', size: 'large', accent: 'the bands' },
+    { subject: 'a cowboy boot', size: 'medium' },
+    { subject: 'a guitar', size: 'large' },
+    { subject: 'a rose', size: 'small', accent: 'the petals' },
+    { subject: 'a disco ball', size: 'medium' },
+    { subject: 'a cocktail glass', size: 'medium' },
+    { subject: 'a ticket stub', size: 'small' },
+  ],
+};
+
 function validModelOutput() {
   return JSON.stringify({
-    imagePrompt: 'Loose wet-on-wet watercolor of dance shoes, transparent background, 16:9.',
+    artwork: ARTWORK,
     questions: [
       { label: 'What is your dancing ability?', options: ['Complete beginner', 'Intermediate dancer'] },
       { label: 'Who are you going with?', options: ['Going solo', 'With a date or partner', 'With a group of friends'] },
@@ -49,13 +63,13 @@ function makeRegistry(text = validModelOutput()) {
 describe('llm configuration', () => {
 
   test('rejects an unknown configured backend', () => {
-    const previous = process.env.LLM_BACKEND;
-    process.env.LLM_BACKEND = 'not-a-backend';
+    const previous = process.env.LLM_BACKEND_DEFAULT;
+    process.env.LLM_BACKEND_DEFAULT = 'not-a-backend';
     try {
-      assert.throws(() => getBackendName(), /Invalid LLM_BACKEND/);
+      assert.throws(() => getBackendName(), /Invalid LLM_BACKEND_DEFAULT/);
     } finally {
-      if (previous === undefined) delete process.env.LLM_BACKEND;
-      else process.env.LLM_BACKEND = previous;
+      if (previous === undefined) delete process.env.LLM_BACKEND_DEFAULT;
+      else process.env.LLM_BACKEND_DEFAULT = previous;
     }
   });
 });
@@ -122,18 +136,51 @@ describe('validateContextResponse', () => {
     assert.equal(response.questions.length, 2);
     assert.equal(response.checklist.length, 3);
     assert.deepEqual(warnings, []);
-    assert.equal(response.imagePrompt, JSON.parse(validModelOutput()).imagePrompt);
+    assert.deepEqual(response.artwork, ARTWORK);
   });
 
-  test('requires a bounded image prompt and trims it without changing setup content', () => {
+  test('trims the artwork plan and clamps extra stamps and accents with warnings', () => {
     const valid = JSON.parse(validModelOutput());
-    for (const imagePrompt of [undefined, null, '', '   ', 123, 'a'.repeat(2001)]) {
-      assert.throws(() => validateContextResponse(JSON.stringify({ ...valid, imagePrompt })), /imagePrompt/);
-    }
-    const { response } = validateContextResponse(JSON.stringify({ ...valid, imagePrompt: '  ' + 'a'.repeat(2000) + '  ' }));
-    assert.equal(response.imagePrompt, 'a'.repeat(2000));
+    const padded = { color: ' red ', stamps: [
+      ...ARTWORK.stamps.map(stamp => ({ ...stamp, subject: `  ${stamp.subject} `, size: ` ${stamp.size}`, id: 7,
+        ...(stamp.accent ? { accent: ` ${stamp.accent} ` } : {}) })),
+      { subject: 'a ninth stamp', size: 'small' },
+    ] };
+    padded.stamps[0].accent = 'the soles';
+    padded.stamps[2].accent = null;
+    padded.stamps[3].accent = '  ';
+    const { response, warnings } = validateContextResponse(JSON.stringify({ ...valid, artwork: padded }));
+    assert.equal(response.artwork.color, 'red');
+    assert.deepEqual(response.artwork.stamps.map(stamp => [stamp.subject, stamp.size]), ARTWORK.stamps.map(stamp => [stamp.subject, stamp.size]));
+    // The first two accents are kept; the third (the rose's) is dropped, and null or blank means none.
+    assert.deepEqual(response.artwork.stamps.map(stamp => stamp.accent),
+      ['the soles', 'the bands', undefined, undefined, undefined, undefined, undefined, undefined]);
+    assert.ok(response.artwork.stamps.every(stamp => !Object.hasOwn(stamp, 'id') && (stamp.accent || !Object.hasOwn(stamp, 'accent'))));
+    assert.equal(warnings.length, 2);
     assert.deepEqual(response.questions, valid.questions);
     assert.deepEqual(response.checklist, valid.checklist);
+  });
+
+  test('replaces an unknown colour with green and an unknown stamp size with medium, with warnings', () => {
+    const valid = JSON.parse(validModelOutput());
+    for (const color of ['brown', undefined, null, 7]) {
+      const stamps = ARTWORK.stamps.map((stamp, i) => (i === 3 ? { ...stamp, size: 'huge' } : i === 5 ? { subject: stamp.subject } : stamp));
+      const { response, warnings } = validateContextResponse(JSON.stringify({ ...valid, artwork: { color, stamps } }));
+      assert.equal(response.artwork.color, 'green');
+      assert.deepEqual(response.artwork.stamps.map(stamp => stamp.size),
+        ['large', 'large', 'medium', 'medium', 'small', 'medium', 'medium', 'small']);
+      assert.equal(warnings.length, 3);
+    }
+  });
+
+  test('rejects a missing artwork plan, too few stamps and missing or overlong text', () => {
+    const valid = JSON.parse(validModelOutput());
+    const withStamp = (index, change) => ({ ...ARTWORK, stamps: ARTWORK.stamps.map((stamp, i) => (i === index ? { ...stamp, ...change } : stamp)) });
+    for (const artwork of [undefined, null, 'red', { color: 'red' }, { ...ARTWORK, stamps: ARTWORK.stamps.slice(0, 7) },
+      withStamp(0, { subject: undefined }), withStamp(0, { subject: ' ' }), withStamp(0, { subject: 'a'.repeat(121) }),
+      withStamp(1, { accent: 'a'.repeat(61) }), { ...ARTWORK, stamps: [...ARTWORK.stamps.slice(0, 7), 'a ticket'] }]) {
+      assert.throws(() => validateContextResponse(JSON.stringify({ ...valid, artwork })), JSON.stringify(artwork)?.slice(0, 60));
+    }
   });
 
   test('rejects non-JSON and non-object output', () => {
@@ -148,7 +195,7 @@ describe('validateContextResponse', () => {
 
   test('rejects a question with fewer than 2 options', () => {
     const bad = JSON.stringify({
-      imagePrompt: 'Watercolor still life.',
+      artwork: ARTWORK,
       questions: [{ label: 'q', options: ['only one'] }],
       checklist: [{ label: 'x', checked: true }],
     });
@@ -157,7 +204,7 @@ describe('validateContextResponse', () => {
 
   test('rejects a non-boolean checked', () => {
     const bad = JSON.stringify({
-      imagePrompt: 'Watercolor still life.',
+      artwork: ARTWORK,
       questions: [{ label: 'q', options: ['a', 'b'] }],
       checklist: [{ label: 'x', checked: 'yes' }],
     });
@@ -166,7 +213,7 @@ describe('validateContextResponse', () => {
 
   test('clamps overflow questions, options, and checklist items with warnings', () => {
     const overflow = JSON.stringify({
-      imagePrompt: 'Watercolor still life.',
+      artwork: ARTWORK,
       questions: Array.from({ length: 7 }, (_, i) => ({
         label: `q${i}`,
         options: ['a', 'b', 'c', 'd', 'e', 'f', 'g'],
@@ -188,7 +235,8 @@ describe('handleContext', () => {
     assert.equal(res.statusCode, 200);
     assert.equal(res.body.questions.length, 2);
     assert.equal(res.body.checklist.length, 3);
-    assert.equal(res.body.imagePrompt, JSON.parse(validModelOutput()).imagePrompt);
+    assert.deepEqual(res.body.artwork, ARTWORK);
+    assert.deepEqual(Object.keys(res.body), ['questions', 'checklist', 'artwork', 'usage']);
     assert.equal(res.body.usage.model, 'gemini-3.5-flash-lite');
     assert.equal(res.body.usage.totalTokens, 1000);
   });
@@ -213,9 +261,9 @@ describe('handleContext', () => {
     assert.equal(res.body.error, 'Invalid response from LLM');
   });
 
-  test('returns 502 when the model omits the required image prompt', async () => {
+  test('returns 502 when the model omits the required artwork plan', async () => {
     const output = JSON.parse(validModelOutput());
-    delete output.imagePrompt;
+    delete output.artwork;
     const res = makeRes();
     await handleContext({ body: { seed: 'dancing', language: 'es' } }, res, makeRegistry(JSON.stringify(output)));
     assert.equal(res.statusCode, 502);

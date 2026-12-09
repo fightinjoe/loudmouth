@@ -1,0 +1,16 @@
+[
+  {
+    "id": "costa-rica-surf",
+    "seed": "surf vacation in Costa Rica",
+    "stamps": [
+      { "subject": "a surfboard standing upright", "size": "large" },
+      { "subject": "a scarlet macaw perched on a palm frond", "size": "large", "accent": "the macaw's feathers" },
+      { "subject": "a curling ocean wave", "size": "medium" },
+      { "subject": "a coconut with a drinking straw", "size": "small" },
+      { "subject": "a three-toed sloth hanging from a branch", "size": "large" },
+      { "subject": "a swimming sea turtle", "size": "medium" },
+      { "subject": "a hibiscus flower", "size": "medium", "accent": "the petals" },
+      { "subject": "a gecko", "size": "small" }
+    ]
+  }
+]

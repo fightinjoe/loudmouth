@@ -244,7 +244,8 @@ import Testing
             $0.generation = Generation(seed: "trip", ability: .none, answers: Dictionary(uniqueKeysWithValues: (0..<6).map { ("q\($0)", "a") }))
         })
         #expect(rejects { $0.generation = Generation(seed: "trip", ability: .none, answers: ["Who?": " "]) })
-        #expect(rejects { $0.illustration = DeckIllustration(requestId: "r", prompt: " padded ", state: .pending) })
+        #expect(rejects { $0.illustration = .watercolor(WatercolorIllustration(requestId: "r", prompt: " padded ", state: .pending)) })
+        #expect(rejects { $0.illustration = .stamps(StampIllustration(requestId: "r", color: .red, stamps: Array(testStamps.prefix(7)), state: .pending)) })
     }
 
     @Test func commitsEighteenWordsInThreeFamiliesThroughReopen() throws {

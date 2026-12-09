@@ -19,14 +19,15 @@ export const EmptyLanding = scene({ library: 'empty' }, 'First-use landing and a
 export const OneBook = scene({ library: 'single' }, 'A stored book, its canonical-card count and its language shelf.');
 export const ManyBooksAndAllLanguages = scene({ library: 'multiple' }, 'Japanese, Chinese, Spanish, Czech and Ukrainian shelves, with two independently owned Japanese books. Most recently accessed books come first.');
 export const LanguageOnlySavedCards = scene({ library: 'language-only' }, 'Saved Phrase, Word and Chunk records without any phrasebook; language browsing remains available.');
-export const ReadyArtwork = scene({ library: 'multiple', illustration: 'ready' }, 'Validated local PNG artwork in real saved books.');
+export const ReadyArtwork = scene({ library: 'multiple', illustration: 'ready' }, 'Ready stamp artwork in real saved books: each thumbnail shows the emblem stamp alone, coloured from the palette, on plain paper.');
+export const WatercolorArtwork = scene({ library: 'multiple', illustration: 'watercolor' }, 'Books saved before stamp artwork keep their validated local watercolor cover as the thumbnail.');
 export const PendingArtwork = scene({ illustration: 'pending' }, 'Persisted pending artwork uses the production thumbnail fallback; no request is fabricated on mount.');
 export const FailedArtwork = scene({ illustration: 'failed' }, 'Persisted failed artwork is nonfatal and preserves access to the book.');
 export const BrokenArtwork: Story = {
-  ...scene({ illustration: 'ready', setup: async ({ deck }) => {
-    if (deck?.illustration?.state !== 'ready') throw new Error('Ready artwork fixture required');
+  ...scene({ illustration: 'watercolor', setup: async ({ deck }) => {
+    if (deck?.illustration?.state !== 'ready' || deck.illustration.kind === 'stamps') throw new Error('Ready watercolor fixture required');
     await db.decks.update(deck.id, { illustration: { ...deck.illustration, image: { ...deck.illustration.image, dataUrl: 'data:image/png;base64,AA==' } } });
-  } }, 'Image-decode failure specimen: deliberately invalid local PNG bytes exercise the actual image error handler without a missing network asset. The stored book remains selectable.'),
+  } }, 'Image-decode failure specimen: deliberately invalid local PNG bytes in a saved watercolor cover exercise the actual image error handler without a missing network asset. The stored book remains selectable.'),
   play: async () => {
     await waitFor(() => expect(getScenario().root.querySelector('.nav-book-art')).toHaveAttribute('data-failed', 'true'));
   },

@@ -32,16 +32,6 @@ enum PhrasebookAPI {
         let checklist: [String]
     }
 
-    private struct ImageBody: Encodable {
-        let prompt: String
-        let outputFormat = "png"
-
-        enum CodingKeys: String, CodingKey {
-            case prompt
-            case outputFormat = "output_format"
-        }
-    }
-
     private struct TitleBody: Encodable {
         let seed: String
     }
@@ -67,9 +57,10 @@ enum PhrasebookAPI {
         return result
     }
 
-    static func image(prompt: String) async throws -> PhrasebookImage {
-        let value = try await post("/phrasebook-image", ImageBody(prompt: prompt))
-        return try validated { try validatePhrasebookImageResponse(value) }
+    /// Requests the stamp sheet for the `/context` artwork plan's subjects.
+    static func image(stamps: [StampSubject]) async throws -> StampArtwork {
+        let value = try await post("/phrasebook-image", PhrasebookImageRequest(stamps: stamps))
+        return try validated { try validatePhrasebookImageResponse(value) }.artwork
     }
 
     static func breakdown(_ request: BreakdownRequest) async throws -> BreakdownResponse {

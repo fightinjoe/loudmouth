@@ -3,7 +3,7 @@ kind: guide
 status: current
 summary: "API and web deployment: production and staging state, operator settings, the release script and procedure, verification, rollback, and admission control."
 sources: [api/deploy.sh, api/.env.deploy.example, api/scripts/deploy-env.sh, api/scripts/deployment-config.js, api/scripts/release.js, api/scripts/verify-deployment.js, api/scripts/staging-acceptance.js, api/scripts/protection-admin.js, api/src/protection/ledger.js, web/app/vite.config.js, web/app/firebase.json]
-verified: 2026-12-08
+verified: 2026-12-09
 ---
 
 # API and web deployment
@@ -93,7 +93,7 @@ It prints the gateway URL, revision, config ID and commit. `--describe` prints t
 | `window [--hours 6-8]` | `run`, then a token refresh every hour, the expired-token checks, the checks around 00:00 UTC and the log analysis. Start it at least 45 minutes before 00:00 UTC |
 | `report`, `confirm-alert --notes TEXT` | Summarize the newest results file; record that the owner received the forced alert |
 
-A run makes about 166 paid requests (150 in the quota check) for about $0.04; the window adds about 10. `plan` gives the exact figures.
+A run makes about 166 paid requests (150 in the quota check) for about $0.06; the window adds about 10. `plan` gives the exact figures.
 
 **Checks that need the logs.** The `logs` phase reads the run's `ledger_outcome`, `admission_outcome` and `reservation_outcome` events. Each admitted reservation runs from its accepted decision to its settlement (the ledger's `at` time, else the log entry time). From these intervals the phase checks that at most `globalConcurrency` requests ran at once during the run, and at most the caller limit (one caller) or the global limit (20 callers) during each `burst` window. The client side of a burst checks only that at least one request was admitted and that every refusal was safe and fast: requests arrive over a few seconds and a title request can end in under one, so more than four can be admitted one after another without more than four running at once (seen on 2026-12-03). The `disconnect` phase aborts a one-topic `/phrasebook` 5 seconds after sending it (`DISCONNECT_MS`), while English generation still runs; the `logs` phase checks that this request was admitted before the abort and settled after it.
 

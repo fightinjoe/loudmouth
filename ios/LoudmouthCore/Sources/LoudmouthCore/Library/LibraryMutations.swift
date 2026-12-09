@@ -9,22 +9,23 @@ extension LibraryGraph {
     public func failPendingIllustrations() -> LibraryChangeSet {
         var transaction = LibraryTransaction(self)
         for var deck in decksById.values {
-            guard let illustration = deck.illustration, illustration.state == .pending else { continue }
-            deck.illustration = DeckIllustration(requestId: illustration.requestId, prompt: illustration.prompt, state: .failed)
+            guard let illustration = deck.illustration, illustration.isPending else { continue }
+            deck.illustration = illustration.failed()
             transaction.put(deck)
         }
         return transaction.changes()
     }
 
     /// `setDeckIllustration`: updates only an existing deck whose illustration has the same request ID and
-    /// prompt, and never replaces ready art with pending/failed state. `nil` means stale or forbidden (web
-    /// returns false). Throws when `next` itself is invalid.
+    /// request content (watercolor prompt, or stamp colour and subjects), and never replaces ready art with
+    /// pending/failed state. `nil` means stale or forbidden (web returns false). Throws when `next` itself is
+    /// invalid.
     public func setDeckIllustration(deckId: String, requestId: String, next: DeckIllustration) throws -> LibraryChangeSet? {
         let illustration = try validateDeckIllustration(next, path: "illustration")
         guard sameText(illustration.requestId, requestId), var deck = decksById[deckId],
               let current = deck.illustration, sameText(current.requestId, requestId),
-              sameText(current.prompt, illustration.prompt) else { return nil }
-        if case .ready = current.state, !illustration.isReady { return nil }
+              sameRequest(current, illustration) else { return nil }
+        if current.isReady, !illustration.isReady { return nil }
         deck.illustration = illustration
         var transaction = LibraryTransaction(self)
         transaction.put(deck)
@@ -365,19 +366,46 @@ private func schemaChecked<T>(_ path: String, _ body: () throws -> T) throws -> 
 }
 
 private func validateDeckIllustration(_ illustration: DeckIllustration, path: String) throws -> DeckIllustration {
-    let requestId = try requiredString(illustration.requestId, path: "\(path).requestId")
-    let prompt = try requiredString(illustration.prompt, path: "\(path).prompt")
-    guard sameText(prompt, jsTrim(prompt)) else {
-        throw LibraryError.invalidInput(path: "\(path).prompt", message: "must be trimmed")
-    }
-    switch illustration.state {
-    case .pending, .failed:
-        return DeckIllustration(requestId: requestId, prompt: prompt, state: illustration.state)
-    case let .ready(image):
-        let validated = try schemaChecked("\(path).image") {
-            try validatePhrasebookImage(JSONValue(encoding: image), path: "\(path).image")
+    switch illustration {
+    case let .watercolor(art):
+        let requestId = try requiredString(art.requestId, path: "\(path).requestId")
+        let prompt = try requiredString(art.prompt, path: "\(path).prompt")
+        guard sameText(prompt, jsTrim(prompt)) else {
+            throw LibraryError.invalidInput(path: "\(path).prompt", message: "must be trimmed")
         }
-        return DeckIllustration(requestId: requestId, prompt: prompt, state: .ready(validated))
+        var state = art.state
+        if case let .ready(image) = art.state {
+            state = .ready(try schemaChecked("\(path).image") {
+                try validatePhrasebookImage(JSONValue(encoding: image), path: "\(path).image")
+            })
+        }
+        return .watercolor(WatercolorIllustration(requestId: requestId, prompt: prompt, state: state))
+    case let .stamps(art):
+        let requestId = try requiredString(art.requestId, path: "\(path).requestId")
+        let stamps = try schemaChecked("\(path).stamps") {
+            try validateStampSubjects(JSONValue(encoding: art.stamps), path: "\(path).stamps")
+        }
+        var state = art.state
+        if case let .ready(artwork) = art.state {
+            state = .ready(try schemaChecked("\(path).artwork") {
+                try validateStampArtwork(JSONValue(encoding: artwork), path: "\(path).artwork")
+            })
+        }
+        return .stamps(StampIllustration(requestId: requestId, color: art.color, stamps: stamps, state: state))
+    }
+}
+
+/// The same request content by exact code units: the watercolor prompt, or the stamp colour and subjects.
+private func sameRequest(_ left: DeckIllustration, _ right: DeckIllustration) -> Bool {
+    switch (left, right) {
+    case let (.watercolor(a), .watercolor(b)):
+        return sameText(a.prompt, b.prompt)
+    case let (.stamps(a), .stamps(b)):
+        return a.color == b.color && a.stamps.count == b.stamps.count && zip(a.stamps, b.stamps).allSatisfy { x, y in
+            sameText(x.subject, y.subject) && x.size == y.size && sameText(x.accent, y.accent)
+        }
+    default:
+        return false
     }
 }
 
@@ -403,13 +431,6 @@ private func validateDraftGroup(_ group: PhrasebookGroup, path: String, lang: La
         throw LibraryError.invalidInput(path: path, message: "card languages must equal phrasebook lang")
     }
     return validated
-}
-
-private extension DeckIllustration {
-    var isReady: Bool {
-        if case .ready = state { return true }
-        return false
-    }
 }
 
 // MARK: - Transaction

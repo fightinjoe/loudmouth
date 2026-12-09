@@ -245,46 +245,62 @@ private struct HeaderMaskShape: Shape {
 
 // MARK: - Illustration
 
-/// Ready saved artwork fills the header without repeating; missing, pending, failed, or undecodable
-/// artwork shows the repeating static frog paper. The PNG is decoded once per request off the main actor.
+/// Ready stamp artwork tiles the header as the stamp lattice; a ready legacy watercolor cover fills it without
+/// repeating; missing, pending, failed, or undecodable artwork shows the repeating static frog paper. The
+/// artwork is decoded once per request off the main actor.
 struct PhrasebookIllustration: View {
     let illustration: DeckIllustration?
     @State private var decoded: DecodedArt?
 
-    private struct DecodedArt {
-        let requestId: String
-        let image: CGImage
+    private enum Art {
+        case watercolor(CGImage)
+        case stamps(InkedStamps)
     }
 
-    private var readyImage: PhrasebookImage? {
-        if case let .ready(image)? = illustration?.state { return image }
-        return nil
+    private struct DecodedArt {
+        let requestId: String
+        let art: Art
     }
 
     private var readyKey: String? {
-        guard readyImage != nil else { return nil }
-        return illustration?.requestId
+        guard let illustration, illustration.isReady else { return nil }
+        return illustration.requestId
     }
 
     var body: some View {
         ZStack {
             if let decoded, decoded.requestId == readyKey {
-                Image(decorative: decoded.image, scale: 1)
-                    .resizable()
-                    .scaledToFill()
+                switch decoded.art {
+                case let .watercolor(image):
+                    Image(decorative: image, scale: 1)
+                        .resizable()
+                        .scaledToFill()
+                case let .stamps(stamps):
+                    StampTile(stamps: stamps)
+                }
             } else {
                 PaperPattern()
             }
         }
         .clipped()
         .task(id: readyKey) {
-            guard let key = readyKey, let data = readyImage?.pngData else { return }
+            guard let key = readyKey, let illustration else { return }
             if decoded?.requestId == key { return }
-            let image = await Task.detached(priority: .userInitiated) { () -> CGImage? in
-                guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-                return CGImageSourceCreateImageAtIndex(source, 0, nil)
-            }.value
-            if let image, !Task.isCancelled { decoded = DecodedArt(requestId: key, image: image) }
+            let art = await Task.detached(priority: .userInitiated) { Self.decode(illustration) }.value
+            if let art, !Task.isCancelled { decoded = DecodedArt(requestId: key, art: art) }
+        }
+    }
+
+    nonisolated private static func decode(_ illustration: DeckIllustration) -> Art? {
+        switch illustration {
+        case let .watercolor(art):
+            guard case let .ready(image) = art.state, let data = image.pngData,
+                  let source = CGImageSourceCreateWithData(data as CFData, nil),
+                  let cover = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
+            return .watercolor(cover)
+        case let .stamps(art):
+            guard case let .ready(artwork) = art.state else { return nil }
+            return InkedStamps.render(artwork, color: art.color).map(Art.stamps)
         }
     }
 }

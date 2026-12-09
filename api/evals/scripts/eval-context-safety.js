@@ -59,7 +59,7 @@ async function context(prompt) {
     messages: [{ role: 'system', content: prompt.instructions }, { role: 'user', content: prompt.input }],
   });
   const { response } = validateContextResponse(data.choices[0].message.content);
-  delete response.imagePrompt;
+  delete response.artwork;
   return { response, durationMs, costUsd: data.usage?.cost ?? 0 };
 }
 

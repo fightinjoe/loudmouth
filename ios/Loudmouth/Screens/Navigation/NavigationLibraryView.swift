@@ -198,52 +198,75 @@ private struct NavigationBookTile: View {
     }
 }
 
-/// Ready artwork when it decodes; otherwise the neutral textbook paper.
+/// Ready stamp artwork shows its emblem stamp alone on the textbook paper; a ready legacy watercolor
+/// cover fills the thumbnail; otherwise, or when the art does not decode, the frog paper.
 private struct NavigationBookThumbnail: View {
     let illustration: DeckIllustration?
-    @State private var art: (requestId: String, image: CGImage)?
+    @State private var art: (requestId: String, art: Art)?
 
-    private var readyImage: (requestId: String, image: PhrasebookImage)? {
-        guard let illustration, case let .ready(image) = illustration.state else { return nil }
-        return (illustration.requestId, image)
+    private enum Art {
+        case cover(CGImage)
+        case emblem(CGImage)
+    }
+
+    private var readyKey: String? {
+        guard let illustration, illustration.isReady else { return nil }
+        return illustration.requestId
     }
 
     var body: some View {
         ZStack {
             Theme.textbookPaper
-            Image("PhrasebookPaper")
-                .resizable()
-                .frame(width: 340, height: 194)
-            if let art, art.requestId == readyImage?.requestId {
-                Image(decorative: art.image, scale: 1)
+            if let art, art.requestId == readyKey {
+                switch art.art {
+                case let .cover(image):
+                    Image(decorative: image, scale: 1)
+                        .resizable()
+                        .scaledToFill()
+                case let .emblem(image):
+                    Image(decorative: image, scale: 1)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .padding(12)
+                }
+            } else {
+                Image("PhrasebookPaper")
                     .resizable()
-                    .scaledToFill()
+                    .frame(width: 340, height: 194)
             }
         }
         .frame(width: 100, height: 114)
         .clipShape(RoundedRectangle(cornerRadius: 4))
         .accessibilityHidden(true)
-        .task(id: readyImage?.requestId) {
-            guard let ready = readyImage else {
+        .task(id: readyKey) {
+            guard let key = readyKey, let illustration else {
                 art = nil
                 return
             }
-            let image = ready.image
-            let decoded = await Task.detached(priority: .utility) { Self.thumbnail(image) }.value
+            let decoded = await Task.detached(priority: .utility) { Self.thumbnail(illustration) }.value
             guard !Task.isCancelled else { return }
-            art = decoded.map { (ready.requestId, $0) }
+            art = decoded.map { (key, $0) }
         }
     }
 
-    /// Downsampled decode of the PNG data URL; nil when it does not decode (web hides failed art).
-    nonisolated private static func thumbnail(_ image: PhrasebookImage) -> CGImage? {
-        guard let data = image.pngData, let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 512,
-        ]
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+    nonisolated private static func thumbnail(_ illustration: DeckIllustration) -> Art? {
+        switch illustration {
+        case let .watercolor(art):
+            // Downsampled decode of the cover's PNG data URL.
+            guard case let .ready(image) = art.state, let data = image.pngData,
+                  let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 512,
+            ]
+            return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map(Art.cover)
+        case let .stamps(art):
+            guard case let .ready(artwork) = art.state else { return nil }
+            let emblem = artwork.layout.emblem
+            return InkedStamps.render(artwork, color: art.color, only: emblem)?.images[emblem].map(Art.emblem)
+        }
     }
 }
 

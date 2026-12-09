@@ -17,11 +17,9 @@ const { buildPhraseBreakdownPrompt } = require('../phrase-breakdown/prompt');
 const { PHRASEBOOK_MAX_TOPICS } = require('../schema');
 const { parsePhrasebookImageRequest } = require('../phrasebook-image');
 const { GENAI_MODEL, GENAI_FLASH_MODEL } = require('../llms/genai');
-const { ANTHROPIC_MODEL } = require('../llms/anthropic');
-const { OPENAI_MODEL } = require('../llms/openai');
-const { DEEPSEEK_MODEL } = require('../llms/openrouter');
-const MODELS = { 'gemini-3.5-flash-lite': GENAI_MODEL, 'g-flash': GENAI_FLASH_MODEL,
-  claude: ANTHROPIC_MODEL, chatgpt: OPENAI_MODEL, 'deepseek-v4.1-flash': DEEPSEEK_MODEL };
+const { DEEPSEEK_MODEL, OPENROUTER_GEMINI_MODEL } = require('../llms/openrouter');
+const MODELS = { 'gemini-3.5-flash-lite': GENAI_MODEL, 'openrouter-gemini-3.5-flash-lite': OPENROUTER_GEMINI_MODEL,
+  'g-flash': GENAI_FLASH_MODEL, 'deepseek-v4.1-flash': DEEPSEEK_MODEL };
 const PARSERS = { '/context': parseContextRequest, '/phrasebook-title': parsePhrasebookTitleRequest,
   '/phrase-breakdown': parsePhraseBreakdownRequest, '/phrasebook': parsePhrasebookRequest };
 
@@ -111,7 +109,8 @@ function buildWorkPlan(path, parsedRequest, {
   if (!pricing.valid) throw unavailable();
   if (path === '/phrasebook-image') {
     if (!Number.isSafeInteger(imageReserveMicros) || imageReserveMicros <= 0) throw unavailable();
-    // The image price is fixed: an image attempt whose bill is unknown is charged this bound.
+    // One stamp sheet is billed almost the same every time (one image's output tokens and a short prompt),
+    // so the verified reserve is its bound: an image attempt whose bill is unknown is charged it.
     return { weight: 8, reserveMicros: imageReserveMicros, maxAttempts: 1, deadlineMs: 120000,
       pricingVersion: pricing.pricingVersion, backendLimits: {}, image: true, imageBoundMicros: imageReserveMicros };
   }

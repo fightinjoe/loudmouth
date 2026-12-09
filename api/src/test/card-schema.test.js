@@ -275,18 +275,24 @@ test('both producers resolve the same dictionary sense despite contextual gloss 
   assert.notEqual(cardIdentity(produced),cardIdentity({...extracted,senseKey:'consume-resources'}));
 });
 
-test('normalized context requires bounded bespoke art without changing card exchange versions', () => {
+test('normalized context requires a bounded stamp artwork plan without changing card exchange versions', () => {
+  const stamps = Array.from({length:8},(_, i)=>({subject:`stamp ${i}`,size:'medium',...(i<2?{accent:'the top'}:{})}));
   const context = {
     questions:[{label:'Where?',options:['Here','There']}],
     checklist:[{label:'Ask for help',checked:true}],
-    imagePrompt:'A watercolor still life.', usage,
+    artwork:{color:'green',stamps}, usage,
   };
-  assert.equal(validateContextResult(context).imagePrompt,context.imagePrompt);
+  assert.deepEqual(validateContextResult(context).artwork,context.artwork);
   for (const mutate of [
-    value => { delete value.imagePrompt; },
-    value => { value.imagePrompt = ' '; },
-    value => { value.imagePrompt = 'x'.repeat(2001); },
-    value => { value.imagePrompt = ' padded '; },
+    value => { delete value.artwork; },
+    value => { value.artwork.color = 'brown'; },
+    value => { value.artwork.stamps.pop(); },
+    value => { value.artwork.stamps[0].size = 'huge'; },
+    value => { value.artwork.stamps[0].subject = ' padded '; },
+    value => { value.artwork.stamps[0].subject = 'x'.repeat(121); },
+    value => { value.artwork.stamps[2].accent = 'a third accent'; },
+    value => { value.artwork.stamps[0].accent = 'x'.repeat(61); },
+    value => { value.imagePrompt = 'A watercolor still life.'; },
     value => { value.checklist[0].checked = 'yes'; },
     value => { value.questions[0].options = ['one']; },
     value => { value.unknown = true; },
@@ -298,22 +304,37 @@ test('normalized context requires bounded bespoke art without changing card exch
   assert.throws(() => validateCardBatch({schemaVersion:3,cards:[{card:word}]}));
 });
 
-test('image responses enforce local PNG bytes, dimensions and conservative stage costs', async () => {
-  const png = await require('sharp')({create:{width:16,height:9,channels:4,background:{r:200,g:100,b:80,alpha:0.5}}}).png().toBuffer();
-  const image = {dataUrl:`data:image/png;base64,${png.toString('base64')}`,mediaType:'image/png',width:16,height:9};
-  const response = {image,usage:{model:'image-model',costUsd:null,durationMs:3,stages:[
+test('image responses enforce a local PNG sprite, an in-bounds stamp layout and conservative stage costs', async () => {
+  const png = await require('sharp')({create:{width:200,height:90,channels:4,background:{r:0,g:0,b:0,alpha:0.5}}}).png().toBuffer();
+  const sprite = {dataUrl:`data:image/png;base64,${png.toString('base64')}`,mediaType:'image/png',width:200,height:90};
+  const stamp = x => ({width:20,height:30,rotation:-3.5,base:{x,y:8},accent:null,tint:{hue:12.5,lightness:-0.02}});
+  const layout = {version:1,emblem:0,lattice:{kind:'staggered-rows',cellWidth:24,cellHeight:34},
+    stamps:Array.from({length:8},(_, i)=>stamp(8 + i * 22))};
+  layout.stamps[1].accent = {x:30,y:46};
+  const response = {artwork:{sprite,layout},usage:{model:'image-model',costUsd:null,durationMs:3,stages:[
     {provider:'openrouter',model:'image-model',costUsd:null,durationMs:3},
   ]}};
-  assert.equal(validatePhrasebookImage(image).width,16);
   assert.equal(validatePhrasebookImageResponse(response).usage.costUsd,null);
+  // Saved 16:9 watercolor covers stay valid.
+  const cover = await require('sharp')({create:{width:16,height:9,channels:4,background:{r:200,g:100,b:80,alpha:0.5}}}).png().toBuffer();
+  const image = {dataUrl:`data:image/png;base64,${cover.toString('base64')}`,mediaType:'image/png',width:16,height:9};
+  assert.equal(validatePhrasebookImage(image).width,16);
+  assert.throws(() => validatePhrasebookImage({...image,width:9}));
   for (const mutate of [
-    value => { value.image.dataUrl = 'https://example.com/art.png'; },
-    value => { value.image.dataUrl = 'data:image/png;base64,bm90LXBuZw=='; },
-    value => { value.image.dataUrl += ' '; },
-    value => { value.image.mediaType = 'image/jpeg'; },
-    value => { value.image.width = 0; },
-    value => { value.image.width = 9; },
-    value => { value.image.width = 16000; value.image.height = 9000; },
+    value => { value.artwork.sprite.dataUrl = 'https://example.com/art.png'; },
+    value => { value.artwork.sprite.dataUrl = 'data:image/png;base64,bm90LXBuZw=='; },
+    value => { value.artwork.sprite.mediaType = 'image/jpeg'; },
+    value => { value.artwork.sprite.width = 0; },
+    value => { value.artwork.sprite.width = 16000; value.artwork.sprite.height = 9000; },
+    value => { value.artwork.layout.version = 2; },
+    value => { value.artwork.layout.emblem = 8; },
+    value => { value.artwork.layout.lattice.cellWidth = 0; },
+    value => { value.artwork.layout.stamps.pop(); },
+    value => { value.artwork.layout.stamps[7].base.x = 190; },
+    value => { value.artwork.layout.stamps[1].accent.y = 80; },
+    value => { value.artwork.layout.stamps[0].rotation = 90; },
+    value => { value.artwork.layout.stamps[0].tint.hue = Number.NaN; },
+    value => { value.image = sprite; },
     value => { value.usage.costUsd = 0.02; },
     value => { value.usage.stages[0].costUsd = -1; },
     value => { value.usage.stages.pop(); },

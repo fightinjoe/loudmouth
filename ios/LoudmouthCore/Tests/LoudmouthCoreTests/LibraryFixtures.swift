@@ -92,6 +92,26 @@ let testImage = PhrasebookImage(
     mediaType: "image/png", width: 16, height: 9
 )
 
+/// Eight stamp subjects accepted by the subjects validator.
+let testStamps = ["surfboard", "toucan", "palm tree", "wave", "sea turtle", "sun", "wax bar", "flip-flops"].enumerated().map { index, subject in
+    StampSubject(subject: subject, size: .medium, accent: index == 0 ? "stripe" : nil)
+}
+
+/// Stamp artwork whose sprite is `testImage`: eight 4×4 stamps along its top edge, one accent.
+let testStampArtwork = StampArtwork(
+    sprite: testImage,
+    layout: StampLayout(
+        emblem: 0,
+        lattice: StampLattice(cellWidth: 6, cellHeight: 6),
+        stamps: (0..<8).map { index in
+            StampPlacement(
+                width: 4, height: 4, rotation: 0, base: SpriteSlot(x: index % 4 * 4, y: 0),
+                accent: index == 0 ? SpriteSlot(x: 0, y: 4) : nil, tint: StampTint(hue: 0, lightness: 0)
+            )
+        }
+    )
+)
+
 /// A graph plus the app-side protocol: compute a change set, then apply it.
 struct TestLibrary {
     var graph = LibraryGraph()

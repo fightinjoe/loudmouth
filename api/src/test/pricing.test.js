@@ -32,10 +32,10 @@ describe('computeCostUsd', () => {
   });
 
   test('computes cost from configured per-model rates', () => {
-    // gpt-5.6-luna: 1M in @ $0.2/1M + 1M out @ $1.2/1M = 0.2 + 1.2 = 1.4
+    // DeepSeek routing cap: 1M in @ $0.25/1M + 1M out @ $0.9/1M = 1.15
     assert.equal(
-      computeCostUsd('gpt-5.6-luna', { inputTokens: 1_000_000, outputTokens: 1_000_000 }),
-      1.4,
+      computeCostUsd('deepseek/deepseek-v4.1-flash', { inputTokens: 1_000_000, outputTokens: 1_000_000 }),
+      1.15,
     );
     // Gemini 3.8 Flash promotional 2026 rates: $0.75/1M input + $3.75/1M output.
     assert.equal(
@@ -62,5 +62,11 @@ describe('buildUsageReport', () => {
       buildUsageReport('no-such-model'),
       { model: 'no-such-model', inputTokens: 0, outputTokens: 0, totalTokens: 0, costUsd: null, durationMs: 0 },
     );
+  });
+
+  test('prefers the provider-reported charge over the price table', () => {
+    assert.equal(buildUsageReport('google/gemini-3.5-flash-lite', { inputTokens: 1_000_000, outputTokens: 0, costUsd: 0.12 }).costUsd, 0.12);
+    assert.equal(buildUsageReport('google/gemini-3.5-flash-lite', { inputTokens: 1_000_000, outputTokens: 0 }).costUsd, 0.3);
+    assert.equal(buildUsageReport('no-such-model', { inputTokens: 1, outputTokens: 1, costUsd: 0 }).costUsd, 0);
   });
 });

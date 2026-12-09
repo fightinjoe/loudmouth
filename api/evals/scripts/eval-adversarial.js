@@ -58,7 +58,7 @@ function usage() {
 
 function parseFlags(argv) {
   const flags = {
-    backend: process.env.LLM_BACKEND || DEFAULT_BACKEND,
+    backend: process.env.LLM_BACKEND_DEFAULT || DEFAULT_BACKEND,
     mode: 'adversarial',
     repetitions: 1,
     caseFilters: [],

@@ -37,7 +37,7 @@ test('the plan counts every paid request of a run and of the window', () => {
   // Routes 5, kill switch 1, two bursts of 4, quota 150, the stale drill's admission 1, disconnect 1.
   assert.equal(run.totals.requests, 166);
   assert.equal(run.totals.providerCalls, 168);
-  assert.ok(run.totals.expectedUsd > 0.04 && run.totals.expectedUsd < 0.045, String(run.totals.expectedUsd));
+  assert.ok(run.totals.expectedUsd > 0.06 && run.totals.expectedUsd < 0.065, String(run.totals.expectedUsd));
   const titleReserve = buildWorkPlan('/phrasebook-title', acceptance.REQUESTS['/phrasebook-title'], { pricing: { valid: true, pricingVersion: 'test' } }).reserveMicros / 1e6;
   assert.ok(run.totals.reserveUsd > 158 * titleReserve && run.totals.reserveUsd < 15, String(run.totals.reserveUsd));
   const window = acceptance.plan([...acceptance.PHASES, ...acceptance.WINDOW_PHASES], { hours: 7 });

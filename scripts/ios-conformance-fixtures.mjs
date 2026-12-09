@@ -52,7 +52,11 @@ const runners = {
   validatePhrasebookGroup: (c, ids) => { groupIdentities(schema.validatePhrasebookGroup(c.input, c.path), ids); },
   validatePhrasebookResponse: (c, ids) => { for (const group of schema.validatePhrasebookResponse(c.input).groups) groupIdentities(group, ids); },
   validateContextResult: (c) => { schema.validateContextResult(c.input); },
+  validateStampSubjects: (c) => { schema.validateStampSubjects(c.input, c.path); },
+  validateContextArtwork: (c) => { schema.validateContextArtwork(c.input, c.path); },
+  validatePhrasebookImageRequest: (c) => { schema.validatePhrasebookImageRequest(c.input); },
   validatePhrasebookImage: (c) => { schema.validatePhrasebookImage(c.input, c.path); },
+  validateStampArtwork: (c) => { schema.validateStampArtwork(c.input, c.path); },
   validatePhrasebookImageResponse: (c) => { schema.validatePhrasebookImageResponse(c.input); },
   validateBreakdownRequest: (c) => { schema.validateBreakdownRequest(c.input); },
   validateBreakdownResponse: (c, ids) => {
@@ -510,18 +514,38 @@ add('validatePhrasebookGroup', 'group/array', [other]);
 
 // MARK: /context (evals/fixtures/captures/baseline-context.json)
 
+// The captures predate stamp artwork: their `imagePrompt` is replaced by this plan.
+const stampSubjects = [
+  { subject: 'surfboard standing in sand', size: 'large', accent: 'board stripe' },
+  { subject: 'toucan on a branch', size: 'medium' },
+  { subject: 'palm tree', size: 'large' },
+  { subject: 'breaking wave', size: 'medium', accent: 'wave crest' },
+  { subject: 'sea turtle', size: 'small' },
+  { subject: 'sun', size: 'small' },
+  { subject: 'surf wax bar', size: 'small' },
+  { subject: 'flip-flops', size: 'medium' },
+];
+const contextArtwork = { color: 'green', stamps: stampSubjects };
+const withArtwork = ({ imagePrompt, ...body }) => ({ artwork: contextArtwork, ...body });
 const contextCaptures = readJSON('evals/fixtures/captures/baseline-context.json').captures;
-for (const capture of contextCaptures) add('validateContextResult', `context/capture ${capture.id}`, capture.body);
-const context = contextCaptures[0].body;
+for (const capture of contextCaptures) add('validateContextResult', `context/capture ${capture.id}`, withArtwork(capture.body));
+valid(`context/capture ${contextCaptures[0].id}`);
+const context = withArtwork(contextCaptures[0].body);
 const contextVariant = (name, mutate) => { const value = structuredClone(context); mutate(value); add('validateContextResult', `context/${name}`, value); };
 for (const [name, mutate] of [
-  ['missing prompt', (value) => { delete value.imagePrompt; }],
-  ['blank prompt', (value) => { value.imagePrompt = ' '; }],
-  ['prompt at limit', (value) => { value.imagePrompt = 'x'.repeat(2000); }],
-  ['prompt over limit', (value) => { value.imagePrompt = 'x'.repeat(2001); }],
-  ['padded prompt', (value) => { value.imagePrompt = ' padded '; }],
-  ['ideographic-space prompt', (value) => { value.imagePrompt = 'padded\u3000'; }],
-  ['zero-width prompt', (value) => { value.imagePrompt = 'padded\u200b'; }],
+  ['missing artwork', (value) => { delete value.artwork; }],
+  ['image prompt instead of artwork', (value) => { delete value.artwork; value.imagePrompt = 'A watercolor.'; }],
+  ['image prompt beside artwork', (value) => { value.imagePrompt = 'A watercolor.'; }],
+  ['artwork null', (value) => { value.artwork = null; }],
+  ['artwork array', (value) => { value.artwork = [contextArtwork]; }],
+  ['artwork unknown field', (value) => { value.artwork.prompt = 'x'; }],
+  ['artwork missing color', (value) => { delete value.artwork.color; }],
+  ['artwork every color', (value) => { value.artwork.color = 'purple'; }],
+  ['artwork unknown color', (value) => { value.artwork.color = 'teal'; }],
+  ['artwork uppercase color', (value) => { value.artwork.color = 'Green'; }],
+  ['artwork missing stamps', (value) => { delete value.artwork.stamps; }],
+  ['artwork seven stamps', (value) => { value.artwork.stamps.pop(); }],
+  ['artwork bad stamp', (value) => { value.artwork.stamps[7].size = 'huge'; }],
   ['checked string', (value) => { value.checklist[0].checked = 'yes'; }],
   ['checked number', (value) => { value.checklist[0].checked = 1; }],
   ['checked false', (value) => { value.checklist[0].checked = false; }],
@@ -536,6 +560,60 @@ for (const [name, mutate] of [
   ['question unknown field', (value) => { value.questions[0].hint = 'x'; }],
   ['usage null', (value) => { value.usage = null; }],
 ]) contextVariant(name, mutate);
+valid('context/artwork every color');
+
+// MARK: stamp subjects and the /phrasebook-image request
+
+const stampsVariant = (name, mutate, extra) => {
+  const value = structuredClone(stampSubjects); mutate(value); add('validateStampSubjects', `stamps/${name}`, value, extra);
+};
+add('validateStampSubjects', 'stamps/valid', stampSubjects);
+valid('stamps/valid');
+for (const [name, mutate] of [
+  ['no accents', (value) => { for (const stamp of value) delete stamp.accent; }],
+  ['three accents', (value) => { value[5].accent = 'rays'; }],
+  ['three accents with bad last', (value) => { value[5].accent = 'rays'; value[7].size = 'tiny'; }],
+  ['seven stamps', (value) => { value.pop(); }],
+  ['nine stamps', (value) => { value.push(value[0]); }],
+  ['empty', (value) => { value.length = 0; }],
+  ['stamp string', (value) => { value[2] = 'palm tree'; }],
+  ['stamp null', (value) => { value[2] = null; }],
+  ['stamp array', (value) => { value[2] = ['palm tree', 'large']; }],
+  ['stamp unknown field', (value) => { value[2].color = 'red'; }],
+  ['missing subject', (value) => { delete value[1].subject; }],
+  ['blank subject', (value) => { value[1].subject = ' \u3000'; }],
+  ['padded subject', (value) => { value[1].subject = ' toucan'; }],
+  ['trailing nbsp subject', (value) => { value[1].subject = 'toucan\u00a0'; }],
+  ['zero-width subject edge', (value) => { value[1].subject = 'toucan\u200b'; }],
+  ['subject at limit', (value) => { value[1].subject = emoji.repeat(60); }],
+  ['subject over limit', (value) => { value[1].subject = emoji.repeat(60) + 'x'; }],
+  ['decomposed subject', (value) => { value[1].subject = 'cafe\u0301 cup'; }],
+  ['numeric subject', (value) => { value[1].subject = 7; }],
+  ['missing size', (value) => { delete value[4].size; }],
+  ['unknown size', (value) => { value[4].size = 'huge'; }],
+  ['uppercase size', (value) => { value[4].size = 'Small'; }],
+  ['accent null', (value) => { value[1].accent = null; }],
+  ['accent blank', (value) => { value[1].accent = '\t'; }],
+  ['accent padded', (value) => { value[0].accent = 'board stripe '; }],
+  ['accent at limit', (value) => { value[0].accent = 'a'.repeat(60); }],
+  ['accent over limit', (value) => { value[0].accent = 'a'.repeat(61); }],
+  ['accent boolean', (value) => { value[0].accent = true; }],
+]) stampsVariant(name, mutate);
+valid('stamps/no accents');
+valid('stamps/subject at limit');
+stampsVariant('custom path', (value) => { value[3].size = 'big'; }, { path: 'illustration.stamps' });
+add('validateStampSubjects', 'stamps/object', { ...stampSubjects });
+add('validateContextArtwork', 'context artwork/valid', contextArtwork);
+add('validateContextArtwork', 'context artwork/custom path', { ...contextArtwork, color: 'pink' }, { path: 'deck.illustration' });
+add('validateContextArtwork', 'context artwork/string', 'green');
+add('validatePhrasebookImageRequest', 'image request/valid', { stamps: stampSubjects });
+// One unknown key: Swift reports the smallest of several unknown keys, TypeScript the first inserted.
+add('validatePhrasebookImageRequest', 'image request/legacy prompt', { prompt: 'A watercolor.' });
+add('validatePhrasebookImageRequest', 'image request/prompt beside stamps', { stamps: stampSubjects, prompt: 'A watercolor.' });
+add('validatePhrasebookImageRequest', 'image request/missing stamps', {});
+add('validatePhrasebookImageRequest', 'image request/array', [stampSubjects]);
+add('validatePhrasebookImageRequest', 'image request/bad stamp', { stamps: stampSubjects.map((stamp, index) => (index === 6 ? { ...stamp, subject: '' } : stamp)) });
+valid('image request/valid');
 
 // MARK: /phrasebook-image
 
@@ -565,13 +643,13 @@ function png(width, height) {
 }
 const dataUrl = (bytes) => `data:image/png;base64,${bytes.toString('base64')}`;
 const image = { dataUrl: dataUrl(png(16, 9)), mediaType: 'image/png', width: 16, height: 9 };
-const imageResponse = { image, usage: { model: 'image-model', costUsd: null, durationMs: 3, stages: [{ provider: 'openrouter', model: 'image-model', costUsd: null, durationMs: 3 }] } };
 add('validatePhrasebookImage', 'image/valid', image);
 valid('image/valid');
 add('validatePhrasebookImage', 'image/large dimensions', { ...image, width: 2666, height: 1500 });
 add('validatePhrasebookImage', 'image/over four megapixels', { ...image, width: 2667, height: 1500 });
 add('validatePhrasebookImage', 'image/ratio within tolerance', { ...image, width: 1600, height: 914 });
 add('validatePhrasebookImage', 'image/ratio outside tolerance', { ...image, width: 1600, height: 920 });
+add('validatePhrasebookImage', 'image/square', { ...image, width: 9 });
 add('validatePhrasebookImage', 'image/zero height', { ...image, height: 0 });
 add('validatePhrasebookImage', 'image/fractional width', { ...image, width: 16.5 });
 add('validatePhrasebookImage', 'image/boolean width', { ...image, width: true });
@@ -586,14 +664,105 @@ add('validatePhrasebookImage', 'image/url safe base64', { ...image, dataUrl: ima
 add('validatePhrasebookImage', 'image/uppercase header', { ...image, dataUrl: image.dataUrl.replace('data:image/png', 'data:image/PNG') });
 add('validatePhrasebookImage', 'image/custom path', { ...image, mediaType: 'image/webp' }, { path: 'deck.illustration' });
 add('validatePhrasebookImage', 'image/missing media type', { ...image, mediaType: undefined });
+
+// A 16×12 sprite: base masks in two rows of four (y 0 and 4), accent masks for stamps 0 and 3 below (y 8).
+const sprite = { dataUrl: dataUrl(png(16, 12)), mediaType: 'image/png', width: 16, height: 12 };
+const placement = (width, height, rotation, base, accent, hue, lightness) => ({ width, height, rotation, base, accent, tint: { hue, lightness } });
+const artwork = {
+  sprite,
+  layout: {
+    version: 1,
+    emblem: 0,
+    lattice: { kind: 'staggered-rows', cellWidth: 5, cellHeight: 5 },
+    stamps: [
+      placement(3, 4, 0.3, { x: 0, y: 0 }, { x: 0, y: 8 }, -8.6, 0.007),
+      placement(4, 3, 1.3, { x: 4, y: 0 }, null, 1.6, -0.017),
+      placement(3, 4, -2.5, { x: 8, y: 0 }, null, -6.1, -0.01),
+      placement(4, 3, 7.1, { x: 12, y: 0 }, { x: 12, y: 8 }, -1.8, 0.04),
+      placement(4, 4, 3.9, { x: 0, y: 4 }, null, 0, 0),
+      placement(2, 3, 0, { x: 4, y: 4 }, null, 180, -0.5),
+      placement(3, 3, -45, { x: 8, y: 4 }, null, -180, 0.5),
+      placement(4, 2, 45, { x: 12, y: 4 }, null, 12.25, 0.125),
+    ],
+  },
+};
+const artworkVariant = (name, mutate) => { const value = structuredClone(artwork); mutate(value); add('validateStampArtwork', `artwork/${name}`, value); };
+add('validateStampArtwork', 'artwork/valid', artwork);
+valid('artwork/valid');
 for (const [name, mutate] of [
-  ['https url', (value) => { value.image.dataUrl = 'https://example.com/art.png'; }],
-  ['not png', (value) => { value.image.dataUrl = 'data:image/png;base64,bm90LXBuZw=='; }],
-  ['trailing space', (value) => { value.image.dataUrl += ' '; }],
-  ['jpeg media type', (value) => { value.image.mediaType = 'image/jpeg'; }],
-  ['zero width', (value) => { value.image.width = 0; }],
-  ['square', (value) => { value.image.width = 9; }],
-  ['too large', (value) => { value.image.width = 16000; value.image.height = 9000; }],
+  ['last emblem', (value) => { value.layout.emblem = 7; }],
+  ['square sprite', (value) => { value.sprite.height = 16; }],
+  ['wide sprite', (value) => { value.sprite.width = 1835; value.sprite.height = 778; }],
+  ['sprite over four megapixels', (value) => { value.sprite.width = 2001; value.sprite.height = 2000; }],
+  ['sprite zero height', (value) => { value.sprite.height = 0; }],
+  ['sprite jpeg', (value) => { value.sprite.mediaType = 'image/jpeg'; }],
+  ['sprite remote url', (value) => { value.sprite.dataUrl = 'https://example.com/sprite.png'; }],
+  ['sprite unknown field', (value) => { value.sprite.file = 'sprite.png'; }],
+  ['missing sprite', (value) => { delete value.sprite; }],
+  ['unknown field', (value) => { value.color = 'green'; }],
+  ['missing layout', (value) => { delete value.layout; }],
+  ['layout unknown field', (value) => { value.layout.sprite = { width: 16, height: 12 }; }],
+  ['version 2', (value) => { value.layout.version = 2; }],
+  ['version string', (value) => { value.layout.version = '1'; }],
+  ['missing version', (value) => { delete value.layout.version; }],
+  ['lattice grid', (value) => { value.layout.lattice.kind = 'grid'; }],
+  ['lattice missing kind', (value) => { delete value.layout.lattice.kind; }],
+  ['lattice zero width skips height', (value) => { value.layout.lattice.cellWidth = 0; value.layout.lattice.cellHeight = 'x'; }],
+  ['lattice zero height', (value) => { value.layout.lattice.cellHeight = 0; }],
+  ['lattice negative width', (value) => { value.layout.lattice.cellWidth = -1; }],
+  ['lattice fractional height', (value) => { value.layout.lattice.cellHeight = 10.5; }],
+  ['lattice unknown field', (value) => { value.layout.lattice.gap = 0; }],
+  ['seven stamps', (value) => { value.layout.stamps.pop(); }],
+  ['nine stamps with bad emblem', (value) => { value.layout.stamps.push(value.layout.stamps[0]); value.layout.emblem = 9; }],
+  ['emblem out of range', (value) => { value.layout.emblem = 8; }],
+  ['negative emblem', (value) => { value.layout.emblem = -1; }],
+  ['fractional emblem', (value) => { value.layout.emblem = 1.5; }],
+  ['missing emblem', (value) => { delete value.layout.emblem; }],
+  ['emblem error before stamps', (value) => { value.layout.emblem = 8; value.layout.stamps[0].width = 0; }],
+  ['stamp index field', (value) => { value.layout.stamps[1].index = 2; }],
+  ['stamp null', (value) => { value.layout.stamps[1] = null; }],
+  ['zero width', (value) => { value.layout.stamps[2].width = 0; }],
+  ['fractional height', (value) => { value.layout.stamps[2].height = 7.5; }],
+  ['rotation at limit', (value) => { value.layout.stamps[2].rotation = -45; }],
+  ['rotation over limit', (value) => { value.layout.stamps[2].rotation = 45.0001; }],
+  ['rotation string', (value) => { value.layout.stamps[2].rotation = '0'; }],
+  ['rotation null', (value) => { value.layout.stamps[2].rotation = null; }],
+  ['missing rotation', (value) => { delete value.layout.stamps[2].rotation; }],
+  ['base outside sprite x', (value) => { value.layout.stamps[3].base.x = 13; }],
+  ['base at sprite edge', (value) => { value.layout.stamps[7].base = { x: 12, y: 10 }; }],
+  ['base outside sprite y', (value) => { value.layout.stamps[7].base.y = 11; }],
+  ['base negative x', (value) => { value.layout.stamps[3].base.x = -1; }],
+  ['base fractional y', (value) => { value.layout.stamps[3].base.y = 0.5; }],
+  ['base unknown field', (value) => { value.layout.stamps[3].base.z = 0; }],
+  ['base array', (value) => { value.layout.stamps[3].base = [24, 0]; }],
+  ['base null', (value) => { value.layout.stamps[3].base = null; }],
+  ['missing accent', (value) => { delete value.layout.stamps[1].accent; }],
+  ['accent outside sprite', (value) => { value.layout.stamps[0].accent.y = 9; }],
+  ['accent unknown field', (value) => { value.layout.stamps[0].accent.ink = 'red'; }],
+  ['accent on every stamp', (value) => { value.layout.stamps.forEach((stamp, index) => { stamp.accent = { x: (index % 4) * 4, y: 8 }; }); }],
+  ['tint hue over limit', (value) => { value.layout.stamps[4].tint.hue = 180.5; }],
+  ['tint lightness under limit', (value) => { value.layout.stamps[4].tint.lightness = -0.51; }],
+  ['tint lightness string', (value) => { value.layout.stamps[4].tint.lightness = '0'; }],
+  ['tint missing lightness', (value) => { delete value.layout.stamps[4].tint.lightness; }],
+  ['tint unknown field', (value) => { value.layout.stamps[4].tint.chroma = 0; }],
+  ['tint null', (value) => { value.layout.stamps[4].tint = null; }],
+]) artworkVariant(name, mutate);
+for (const name of ['last emblem', 'square sprite', 'wide sprite', 'rotation at limit', 'base at sprite edge', 'accent on every stamp']) valid(`artwork/${name}`);
+add('validateStampArtwork', 'artwork/custom path', { ...artwork, layout: { ...artwork.layout, version: 0 } }, { path: 'illustration.artwork' });
+add('validateStampArtwork', 'artwork/string', 'sprite.png');
+
+const imageResponse = { artwork, usage: { model: 'image-model', costUsd: null, durationMs: 3, stages: [{ provider: 'openrouter', model: 'image-model', costUsd: null, durationMs: 3 }] } };
+for (const [name, mutate] of [
+  ['legacy image', (value) => { value.image = image; delete value.artwork; }],
+  ['missing artwork', (value) => { delete value.artwork; }],
+  ['image beside artwork', (value) => { value.image = image; }],
+  ['https url', (value) => { value.artwork.sprite.dataUrl = 'https://example.com/art.png'; }],
+  ['not png', (value) => { value.artwork.sprite.dataUrl = 'data:image/png;base64,bm90LXBuZw=='; }],
+  ['trailing space', (value) => { value.artwork.sprite.dataUrl += ' '; }],
+  ['jpeg media type', (value) => { value.artwork.sprite.mediaType = 'image/jpeg'; }],
+  ['zero width', (value) => { value.artwork.sprite.width = 0; }],
+  ['too large', (value) => { value.artwork.sprite.width = 16000; value.artwork.sprite.height = 9000; }],
+  ['bad layout', (value) => { value.artwork.layout.stamps[5].tint.hue = Number.MAX_VALUE; }],
   ['cost without stage cost', (value) => { value.usage.costUsd = 0.02; }],
   ['negative stage cost', (value) => { value.usage.stages[0].costUsd = -1; }],
   ['no stages', (value) => { value.usage.stages.pop(); }],
@@ -609,6 +778,8 @@ for (const [name, mutate] of [
   add('validatePhrasebookImageResponse', `image response/${name}`, value);
 }
 add('validatePhrasebookImageResponse', 'image response/valid', imageResponse);
+valid('image response/valid');
+valid('image response/known cost');
 
 // MARK: /phrasebook-title
 

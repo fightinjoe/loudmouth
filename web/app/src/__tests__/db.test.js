@@ -31,6 +31,7 @@ import {
   setLastAbility,
   setLastDeckId,
 } from "../js/preferences";
+import { STAMP_ARTWORK, STAMP_PLAN } from "../stories/support/stamp-artwork";
 
 let store;
 
@@ -1016,6 +1017,84 @@ describe("durable illustration ownership", () => {
     const backup = structuredClone(before);
     backup.decks[0].illustration = invalid;
     await expect(restoreAllData(backup,store)).rejects.toThrow();
+    expect(await exportAllData(store)).toEqual(before);
+  });
+});
+
+describe("stamp artwork storage", () => {
+  async function stampBook(state = "pending") {
+    const input = draftBook("Stamped");
+    input.illustration = {
+      kind: "stamps", requestId: crypto.randomUUID(), ...structuredClone(STAMP_PLAN), state,
+      ...(state === "ready" ? { artwork: structuredClone(STAMP_ARTWORK) } : {}),
+    };
+    return commitPhrasebook(input, { store });
+  }
+
+  it("stores ready artwork across reopen and backup restore, owned by request id, colour and subjects", async () => {
+    const deck = await stampBook();
+    const pending = deck.illustration;
+    const ready = { ...pending, state: "ready", artwork: STAMP_ARTWORK };
+    const otherSubject = structuredClone(pending.stamps);
+    otherSubject[3].subject = "Pineapple";
+    const otherAccent = structuredClone(pending.stamps);
+    delete otherAccent[1].accent;
+    expect(await setDeckIllustration(deck.id, pending.requestId, { ...ready, color: "blue" }, store)).toBe(false);
+    expect(await setDeckIllustration(deck.id, pending.requestId, { ...ready, stamps: otherSubject }, store)).toBe(false);
+    expect(await setDeckIllustration(deck.id, pending.requestId, { ...ready, stamps: otherAccent }, store)).toBe(false);
+    expect(await setDeckIllustration(deck.id, pending.requestId, { requestId: pending.requestId, prompt: "A watercolor.", state: "failed" }, store)).toBe(false);
+    expect(await setDeckIllustration(deck.id, pending.requestId, ready, store)).toBe(true);
+    expect(await setDeckIllustration(deck.id, pending.requestId, { ...pending, state: "failed" }, store)).toBe(false);
+    store.close();
+    await initializeLibrary(store);
+    expect((await store.decks.get(deck.id)).illustration).toEqual(ready);
+    const fresh = createDb({ indexedDB: new IDBFactory(), IDBKeyRange });
+    await restoreAllData(await exportAllData(store), fresh);
+    expect((await fresh.decks.get(deck.id)).illustration).toEqual(ready);
+    fresh.close();
+  });
+
+  it("does not let a stamp result replace a saved watercolor request with the same id", async () => {
+    const input = draftBook("Watercolor");
+    const watercolor = { requestId: crypto.randomUUID(), prompt: "A loose watercolor still life.", state: "ready", image };
+    input.illustration = watercolor;
+    const deck = await commitPhrasebook(input, { store });
+    const stamped = { kind: "stamps", requestId: watercolor.requestId, ...STAMP_PLAN, state: "ready", artwork: STAMP_ARTWORK };
+    expect(await setDeckIllustration(deck.id, watercolor.requestId, stamped, store)).toBe(false);
+    expect((await store.decks.get(deck.id)).illustration).toEqual(watercolor);
+  });
+
+  it("marks interrupted pending stamp artwork failed at startup and keeps ready artwork", async () => {
+    const pending = await stampBook();
+    const ready = await stampBook("ready");
+    store.close();
+    await initializeLibrary(store);
+    expect((await store.decks.get(pending.id)).illustration).toEqual({ ...pending.illustration, state: "failed" });
+    expect((await store.decks.get(ready.id)).illustration).toEqual(ready.illustration);
+  });
+
+  it.each([
+    ["unknown kind", (illustration) => { illustration.kind = "mosaic"; }],
+    ["unknown colour", (illustration) => { illustration.color = "teal"; }],
+    ["seven stamps", (illustration) => { illustration.stamps.pop(); }],
+    ["three accents", (illustration) => { illustration.stamps.slice(0, 3).forEach((stamp) => { stamp.accent = "Trim"; }); }],
+    ["watercolor prompt", (illustration) => { illustration.prompt = "A watercolor."; }],
+    ["missing artwork", (illustration) => { delete illustration.artwork; }],
+    ["artwork on failed state", (illustration) => { illustration.state = "failed"; }],
+    ["watercolor image", (illustration) => { illustration.image = image; }],
+    ["remote sprite", (illustration) => { illustration.artwork.sprite.dataUrl = "https://example.com/sprite.png"; }],
+    ["slot outside the sprite", (illustration) => { illustration.artwork.layout.stamps[2].base.y = STAMP_ARTWORK.sprite.height; }],
+    ["emblem outside the layout", (illustration) => { illustration.artwork.layout.emblem = 8; }],
+  ])("rejects %s before commit/update/restore mutation", async (_name, corrupt) => {
+    const deck = await stampBook();
+    const invalid = structuredClone({ ...deck.illustration, state: "ready", artwork: STAMP_ARTWORK });
+    corrupt(invalid);
+    const before = await exportAllData(store);
+    await expect(commitPhrasebook({ ...draftBook("Invalid art"), illustration: invalid }, { store })).rejects.toThrow();
+    await expect(setDeckIllustration(deck.id, deck.illustration.requestId, invalid, store)).rejects.toThrow();
+    const backup = structuredClone(before);
+    backup.decks[0].illustration = invalid;
+    await expect(restoreAllData(backup, store)).rejects.toThrow();
     expect(await exportAllData(store)).toEqual(before);
   });
 });

@@ -7,30 +7,62 @@ const sharp = require('sharp');
 const { performPhrasebookImage, handlePhrasebookImage, parsePhrasebookImageRequest } = require('../phrasebook-image');
 const { validatePhrasebookImageResponse } = require('../schema');
 
-const request = { prompt: 'Watercolor dancing shoes', output_format: 'png' };
-const prefix = 'data:image/png;base64,';
+const stamps = [
+  { subject: 'a surfboard', size: 'large' },
+  { subject: 'a scarlet macaw', size: 'large', accent: "the macaw's feathers" },
+  { subject: 'a curling wave', size: 'medium' },
+  { subject: 'a coconut', size: 'small' },
+  { subject: 'a sloth on a branch', size: 'large' },
+  { subject: 'a sea turtle', size: 'medium' },
+  { subject: 'a hibiscus flower', size: 'medium', accent: 'the petals' },
+  { subject: 'a gecko', size: 'small' },
+];
+const request = { stamps };
 const originalKey = process.env.OPENROUTER_API_KEY;
-let opaque;
-let transparent;
-let empty;
+
+// Two rows of four black prints on white, centred in 240 × 270 cells. The second print has a red part.
+const SHAPES = [
+  [{ rect: [120, 170] }, { rect: [150, 150], red: 40 }, { circle: 60 }, { rect: [80, 90] }],
+  [{ circle: 75 }, { rect: [160, 110] }, { rect: [110, 140] }, { circle: 45 }],
+];
+function sheetSvg(rows, { speck = true } = {}) {
+  const shapes = rows.flatMap((row, r) => row.map((shape, c) => {
+    const [x, y] = [120 + c * 240, 135 + r * 270];
+    const ink = shape.circle ? `<circle cx="${x}" cy="${y}" r="${shape.circle}"/>`
+      : `<rect x="${x - shape.rect[0] / 2}" y="${y - shape.rect[1] / 2}" width="${shape.rect[0]}" height="${shape.rect[1]}"/>`;
+    return ink + (shape.red ? `<circle cx="${x}" cy="${y}" r="${shape.red}" fill="#ff0000"/>` : '');
+  }));
+  // A stray speck in the gap between the rows.
+  if (speck) shapes.push('<rect x="478" y="268" width="4" height="4"/>');
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="960" height="540"><rect width="960" height="540" fill="#fff"/><g fill="#000">${shapes.join('')}</g></svg>`);
+}
+
+let sheet;
+let jpegSheet;
+let sevenStamps;
+let oneRow;
+let blank;
 before(async () => {
   process.env.OPENROUTER_API_KEY = 'test-openrouter-private';
-  opaque = await sharp({ create: { width: 32, height: 18, channels: 4, background: { r: 200, g: 120, b: 80, alpha: 1 } } }).png().toBuffer();
-  empty = await sharp({ create: { width: 32, height: 18, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer();
-  // A real PNG with an opaque subject and transparent surrounding pixels.
-  const subject = await sharp({ create: { width: 8, height: 8, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 1 } } }).png().toBuffer();
-  transparent = await sharp(empty).composite([{ input: subject, left: 12, top: 5 }]).png().toBuffer();
+  sheet = await sharp(sheetSvg(SHAPES)).png().toBuffer();
+  jpegSheet = await sharp(sheetSvg(SHAPES)).jpeg({ quality: 90 }).toBuffer();
+  sevenStamps = await sharp(sheetSvg([SHAPES[0], SHAPES[1].slice(0, 3)])).png().toBuffer();
+  oneRow = await sharp(sheetSvg([SHAPES[0]])).png().toBuffer();
+  blank = await sharp(sheetSvg([], { speck: false })).png().toBuffer();
 });
 after(() => {
   if (originalKey === undefined) delete process.env.OPENROUTER_API_KEY;
   else process.env.OPENROUTER_API_KEY = originalKey;
 });
 
-function transport(image = opaque, usage = { cost: 0.001 }) {
+const dataUrl = (bytes, type = 'png') => `data:image/${type};base64,${bytes.toString('base64')}`;
+const reply = (url, usage = { cost: 0.0337 }) => ({ choices: [{ message: { role: 'assistant', content: '', images: [{ type: 'image_url', image_url: { url } }] } }], usage });
+
+function transport(url = dataUrl(sheet), usage) {
   const calls = [];
-  const fetchImpl = async (url, options) => {
-    calls.push({ url, ...options, body: JSON.parse(options.body) });
-    return Response.json({ data: [{ b64_json: typeof image === 'string' ? image : image.toString('base64') }], usage });
+  const fetchImpl = async (target, options) => {
+    calls.push({ url: target, ...options, body: JSON.parse(options.body) });
+    return Response.json(reply(url, usage));
   };
   return { calls, fetchImpl };
 }
@@ -43,69 +75,126 @@ function response() {
   });
 }
 
-test('accepts only the bounded server-controlled PNG request', () => {
-  assert.deepEqual(parsePhrasebookImageRequest({ ...request, prompt: '  art  ' }), { ...request, prompt: 'art' });
-  assert.equal(parsePhrasebookImageRequest({ ...request, prompt: 'a'.repeat(2000) }).prompt.length, 2000);
-  for (const body of [null, [], {}, { ...request, prompt: '' }, { ...request, prompt: 'a'.repeat(2001) },
-    { ...request, output_format: 'jpeg' }, { ...request, background: 'white' },
-    { ...request, model: 'other' }, { ...request, provider: 'other' }, { ...request, url: 'https://evil.example' }]) {
+async function alpha(spriteUrl) {
+  const { data, info } = await sharp(Buffer.from(spriteUrl.split(',')[1], 'base64')).raw().toBuffer({ resolveWithObject: true });
+  return { data, info, at: (x, y) => data[(y * info.width + x) * info.channels + info.channels - 1] };
+}
+function maxIn(sprite, slot, stamp) {
+  let max = 0;
+  for (let y = slot.y; y < slot.y + stamp.height; y++) for (let x = slot.x; x < slot.x + stamp.width; x++) max = Math.max(max, sprite.at(x, y));
+  return max;
+}
+
+test('accepts exactly eight planned stamps and nothing else', () => {
+  assert.deepEqual(parsePhrasebookImageRequest(request), request);
+  for (const body of [null, [], {}, { prompt: 'Watercolor dancing shoes', output_format: 'png' },
+    { stamps: stamps.slice(0, 7) }, { stamps: [...stamps, stamps[0]] }, { ...request, model: 'other' },
+    { stamps: stamps.map((stamp, i) => (i === 0 ? { ...stamp, subject: ' padded ' } : stamp)) },
+    { stamps: stamps.map(stamp => ({ ...stamp, accent: 'everything' })) },
+    { stamps: stamps.map((stamp, i) => (i === 0 ? { ...stamp, size: 'huge' } : stamp)) },
+    { stamps: stamps.map((stamp, i) => (i === 0 ? { ...stamp, url: 'https://evil.example' } : stamp)) }]) {
     assert.throws(() => parsePhrasebookImageRequest(body), { status: 400 });
   }
 });
 
-test('accepts RGB and opaque RGBA images without requiring transparency', async () => {
-  const rgb = await sharp(opaque).removeAlpha().png().toBuffer();
-  for (const image of [rgb, opaque]) {
-    const result = validatePhrasebookImageResponse(await performPhrasebookImage(request, transport(image)));
-    assert.deepEqual(result.image, { dataUrl: prefix + image.toString('base64'), mediaType: 'image/png', width: 32, height: 18 });
-    assert.equal(result.usage.costUsd, 0.001);
-    assert.equal(result.usage.stages[0].costUsd, 0.001);
-  }
+test('asks the pinned image model for one 16:9 sheet drawn from the planned stamps', async () => {
+  const fake = transport();
+  await performPhrasebookImage(request, fake);
+  assert.equal(fake.calls.length, 1);
+  const [{ url, body, redirect }] = fake.calls;
+  assert.equal(url, 'https://openrouter.ai/api/v1/chat/completions');
+  assert.equal(redirect, 'error');
+  assert.equal(body.model, 'google/gemini-3.1-flash-lite-image');
+  assert.deepEqual(body.modalities, ['image', 'text']);
+  assert.deepEqual(body.image_config, { aspect_ratio: '16:9' });
+  assert.deepEqual(body.provider, { only: ['google-vertex'], allow_fallbacks: false });
+  const prompt = body.messages[0].content;
+  assert.match(prompt, /1\. large: a surfboard\n/);
+  assert.match(prompt, /2\. large: a scarlet macaw \(ACCENT: the macaw's feathers\)/);
+  assert.match(prompt, /Bottom row, left to right:\n5\. large: a sloth on a branch/);
 });
 
-test('preserves valid alpha when present without removing white subjects', async () => {
-  const result = await performPhrasebookImage(request, transport(transparent));
-  const decoded = await sharp(Buffer.from(result.image.dataUrl.slice(prefix.length), 'base64')).raw().toBuffer();
-  assert.equal(decoded[3], 0);
-  assert.equal(decoded[(9 * 32 + 16) * 4 + 3], 255);
+test('cuts the sheet into a sprite of eight stamps with a valid, seeded layout', async () => {
+  const result = validatePhrasebookImageResponse(await performPhrasebookImage(request, transport()));
+  const { sprite, layout } = result.artwork;
+  assert.equal(layout.emblem, 0);
+  assert.equal(layout.stamps.length, 8);
+  // Only the print with red ink has an accent mask; the stray speck is not a stamp.
+  assert.deepEqual(layout.stamps.map(stamp => stamp.accent !== null), [false, true, false, false, false, false, false, false]);
+  for (const stamp of layout.stamps) {
+    assert.ok(Math.abs(stamp.rotation) <= 8, String(stamp.rotation));
+    assert.ok(Math.abs(stamp.tint.hue) <= 18 && Math.abs(stamp.tint.lightness) <= 0.05, JSON.stringify(stamp.tint));
+  }
+  // Larger prints cut into larger stamps: the 120 × 170 rectangle is taller than the 80 × 90 one.
+  assert.ok(layout.stamps[0].height > layout.stamps[3].height + 60);
+
+  const pixels = await alpha(sprite.dataUrl);
+  assert.equal(pixels.info.width, sprite.width);
+  assert.equal(pixels.info.height, sprite.height);
+  // Alpha is the ink; the colour channels are empty.
+  for (let p = 0; p < pixels.info.width * pixels.info.height; p += 97) assert.equal(pixels.data[p * pixels.info.channels], 0);
+  for (const stamp of layout.stamps) assert.ok(maxIn(pixels, stamp.base, stamp) > 200);
+  const macaw = layout.stamps[1];
+  assert.ok(maxIn(pixels, macaw.accent, macaw) > 200);
+
+  assert.deepEqual(result.usage.stages.map(stage => [stage.provider, stage.model, stage.costUsd]),
+    [['openrouter', 'google/gemini-3.1-flash-lite-image', 0.0337]]);
+  assert.equal(result.usage.costUsd, 0.0337);
+});
+
+test('the same sheet always gets the same artwork; JPEG sheets are accepted', async () => {
+  const first = await performPhrasebookImage(request, transport());
+  const second = await performPhrasebookImage(request, transport());
+  assert.deepEqual(second.artwork, first.artwork);
+  const jpeg = validatePhrasebookImageResponse(await performPhrasebookImage(request, transport(dataUrl(jpegSheet, 'jpeg'))));
+  assert.equal(jpeg.artwork.layout.stamps.length, 8);
+  assert.deepEqual(jpeg.artwork.layout.stamps.map(stamp => stamp.accent !== null), [false, true, false, false, false, false, false, false]);
+  assert.notDeepEqual(jpeg.artwork.layout.stamps.map(stamp => stamp.rotation), first.artwork.layout.stamps.map(stamp => stamp.rotation));
 });
 
 test('missing or invalid provider cost stays unknown rather than becoming free', async () => {
-  for (const usage of [undefined, {}, { cost: null }, { cost: -1 }, { cost: '0.13' }]) {
-    const fake = transport(opaque, usage === undefined ? null : usage);
-    const result = validatePhrasebookImageResponse(await performPhrasebookImage(request, fake));
+  for (const usage of [null, {}, { cost: null }, { cost: -1 }, { cost: '0.03' }]) {
+    const result = validatePhrasebookImageResponse(await performPhrasebookImage(request, transport(dataUrl(sheet), usage)));
     assert.equal(result.usage.costUsd, null);
     assert.equal(result.usage.stages[0].costUsd, null);
   }
 });
 
-test('rejects empty-alpha, corrupt, non-PNG, and remote URL results', async () => {
-  const jpeg = await sharp(opaque).jpeg().toBuffer();
-  for (const image of [empty, Buffer.from('not png'), jpeg, opaque.subarray(0, 40),
-    'https://attacker.example/image.png', 'data:image/jpeg;base64,' + jpeg.toString('base64')]) {
-    const fake = transport(image);
-    await assert.rejects(performPhrasebookImage(request, fake), { status: 502 });
+test('a sheet that does not cut into two rows of four is a controlled failure without retry', async () => {
+  for (const bytes of [sevenStamps, oneRow, blank]) {
+    const fake = transport(dataUrl(bytes));
+    await assert.rejects(performPhrasebookImage(request, fake), { status: 502, message: 'Phrasebook illustration failed', failureStep: 'cut' });
     assert.equal(fake.calls.length, 1);
   }
 });
 
-test('rejects invalid aspect ratio and decoded pixel limit', async () => {
-  for (const [width, height] of [[20, 20], [3000, 1688]]) {
-    const image = await sharp({ create: { width, height, channels: 4, background: { r: 1, g: 2, b: 3, alpha: 0.5 } } }).png().toBuffer();
-    await assert.rejects(performPhrasebookImage(request, transport(image)), { status: 502 });
+test('rejects malformed provider envelopes, foreign or corrupt images and remote URLs', async () => {
+  const image = { type: 'image_url', image_url: { url: dataUrl(sheet) } };
+  const gif = await sharp(sheet).gif().toBuffer();
+  for (const output of [
+    {},
+    { choices: [] },
+    { choices: [{ message: { content: 'I cannot draw that.' } }] },
+    { choices: [{ message: { images: [image, image] } }] },
+    { choices: [{ message: { images: [image] } }, { message: { images: [image] } }] },
+    reply('https://attacker.example/sheet.png'),
+    reply(dataUrl(gif, 'gif')),
+    reply(dataUrl(sheet, 'jpeg')),
+    reply(`${dataUrl(sheet)} `),
+    reply(dataUrl(sheet.subarray(0, 200))),
+    reply(dataUrl(Buffer.from('not an image'))),
+  ]) {
+    let calls = 0;
+    await assert.rejects(performPhrasebookImage(request, { fetchImpl: async () => { calls++; return Response.json(output); } }),
+      error => error.status === 502 && ['envelope', 'decode'].includes(error.failureStep));
+    assert.equal(calls, 1);
   }
 });
 
-test('rejects oversized or malformed provider responses', async () => {
-  for (const output of [
-    { data: [{ b64_json: 'a'.repeat(8 * 1024 * 1024 + 4) }] },
-    { data: [{ b64_json: opaque.toString('base64') }, { b64_json: opaque.toString('base64') }] },
-    { data: [{ url: 'https://attacker.example/image.png' }] },
-    { data: [{ b64_json: Buffer.from('not png').toString('base64') }] },
-  ]) {
-    let calls = 0;
-    await assert.rejects(performPhrasebookImage(request, { fetchImpl: async () => { calls++; return Response.json(output); } }), { status: 502 });
-    assert.equal(calls, 1);
+test('rejects oversized replies, encodings and images', async () => {
+  const huge = await sharp({ create: { width: 2700, height: 1500, channels: 3, background: '#ffffff' } }).png().toBuffer();
+  for (const output of [reply(`data:image/png;base64,${'a'.repeat(8 * 1024 * 1024 + 4)}`), reply(dataUrl(huge))]) {
+    await assert.rejects(performPhrasebookImage(request, { fetchImpl: async () => Response.json(output) }), { status: 502 });
   }
   await assert.rejects(performPhrasebookImage(request, { fetchImpl: async () => new Response('{}', { headers: { 'content-length': 20 * 1024 * 1024 } }) }), { status: 502 });
 });
@@ -177,13 +266,14 @@ test('handler rejects invalid input and disconnect cancels pending work', async 
   assert.equal(res.listenerCount('close'), 0);
 });
 
-test('handler returns the decoded image or a sanitized upstream failure', async (t) => {
+test('handler returns the cut artwork or a sanitized upstream failure', async (t) => {
   const fake = transport();
   t.mock.method(globalThis, 'fetch', fake.fetchImpl);
   const res = response();
   await handlePhrasebookImage({ body: request }, res);
   assert.equal(res.statusCode, 200);
-  assert.equal(res.body.image.dataUrl, prefix + opaque.toString('base64'));
+  assert.deepEqual(Object.keys(res.body), ['artwork', 'usage']);
+  validatePhrasebookImageResponse(res.body);
   globalThis.fetch.mock.mockImplementation(async () => { throw new Error('test-openrouter-private'); });
   const failure = response();
   await handlePhrasebookImage({ body: request }, failure);

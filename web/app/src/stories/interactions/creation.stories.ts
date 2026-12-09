@@ -285,27 +285,27 @@ export const FailedTitleFallback: Story = titleJourney('error');
 
 export const IllustrationReadyBeforeCommit: Story = {
   ...creationScenario(),
-  parameters: docs('Cover response resolves while questions/checklist are open, before a durable owner exists. Continue binds that exact ready illustration to the newly committed book.'),
+  parameters: docs('The stamp sheet response resolves while questions/checklist are open, before a durable owner exists. Continue binds that exact ready illustration to the newly committed book, whose header shows the stamp lattice.'),
   play: async () => {
     await creationReachChecklist();
     await request('/phrasebook-image');
     await noBook();
     const id = await creationCommit();
     expect((await db.decks.get(id))?.illustration?.state).toBe('ready');
-    expect(await creationElement('.textbook-cover')).toBeVisible();
-    finished('Ready cover bound at commit');
+    expect(await creationElement('.textbook-stamps')).toBeVisible();
+    finished('Ready stamp artwork bound at commit');
   },
 };
 
 export const IllustrationFailureNonfatal: Story = {
   ...creationScenario({ outcomes: { '/phrasebook-image': 'error' } }),
-  parameters: docs('A failed illustration remains nonfatal: text still commits and renders with the existing fallback cover.'),
+  parameters: docs('A failed illustration remains nonfatal: text still commits and renders with the existing frog paper.'),
   play: async () => {
     await creationReachChecklist();
     await request('/phrasebook-image', 'error');
     const id = await creationCommit();
     expect((await db.decks.get(id))?.illustration?.state).toBe('failed');
-    expect(getScenario().root.querySelector('.textbook-cover')).toBeNull();
+    expect(getScenario().root.querySelector('.textbook-stamps')).toBeNull();
     expect(await creationElement('.textbook-pattern')).toBeVisible();
     finished('Artwork failure leaves usable persisted textbook');
   },
@@ -313,7 +313,7 @@ export const IllustrationFailureNonfatal: Story = {
 
 export const LateIllustrationPreservesReader: Story = {
   ...creationScenario({ library: 'single', outcomes: { '/phrasebook-image': 'pending' } }),
-  parameters: docs('A committed pending cover may finish after the sheet closes. Only its owning book changes. All three topics are selected so the page scrolls at every app width. Actual content controls select the Phrases tab, collapse a section and enter reorder mode from Settings; the cover update preserves cards, focus, page scroll, the selected tab, the collapsed section and edit state.'),
+  parameters: docs('Committed pending stamp artwork may finish after the sheet closes. Only its owning book changes. All three topics are selected so the page scrolls at every app width. Actual content controls select the Phrases tab, collapse a section and enter reorder mode from Settings; the artwork update preserves cards, focus, page scroll, the selected tab, the collapsed section and edit state.'),
   play: async () => {
     const previous = (await db.decks.toArray())[0]!;
     await creationReachChecklist();
@@ -341,7 +341,7 @@ export const LateIllustrationPreservesReader: Story = {
     const state = app.ui.get('content');
     resolvePending('/phrasebook-image');
     await waitFor(async () => expect((await db.decks.get(id))?.illustration?.state).toBe('ready'));
-    await creationElement('.textbook-cover');
+    await creationElement('.textbook-stamps');
     expect(row.isConnected).toBe(true);
     expect(document.activeElement).toBe(focus);
     expect(reader.scrollTop).toBe(position);

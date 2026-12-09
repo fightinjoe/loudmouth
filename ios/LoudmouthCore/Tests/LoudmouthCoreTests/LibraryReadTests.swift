@@ -187,80 +187,111 @@ import Testing
 }
 
 @Suite struct LibraryIllustrationTests {
-    func illustratedBook(_ library: inout TestLibrary, ready: Bool = false) throws -> Deck {
+    func watercolorBook(_ library: inout TestLibrary, ready: Bool = false) throws -> (deck: Deck, art: WatercolorIllustration) {
         var input = draftBook("Illustrated")
-        input.illustration = DeckIllustration(
+        let art = WatercolorIllustration(
             requestId: library.ids.make(), prompt: "A loose watercolor still life.", state: ready ? .ready(testImage) : .pending
         )
-        return try library.commit(input)
+        input.illustration = .watercolor(art)
+        return (try library.commit(input), art)
+    }
+
+    func stampBook(_ library: inout TestLibrary) throws -> (deck: Deck, art: StampIllustration) {
+        var input = draftBook("Stamped")
+        let art = StampIllustration(requestId: library.ids.make(), color: .blue, stamps: testStamps, state: .pending)
+        input.illustration = .stamps(art)
+        return (try library.commit(input), art)
     }
 
     @Test func refusesStaleOwnershipAndReadyRegression() throws {
         var library = TestLibrary()
-        let deck = try illustratedBook(&library)
-        let pending = try #require(deck.illustration)
+        let (deck, pending) = try watercolorBook(&library)
         var ready = pending
         ready.state = .ready(testImage)
         var superseded = ready
         superseded.requestId = "superseded"
         var otherPrompt = ready
         otherPrompt.prompt = "Another scene"
-        #expect(try library.graph.setDeckIllustration(deckId: deck.id, requestId: "superseded", next: superseded) == nil)
-        #expect(try library.graph.setDeckIllustration(deckId: deck.id, requestId: pending.requestId, next: otherPrompt) == nil)
-        #expect(try library.graph.setDeckIllustration(deckId: deck.id, requestId: "superseded", next: ready) == nil)
-        let changes = try #require(try library.graph.setDeckIllustration(deckId: deck.id, requestId: pending.requestId, next: ready))
+        let stamps = DeckIllustration.stamps(StampIllustration(
+            requestId: pending.requestId, color: .green, stamps: testStamps, state: .ready(testStampArtwork)
+        ))
+        #expect(try library.graph.setDeckIllustration(deckId: deck.id, requestId: "superseded", next: .watercolor(superseded)) == nil)
+        #expect(try library.graph.setDeckIllustration(deckId: deck.id, requestId: pending.requestId, next: .watercolor(otherPrompt)) == nil)
+        #expect(try library.graph.setDeckIllustration(deckId: deck.id, requestId: pending.requestId, next: stamps) == nil)
+        #expect(try library.graph.setDeckIllustration(deckId: deck.id, requestId: "superseded", next: .watercolor(ready)) == nil)
+        let changes = try #require(try library.graph.setDeckIllustration(deckId: deck.id, requestId: pending.requestId, next: .watercolor(ready)))
         library.graph.apply(changes)
-        #expect(try library.graph.setDeckIllustration(deckId: deck.id, requestId: pending.requestId, next: pending) == nil)
+        #expect(try library.graph.setDeckIllustration(deckId: deck.id, requestId: pending.requestId, next: .watercolor(pending)) == nil)
         var failed = pending
         failed.state = .failed
-        #expect(try library.graph.setDeckIllustration(deckId: deck.id, requestId: pending.requestId, next: failed) == nil)
+        #expect(try library.graph.setDeckIllustration(deckId: deck.id, requestId: pending.requestId, next: .watercolor(failed)) == nil)
         #expect(library.graph.failPendingIllustrations().isEmpty)
-        #expect(library.reopened.deck(id: deck.id)?.illustration == ready)
+        #expect(library.reopened.deck(id: deck.id)?.illustration == .watercolor(ready))
+    }
+
+    @Test func stampArtSettlesOnlyForTheSameColorAndSubjects() throws {
+        var library = TestLibrary()
+        let (deck, pending) = try stampBook(&library)
+        var ready = pending
+        ready.state = .ready(testStampArtwork)
+        var otherColor = ready
+        otherColor.color = .red
+        var otherSubject = ready
+        otherSubject.stamps[3].accent = "crest"
+        for stale in [otherColor, otherSubject] {
+            #expect(try library.graph.setDeckIllustration(deckId: deck.id, requestId: pending.requestId, next: .stamps(stale)) == nil)
+        }
+        let changes = try #require(try library.graph.setDeckIllustration(deckId: deck.id, requestId: pending.requestId, next: .stamps(ready)))
+        library.graph.apply(changes)
+        #expect(try library.graph.setDeckIllustration(deckId: deck.id, requestId: pending.requestId, next: .stamps(pending).failed()) == nil)
+        #expect(library.reopened.deck(id: deck.id)?.illustration == .stamps(ready))
     }
 
     @Test func doesNotRecreateADeletedDeckOrOverwriteAReplacement() throws {
         var library = TestLibrary()
-        let deck = try illustratedBook(&library)
-        let old = try #require(deck.illustration)
+        let (deck, old) = try watercolorBook(&library)
         var replacement = old
         replacement.requestId = "replacement"
         replacement.prompt = "A new watercolor scene."
         var replaced = deck
-        replaced.illustration = replacement
+        replaced.illustration = .watercolor(replacement)
         var changes = LibraryChangeSet()
         changes.decks = [replaced]
         library.graph.apply(changes)
         var lateReady = old
         lateReady.state = .ready(testImage)
-        #expect(try library.graph.setDeckIllustration(deckId: deck.id, requestId: old.requestId, next: lateReady) == nil)
+        #expect(try library.graph.setDeckIllustration(deckId: deck.id, requestId: old.requestId, next: .watercolor(lateReady)) == nil)
         library.graph.apply(library.graph.deleteDeck(id: deck.id))
         var replacementReady = replacement
         replacementReady.state = .ready(testImage)
-        #expect(try library.graph.setDeckIllustration(deckId: deck.id, requestId: replacement.requestId, next: replacementReady) == nil)
+        #expect(try library.graph.setDeckIllustration(deckId: deck.id, requestId: replacement.requestId, next: .watercolor(replacementReady)) == nil)
         #expect(library.graph.deck(id: deck.id) == nil)
     }
 
     @Test func startupFailsInterruptedPendingArtAndKeepsReadyArtAndText() throws {
         var library = TestLibrary()
-        let pending = try illustratedBook(&library)
-        let ready = try illustratedBook(&library, ready: true)
+        let (pending, pendingArt) = try watercolorBook(&library)
+        let (ready, _) = try watercolorBook(&library, ready: true)
+        let (stamped, stampArt) = try stampBook(&library)
         let before = library.graph.entries(deckId: pending.id)
         let changes = library.graph.failPendingIllustrations()
-        #expect(changes.decks.map(\.id) == [pending.id])
+        #expect(Set(changes.decks.map(\.id)) == [pending.id, stamped.id])
         library.graph.apply(changes)
-        var failed = try #require(pending.illustration)
+        var failed = pendingArt
         failed.state = .failed
-        #expect(library.graph.deck(id: pending.id)?.illustration == failed)
+        var failedStamps = stampArt
+        failedStamps.state = .failed
+        #expect(library.graph.deck(id: pending.id)?.illustration == .watercolor(failed))
+        #expect(library.graph.deck(id: stamped.id)?.illustration == .stamps(failedStamps))
         #expect(library.graph.deck(id: ready.id)?.illustration == ready.illustration)
         #expect(library.graph.entries(deckId: pending.id) == before)
         #expect(library.graph.failPendingIllustrations().isEmpty)
     }
 
     @Test(arguments: ["invalid type", "remote URL", "invalid dimensions", "wrong aspect ratio", "blank prompt", "unbounded prompt", "untrimmed prompt"])
-    func rejectsInvalidIllustrationsBeforeMutation(_ corruption: String) throws {
+    func rejectsInvalidWatercolorBeforeMutation(_ corruption: String) throws {
         var library = TestLibrary()
-        let deck = try illustratedBook(&library)
-        let pending = try #require(deck.illustration)
+        let (deck, pending) = try watercolorBook(&library)
         var image = testImage
         var invalid = pending
         switch corruption {
@@ -273,11 +304,77 @@ import Testing
         default: invalid.prompt = "\(pending.prompt) "
         }
         invalid.state = .ready(image)
+        expectRejected(.watercolor(invalid), library: library, deckId: deck.id, requestId: pending.requestId)
+    }
+
+    @Test(arguments: ["blank request", "seven stamps", "padded subject", "three accents", "stamp outside sprite", "emblem out of range"])
+    func rejectsInvalidStampsBeforeMutation(_ corruption: String) throws {
+        var library = TestLibrary()
+        let (deck, pending) = try stampBook(&library)
+        var artwork = testStampArtwork
+        var invalid = pending
+        switch corruption {
+        case "blank request": invalid.requestId = " "
+        case "seven stamps": invalid.stamps.removeLast()
+        case "padded subject": invalid.stamps[1].subject = " toucan"
+        case "three accents": for index in 1...2 { invalid.stamps[index].accent = "ink" }
+        case "stamp outside sprite": artwork.layout.stamps[3].base.x = 13
+        default: artwork.layout.emblem = 8
+        }
+        invalid.state = .ready(artwork)
+        expectRejected(.stamps(invalid), library: library, deckId: deck.id, requestId: pending.requestId)
+    }
+
+    private func expectRejected(_ invalid: DeckIllustration, library: TestLibrary, deckId: String, requestId: String) {
         var input = draftBook("Invalid art")
         input.illustration = invalid
-        #expect(throws: LibraryError.self) { try library.graph.commitPhrasebook(input, now: testDate(9), makeID: library.ids.make) }
-        #expect(throws: LibraryError.self) {
-            try library.graph.setDeckIllustration(deckId: deck.id, requestId: pending.requestId, next: invalid)
+        let graph = library.graph
+        let ids = library.ids
+        #expect(throws: LibraryError.self) { try graph.commitPhrasebook(input, now: testDate(9), makeID: ids.make) }
+        #expect(throws: LibraryError.self) { try graph.setDeckIllustration(deckId: deckId, requestId: requestId, next: invalid) }
+    }
+
+    @Test func legacyWatercolorAndStampRecordsKeepTheirStoredShape() throws {
+        let legacy = #"{"requestId":"r1","prompt":"A watercolor.","state":"ready","image":{"dataUrl":"\#(testImage.dataUrl)","mediaType":"image/png","width":16,"height":9}}"#
+        let decoded = try JSONDecoder().decode(DeckIllustration.self, from: Data(legacy.utf8))
+        #expect(decoded == .watercolor(WatercolorIllustration(requestId: "r1", prompt: "A watercolor.", state: .ready(testImage))))
+        #expect(try JSONValue(encoding: decoded) == JSONValue.parse(Data(legacy.utf8)))
+        let stamps = DeckIllustration.stamps(StampIllustration(requestId: "r2", color: .purple, stamps: testStamps, state: .ready(testStampArtwork)))
+        let json = try JSONValue(encoding: stamps)
+        guard case let .object(object) = json else { Issue.record("not an object"); return }
+        #expect(Set(object.keys) == ["kind", "requestId", "color", "stamps", "state", "artwork"])
+        #expect(object["kind"] == .string("stamps"))
+        #expect(try JSONDecoder().decode(DeckIllustration.self, from: JSONEncoder().encode(stamps)) == stamps)
+        let unknown = #"{"kind":"collage","requestId":"r3","state":"pending"}"#
+        #expect(throws: DecodingError.self) { try JSONDecoder().decode(DeckIllustration.self, from: Data(unknown.utf8)) }
+    }
+}
+
+@Suite struct StampRenderingTests {
+    @Test func paletteMatchesTheApprovedGreen() {
+        // ARTWORK_PALETTE green is the approved #2f6b4a; the blue accent sits at the edge of sRGB.
+        let hex = { (color: OklchColor) in
+            let srgb = color.srgb
+            return [srgb.red, srgb.green, srgb.blue].map { String(format: "%02x", Int(($0 * 255).rounded())) }.joined()
         }
+        #expect(hex(artworkPalette[.green]!.base) == "2f6b4a")
+        #expect(hex(artworkPalette[.blue]!.accent) == "00c0c4")
+        #expect(hex(artworkPalette[.red]!.base(tint: StampTint(hue: 0, lightness: 0))) == "864a43")
+        #expect(hex(OklchColor(l: 1.2, c: 0, h: 0)) == "ffffff")
+    }
+
+    @Test func latticeStaggersOddRowsAndCyclesStampsByThree() {
+        let layout = testStampArtwork.layout
+        let scale = layout.scale(tallest: 100)
+        #expect(scale == 25)
+        let items = layout.tile(width: 300, height: 300, scale: scale)
+        // Cells are 150 × 150 at this scale; rows -1...1, columns -1...2.
+        #expect(items.count == 12)
+        let origin = items.first { $0.x == 25 && $0.y == 25 }
+        #expect(origin?.stamp == 0)
+        // Row -1 is odd: shifted half a cell, column 0 holds stamp (-3 mod 8) = 5.
+        #expect(items.contains { $0.stamp == 5 && $0.x == 100 && $0.y == -125 })
+        // Row 1, column 1 holds stamp 4 and is shifted.
+        #expect(items.contains { $0.stamp == 4 && $0.x == 250 && $0.y == 175 })
     }
 }

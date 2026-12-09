@@ -373,7 +373,7 @@ public func validatePhrasebookResponse(_ v: JSONValue) throws -> PhrasebookRespo
 
 public func validateContextResult(_ v: JSONValue) throws -> ContextResponse {
     let response = try objectValue(v, "response")
-    try assertExactFields(response, ["questions", "checklist", "imagePrompt", "usage"], "response")
+    try assertExactFields(response, ["questions", "checklist", "artwork", "usage"], "response")
     guard let questionValues = arrayValue(response["questions"]), (1...5).contains(questionValues.count) else {
         throw SchemaError(path: "response.questions", message: "must contain 1 to 5 questions")
     }
@@ -402,12 +402,62 @@ public func validateContextResult(_ v: JSONValue) throws -> ContextResponse {
         }
         return ChecklistItem(label: label, checked: checked)
     }
-    let prompt = try requiredString(response["imagePrompt"], "response.imagePrompt", 2000)
-    if !sameText(prompt, jsTrim(prompt)) {
-        throw SchemaError(path: "response.imagePrompt", message: "must be trimmed")
-    }
+    let artwork = try contextArtworkValue(response["artwork"], "response.artwork")
     let usage = try usageValue(response["usage"], "response.usage")
-    return ContextResponse(questions: questions, checklist: checklist, imagePrompt: prompt, usage: usage)
+    return ContextResponse(questions: questions, checklist: checklist, artwork: artwork, usage: usage)
+}
+
+public func validateStampSubjects(_ v: JSONValue, path: String = "stamps") throws -> [StampSubject] {
+    try stampSubjectsValue(v, path)
+}
+
+func stampSubjectsValue(_ value: JSONValue?, _ prefix: String) throws -> [StampSubject] {
+    guard let entries = arrayValue(value), entries.count == stampCount else {
+        throw SchemaError(path: prefix, message: "must contain \(stampCount) stamps")
+    }
+    var accents = 0
+    let stamps = try entries.enumerated().map { index, entry in
+        let path = "\(prefix)[\(index)]"
+        let stamp = try objectValue(entry, path)
+        try assertExactFields(stamp, ["subject", "size", "accent"], path)
+        let subject = try requiredString(stamp["subject"], "\(path).subject", maxStampSubject)
+        if !sameText(subject, jsTrim(subject)) {
+            throw SchemaError(path: "\(path).subject", message: "must be trimmed")
+        }
+        let size = try enumValue(stamp["size"], StampSize.allCases.map(\.rawValue), "\(path).size")
+        var accent: String?
+        if stamp["accent"] != nil {
+            let text = try requiredString(stamp["accent"], "\(path).accent", maxStampAccent)
+            if !sameText(text, jsTrim(text)) {
+                throw SchemaError(path: "\(path).accent", message: "must be trimmed")
+            }
+            accent = text
+            accents += 1
+        }
+        return StampSubject(subject: subject, size: StampSize(rawValue: size)!, accent: accent)
+    }
+    if accents > maxStampAccents {
+        throw SchemaError(path: prefix, message: "must have at most \(maxStampAccents) accents")
+    }
+    return stamps
+}
+
+public func validateContextArtwork(_ v: JSONValue, path: String = "artwork") throws -> ContextArtwork {
+    try contextArtworkValue(v, path)
+}
+
+func contextArtworkValue(_ value: JSONValue?, _ prefix: String) throws -> ContextArtwork {
+    let artwork = try objectValue(value, prefix)
+    try assertExactFields(artwork, ["color", "stamps"], prefix)
+    let color = try enumValue(artwork["color"], ArtworkColor.allCases.map(\.rawValue), "\(prefix).color")
+    let stamps = try stampSubjectsValue(artwork["stamps"], "\(prefix).stamps")
+    return ContextArtwork(color: ArtworkColor(rawValue: color)!, stamps: stamps)
+}
+
+public func validatePhrasebookImageRequest(_ v: JSONValue) throws -> PhrasebookImageRequest {
+    let request = try objectValue(v, "request")
+    try assertExactFields(request, ["stamps"], "request")
+    return PhrasebookImageRequest(stamps: try stampSubjectsValue(request["stamps"], "request.stamps"))
 }
 
 // MARK: - /phrasebook-image
@@ -427,68 +477,161 @@ private func isBase64(_ units: ArraySlice<UInt16>) -> Bool {
     }
 }
 
-public func validatePhrasebookImage(_ v: JSONValue, path: String = "image") throws -> PhrasebookImage {
-    try phrasebookImageValue(v, path)
+/// Checks a PNG data URL against the image API bounds; `prefix` names the `dataUrl` field.
+private func pngDataURL(_ value: JSONValue?, _ prefix: String) throws -> String {
+    let headerLength = pngDataURLHeader.utf16.count
+    let dataUrl = try requiredString(value, prefix, headerLength + 8 * 1024 * 1024)
+    let units = Array(dataUrl.utf16)
+    if !units.starts(with: pngDataURLHeader.utf16) {
+        throw SchemaError(path: prefix, message: "must be a PNG data URI")
+    }
+    let encoded = units[headerLength...]
+    if !encoded.starts(with: "iVBORw0KGgo".utf16) || encoded.count % 4 != 0 || !isBase64(encoded) {
+        throw SchemaError(path: prefix, message: "must contain PNG-signature base64 bytes")
+    }
+    let padding = encoded.reversed().prefix(2).prefix(while: { $0 == 0x3D }).count
+    let bytes = encoded.count / 4 * 3 - padding
+    if bytes < 33 || bytes > 6 * 1024 * 1024 {
+        throw SchemaError(path: prefix, message: "exceeds PNG byte bounds")
+    }
+    return dataUrl
 }
 
-func phrasebookImageValue(_ value: JSONValue?, _ prefix: String) throws -> PhrasebookImage {
+/// A PNG of any aspect ratio with at most four million pixels.
+private func boundedImage(_ value: JSONValue?, _ prefix: String) throws -> PhrasebookImage {
     let image = try objectValue(value, prefix)
     try assertExactFields(image, ["dataUrl", "mediaType", "width", "height"], prefix)
     guard case let .string(mediaType)? = image["mediaType"], sameText(mediaType, "image/png") else {
         throw SchemaError(path: "\(prefix).mediaType", message: "must be \"image/png\"")
     }
-    let headerLength = pngDataURLHeader.utf16.count
-    let dataUrl = try requiredString(image["dataUrl"], "\(prefix).dataUrl", headerLength + 8 * 1024 * 1024)
-    let units = Array(dataUrl.utf16)
-    if !units.starts(with: pngDataURLHeader.utf16) {
-        throw SchemaError(path: "\(prefix).dataUrl", message: "must be a PNG data URI")
-    }
-    let encoded = units[headerLength...]
-    if !encoded.starts(with: "iVBORw0KGgo".utf16) || encoded.count % 4 != 0 || !isBase64(encoded) {
-        throw SchemaError(path: "\(prefix).dataUrl", message: "must contain PNG-signature base64 bytes")
-    }
-    let padding = encoded.reversed().prefix(2).prefix(while: { $0 == 0x3D }).count
-    let bytes = encoded.count / 4 * 3 - padding
-    if bytes < 33 || bytes > 6 * 1024 * 1024 {
-        throw SchemaError(path: "\(prefix).dataUrl", message: "exceeds PNG byte bounds")
-    }
+    let dataUrl = try pngDataURL(image["dataUrl"], "\(prefix).dataUrl")
     let width = try nonnegativeInteger(image["width"], "\(prefix).width")
     let height = try nonnegativeInteger(image["height"], "\(prefix).height")
-    if width == 0 || height == 0 || Double(width) * Double(height) > 4_000_000
-        || abs(Double(width) / Double(height) - 16.0 / 9.0) > 0.03 {
-        throw SchemaError(path: prefix, message: "must have bounded 16:9 dimensions")
+    if width == 0 || height == 0 || Double(width) * Double(height) > 4_000_000 {
+        throw SchemaError(path: prefix, message: "must have bounded dimensions")
     }
     return PhrasebookImage(dataUrl: dataUrl, mediaType: "image/png", width: width, height: height)
 }
 
-/// Validates the whole `/phrasebook-image` response and returns its image.
-public func validatePhrasebookImageResponse(_ v: JSONValue) throws -> PhrasebookImage {
+/// A saved 16:9 watercolor cover; new phrasebooks use stamp artwork instead.
+public func validatePhrasebookImage(_ v: JSONValue, path: String = "image") throws -> PhrasebookImage {
+    let image = try boundedImage(v, path)
+    if abs(Double(image.width) / Double(image.height) - 16.0 / 9.0) > 0.03 {
+        throw SchemaError(path: path, message: "must have bounded 16:9 dimensions")
+    }
+    return image
+}
+
+/// `typeof value === 'number' && Number.isFinite(value) && Math.abs(value) <= limit`; `label` is the limit
+/// as JavaScript prints it.
+private func finiteInRange(_ value: JSONValue?, _ prefix: String, _ limit: Double, _ label: String) throws -> Double {
+    guard case let .number(number)? = value, number.isFinite, abs(number) <= limit else {
+        throw SchemaError(path: prefix, message: "must be a finite number from -\(label) to \(label)")
+    }
+    return number
+}
+
+public func validateStampArtwork(_ v: JSONValue, path: String = "artwork") throws -> StampArtwork {
+    try stampArtworkValue(v, path)
+}
+
+func stampArtworkValue(_ value: JSONValue?, _ prefix: String) throws -> StampArtwork {
+    let artwork = try objectValue(value, prefix)
+    try assertExactFields(artwork, ["sprite", "layout"], prefix)
+    let sprite = try boundedImage(artwork["sprite"], "\(prefix).sprite")
+    let layoutPath = "\(prefix).layout"
+    let layout = try objectValue(artwork["layout"], layoutPath)
+    try assertExactFields(layout, ["version", "emblem", "lattice", "stamps"], layoutPath)
+    guard case .number(1)? = layout["version"] else {
+        throw SchemaError(path: "\(layoutPath).version", message: "must be 1")
+    }
+    let latticePath = "\(layoutPath).lattice"
+    let lattice = try objectValue(layout["lattice"], latticePath)
+    try assertExactFields(lattice, ["kind", "cellWidth", "cellHeight"], latticePath)
+    _ = try enumValue(lattice["kind"], ["staggered-rows"], "\(latticePath).kind")
+    // `!a || !b` short-circuits: a zero cell width skips the cell height check.
+    let cellWidth = try nonnegativeInteger(lattice["cellWidth"], "\(latticePath).cellWidth")
+    let cellHeight = cellWidth == 0 ? 0 : try nonnegativeInteger(lattice["cellHeight"], "\(latticePath).cellHeight")
+    if cellWidth == 0 || cellHeight == 0 {
+        throw SchemaError(path: latticePath, message: "cells must be positive")
+    }
+    guard let entries = arrayValue(layout["stamps"]), entries.count == stampCount else {
+        throw SchemaError(path: "\(layoutPath).stamps", message: "must contain \(stampCount) stamps")
+    }
+    let emblem = try nonnegativeInteger(layout["emblem"], "\(layoutPath).emblem")
+    if emblem >= stampCount {
+        throw SchemaError(path: "\(layoutPath).emblem", message: "must index a stamp")
+    }
+    let stamps = try entries.enumerated().map { index, entry in
+        let path = "\(layoutPath).stamps[\(index)]"
+        let stamp = try objectValue(entry, path)
+        try assertExactFields(stamp, ["width", "height", "rotation", "base", "accent", "tint"], path)
+        let width = try nonnegativeInteger(stamp["width"], "\(path).width")
+        let height = try nonnegativeInteger(stamp["height"], "\(path).height")
+        if width == 0 || height == 0 {
+            throw SchemaError(path: path, message: "must have positive dimensions")
+        }
+        let rotation = try finiteInRange(stamp["rotation"], "\(path).rotation", 45, "45")
+        func slot(_ slotValue: JSONValue?, _ slotPath: String) throws -> SpriteSlot {
+            let position = try objectValue(slotValue, slotPath)
+            try assertExactFields(position, ["x", "y"], slotPath)
+            let x = try nonnegativeInteger(position["x"], "\(slotPath).x")
+            let y = try nonnegativeInteger(position["y"], "\(slotPath).y")
+            if x + width > sprite.width || y + height > sprite.height {
+                throw SchemaError(path: slotPath, message: "must lie inside the sprite")
+            }
+            return SpriteSlot(x: x, y: y)
+        }
+        let base = try slot(stamp["base"], "\(path).base")
+        var accent: SpriteSlot?
+        if case .null? = stamp["accent"] {} else { accent = try slot(stamp["accent"], "\(path).accent") }
+        let tint = try objectValue(stamp["tint"], "\(path).tint")
+        try assertExactFields(tint, ["hue", "lightness"], "\(path).tint")
+        let hue = try finiteInRange(tint["hue"], "\(path).tint.hue", 180, "180")
+        let lightness = try finiteInRange(tint["lightness"], "\(path).tint.lightness", 0.5, "0.5")
+        return StampPlacement(
+            width: width, height: height, rotation: rotation, base: base, accent: accent,
+            tint: StampTint(hue: hue, lightness: lightness)
+        )
+    }
+    return StampArtwork(
+        sprite: sprite,
+        layout: StampLayout(emblem: emblem, lattice: StampLattice(cellWidth: cellWidth, cellHeight: cellHeight), stamps: stamps)
+    )
+}
+
+/// Validates the whole `/phrasebook-image` response.
+public func validatePhrasebookImageResponse(_ v: JSONValue) throws -> PhrasebookImageResponse {
     let response = try objectValue(v, "response")
-    try assertExactFields(response, ["image", "usage"], "response")
-    let image = try phrasebookImageValue(response["image"], "response.image")
+    try assertExactFields(response, ["artwork", "usage"], "response")
+    let artwork = try stampArtworkValue(response["artwork"], "response.artwork")
     let usage = try objectValue(response["usage"], "response.usage")
     try assertExactFields(usage, ["model", "costUsd", "durationMs", "stages"], "response.usage")
-    _ = try requiredString(usage["model"], "response.usage.model", maxContentString)
+    let model = try requiredString(usage["model"], "response.usage.model", maxContentString)
     let costUsd = try costValue(usage["costUsd"], "response.usage.costUsd")
-    _ = try nonnegativeInteger(usage["durationMs"], "response.usage.durationMs")
-    guard let stages = arrayValue(usage["stages"]), stages.count == 1 else {
+    let durationMs = try nonnegativeInteger(usage["durationMs"], "response.usage.durationMs")
+    guard let stageValues = arrayValue(usage["stages"]), stageValues.count == 1 else {
         throw SchemaError(path: "response.usage.stages", message: "must contain one image generation stage")
     }
     var total: Double? = 0
-    for (index, entry) in stages.enumerated() {
+    let stages = try stageValues.enumerated().map { index, entry in
         let prefix = "response.usage.stages[\(index)]"
         let stage = try objectValue(entry, prefix)
         try assertExactFields(stage, ["provider", "model", "costUsd", "durationMs"], prefix)
-        _ = try requiredString(stage["provider"], "\(prefix).provider", maxContentString)
-        _ = try requiredString(stage["model"], "\(prefix).model", maxContentString)
-        _ = try nonnegativeInteger(stage["durationMs"], "\(prefix).durationMs")
+        let provider = try requiredString(stage["provider"], "\(prefix).provider", maxContentString)
+        let stageModel = try requiredString(stage["model"], "\(prefix).model", maxContentString)
+        let stageDuration = try nonnegativeInteger(stage["durationMs"], "\(prefix).durationMs")
         let stageCost = try costValue(stage["costUsd"], "\(prefix).costUsd")
         if let current = total, let stageCost { total = current + stageCost } else { total = nil }
+        return PhrasebookImageStage(provider: provider, model: stageModel, costUsd: stageCost, durationMs: stageDuration)
     }
     if costUsd != total {
         throw SchemaError(path: "response.usage.costUsd", message: "must sum known stage costs, or be null if any is unknown")
     }
-    return image
+    return PhrasebookImageResponse(
+        artwork: artwork,
+        usage: PhrasebookImageUsage(model: model, costUsd: costUsd, durationMs: durationMs, stages: stages)
+    )
 }
 
 // MARK: - /phrasebook-title

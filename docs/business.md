@@ -3,7 +3,7 @@ kind: brief
 status: current
 summary: "HatchPhrase's target user, market position, competitors, contexts that need care, client roles, business model, pricing and cost to serve; reach and growth join as they are settled."
 sources: [scripts/cost-report.mjs, api/src/pricing.js]
-verified: 2026-12-06
+verified: 2026-12-08
 ---
 
 # Business model and positioning
@@ -152,7 +152,8 @@ Measured 2026-11-13 from 3 production phrasebooks (2 Spanish, 1 Japanese, 6 topi
 | **Active user-month (5 phrasebooks)** | **$0.49** |
 | Per acquired user, first year | $1.57 |
 
-- Breakdowns are about 40% of a phrasebook's all-in cost and grow with use after creation; the cover image is 25–40% of creation cost.
+- Breakdowns are about 40% of a phrasebook's all-in cost and grow with use after creation; the Flux cover image was 25–40% of creation cost.
+- The image row, and every total derived from it, measures the Flux watercolor cover. Its replacement, a Gemini stamp sheet ([phrasebook artwork](todo/backlog/phrasebook-artwork.md)), cost $0.0337 per sheet in the 2026-12-08 [stamp-sheet runs](evals/results/2026-12-08-stamp-sheet-models.md): about $0.019 more per creation, so the image becomes roughly 40–55% of creation cost and the totals above understate cost until they are re-measured.
 - Hosting is not in the logs and is not measured. Estimated from Cloud Run list prices, a creation's 20–30 s of request time costs under $0.001, below 1% of model cost.
 - A user creating 30 phrasebooks a month costs about $3. The [limits](#limits-and-abuse) bound what one subscriber can cost; until they are built, only [API protection](api-design.md#api-protection) limits usage.
 - Model prices can change; `api/src/pricing.js` notes promotional Gemini rates that end 2026-12-31 (not on the default path).

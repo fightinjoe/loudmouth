@@ -7,7 +7,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
 const BACKEND = 'gemini-3.5-flash-lite';
-process.env.LLM_BACKEND = BACKEND;
+process.env.LLM_BACKEND_DEFAULT = BACKEND;
 
 const log = require('../log');
 const { handleContext } = require('../context');
@@ -47,7 +47,7 @@ const find = (events, name, route) => events.find(event => event.event === name 
 
 test('/context logs lengths and error kinds, never the seed, reply or error text', async (t) => {
   const overflow = JSON.stringify({
-    imagePrompt: `Watercolor ${CANARY}`,
+    artwork: { color: CANARY, stamps: Array.from({ length: 9 }, (_, i) => ({ subject: `${CANARY} ${i}`, size: CANARY, accent: CANARY })) },
     questions: Array.from({ length: 7 }, (_, i) => ({ label: `${CANARY} ${i}`, options: ['a', 'b'] })),
     checklist: Array.from({ length: 3 }, (_, i) => ({ label: `${CANARY} ${i}`, checked: true })),
   });
@@ -92,7 +92,7 @@ test('rejected request bodies are logged without the parser message', async (t) 
     schemaVersion: 2, source: { snapshot: { lang: 'es', text: 'sí', translation: 'yes' }, [CANARY]: true },
   } }, makeRes(), {}));
   assert.ok(find(events, 'request_invalid', 'phrase-breakdown'));
-  events = await capture(t, () => handlePhrasebookImage({ body: { prompt: CANARY, output_format: 'png', model: CANARY } }, makeRes()));
+  events = await capture(t, () => handlePhrasebookImage({ body: { stamps: [{ subject: CANARY, size: 'small' }], [CANARY]: true } }, makeRes()));
   assert.ok(find(events, 'request_invalid', 'phrasebook-image'));
   events = await capture(t, () => handlePhrasebook({ body: {
     seed: SEED, language: 'es', ability: 'basics', answers: { [CANARY]: '' }, checklist: ['Prepare'],

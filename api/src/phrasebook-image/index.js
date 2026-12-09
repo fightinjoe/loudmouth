@@ -3,33 +3,38 @@
 const sharp = require('sharp');
 const { readBoundedJson } = require('../llms/bounds');
 const { recordImageResponse } = require('../protection/work');
+const { validatePhrasebookImageRequest, validatePhrasebookImageResponse } = require('../schema');
+const { buildStampSheetPrompt } = require('./prompt');
+const { sheetSeed, readSheet, cutSheet, stampSprite } = require('./stamps');
 const log = require('../log');
 
-const IMAGE_MODEL = 'black-forest-labs/flux.2-klein-4b';
+const IMAGE_MODEL = 'google/gemini-3.1-flash-lite-image';
+// OpenRouter serves this model from Google Vertex and Google AI Studio at the same price; Vertex is the
+// platform the API's other Gemini calls use. No fallback to another provider.
+const IMAGE_PROVIDER = 'google-vertex';
+const CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions';
 const MAX_FILE_BYTES = 6 * 1024 * 1024;
 const MAX_BASE64_LENGTH = 8 * 1024 * 1024;
 const MAX_PIXELS = 4_000_000;
 const TOTAL_TIMEOUT_MS = 120_000;
 const PNG_PREFIX = 'data:image/png;base64,';
-const PNG_SIGNATURE = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+const SHEET_URL = /^data:image\/(png|jpeg);base64,/u;
+const SIGNATURES = {
+  png: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+  jpeg: Buffer.from([0xff, 0xd8, 0xff]),
+};
 
 function requestError(message) {
   return Object.assign(new Error(message), { status: 400 });
 }
 
 function parsePhrasebookImageRequest(body) {
-  if (!body || typeof body !== 'object' || Array.isArray(body)
-      || Object.keys(body).length !== 2
-      || !Object.keys(body).every((key) => ['prompt', 'output_format'].includes(key))) {
-    throw requestError('Request must contain only prompt and output_format');
+  try {
+    validatePhrasebookImageRequest(body);
+  } catch (error) {
+    throw requestError(error.message);
   }
-  if (typeof body.prompt !== 'string' || !body.prompt.trim() || body.prompt.trim().length > 2000) {
-    throw requestError('prompt must contain 1–2000 characters');
-  }
-  if (body.output_format !== 'png') {
-    throw requestError('Only png output is supported');
-  }
-  return { prompt: body.prompt.trim(), output_format: 'png' };
+  return { stamps: body.stamps };
 }
 
 // Race cancellation as well as forwarding it: a stalled transport must not hold
@@ -68,34 +73,40 @@ async function readJson(response) {
   return data;
 }
 
-function decodePng(base64) {
-  if (typeof base64 !== 'string' || !base64.length || base64.length > MAX_BASE64_LENGTH
-      || base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64)) {
-    throw new Error('Invalid PNG encoding');
-  }
-  const bytes = Buffer.from(base64, 'base64');
-  if (bytes.length > MAX_FILE_BYTES || !bytes.subarray(0, 8).equals(PNG_SIGNATURE)) {
-    throw new Error('Invalid PNG file');
-  }
-  return bytes;
+// The one inline sheet in a chat-completions reply: `choices[0].message.images[0].image_url.url`, a PNG
+// or JPEG data URL. Remote URLs are never fetched.
+function sheetDataUrl(generated) {
+  const images = Array.isArray(generated?.choices) && generated.choices.length === 1
+    ? generated.choices[0]?.message?.images : undefined;
+  if (!Array.isArray(images) || images.length !== 1) throw new Error('Expected one generated image');
+  const url = images[0]?.image_url?.url;
+  if (typeof url !== 'string') throw new Error('Expected an inline image');
+  return url;
 }
 
-async function inspectPng(bytes) {
-  const image = sharp(bytes, { limitInputPixels: MAX_PIXELS, failOn: 'warning' });
-  const metadata = await image.metadata();
-  const { width, height } = metadata;
-  if (metadata.format !== 'png' || !width || !height || width * height > MAX_PIXELS
-      || (metadata.pages || 1) !== 1 || Math.abs(width / height - 16 / 9) > 0.03) {
-    throw new Error('Invalid PNG dimensions or format');
+function decodeSheet(url) {
+  const match = SHEET_URL.exec(url);
+  const base64 = match && url.slice(match[0].length);
+  if (!base64 || base64.length > MAX_BASE64_LENGTH || base64.length % 4 !== 0 || !/^[A-Za-z0-9+/]*={0,2}$/u.test(base64)) {
+    throw new Error('Invalid image encoding');
   }
-  // stats decodes the pixels, rejecting corrupt compressed data rather than
-  // trusting a PNG header.
-  const stats = await image.stats();
-  const alpha = stats.channels[stats.channels.length - 1];
-  if (metadata.hasAlpha && alpha.max <= 0) {
-    throw new Error('PNG must contain visible pixels');
+  const format = match[1];
+  const bytes = Buffer.from(base64, 'base64');
+  if (bytes.length > MAX_FILE_BYTES || !bytes.subarray(0, SIGNATURES[format].length).equals(SIGNATURES[format])) {
+    throw new Error('Invalid image file');
   }
-  return { width, height };
+  return { format, bytes };
+}
+
+// Fully decodes the sheet within the pixel bound; decoder warnings (corrupt data) reject it.
+async function readGeneratedSheet({ format, bytes }) {
+  const options = { limitInputPixels: MAX_PIXELS, failOn: 'warning' };
+  const metadata = await sharp(bytes, options).metadata();
+  if (metadata.format !== format || !metadata.width || !metadata.height
+      || metadata.width * metadata.height > MAX_PIXELS || (metadata.pages || 1) !== 1) {
+    throw new Error('Invalid image dimensions or format');
+  }
+  return readSheet(bytes, options);
 }
 
 function reportedCost(result) {
@@ -104,35 +115,56 @@ function reportedCost(result) {
 }
 
 async function performPhrasebookImage(body, { signal, fetchImpl = fetch } = {}) {
-  const { prompt } = parsePhrasebookImageRequest(body);
+  const { stamps } = parsePhrasebookImageRequest(body);
+  const prompt = buildStampSheetPrompt(stamps);
   const startedAt = performance.now();
+  // The step in progress, logged on failure: credentials, call, envelope, decode, cut or assemble.
+  let step = 'credentials';
   try {
     if (!process.env.OPENROUTER_API_KEY) throw new Error('Image credentials unavailable');
     return await boundedWork(async (pipelineSignal) => {
-      const stageStartedAt = performance.now();
-      const generated = await readJson(await fetchImpl('https://openrouter.ai/api/v1/images', {
+      step = 'call';
+      const generated = await readJson(await fetchImpl(CHAT_URL, {
         method: 'POST',
         redirect: 'error',
         signal: pipelineSignal,
         headers: { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ model: IMAGE_MODEL, prompt, aspect_ratio: '16:9',
-          output_format: 'png', n: 1,
-          provider: { only: ['black-forest-labs'], allow_fallbacks: false } }),
+        body: JSON.stringify({ model: IMAGE_MODEL, messages: [{ role: 'user', content: prompt }],
+          modalities: ['image', 'text'], image_config: { aspect_ratio: '16:9' },
+          provider: { only: [IMAGE_PROVIDER], allow_fallbacks: false } }),
       }));
-      if (!Array.isArray(generated.data) || generated.data.length !== 1) throw new Error('Expected one generated PNG');
-      const generatedBase64 = generated.data[0]?.b64_json;
-      const dimensions = await inspectPng(decodePng(generatedBase64));
-      if (pipelineSignal.aborted) throw pipelineSignal.reason;
+      const stageDurationMs = Math.round(performance.now() - startedAt);
       const costUsd = reportedCost(generated);
-      const stages = [{ provider: 'openrouter', model: IMAGE_MODEL, costUsd, durationMs: Math.round(performance.now() - stageStartedAt) }];
-      return {
-        image: { dataUrl: PNG_PREFIX + generatedBase64, mediaType: 'image/png', ...dimensions },
-        usage: { model: IMAGE_MODEL, costUsd, durationMs: Math.round(performance.now() - startedAt), stages },
+      step = 'envelope';
+      const url = sheetDataUrl(generated);
+      step = 'decode';
+      const file = decodeSheet(url);
+      const sheet = await readGeneratedSheet(file);
+      step = 'cut';
+      const cut = cutSheet(sheet);
+      if (cut.problems.length) throw new Error('Sheet did not cut into two rows of four stamps');
+      step = 'assemble';
+      const art = await stampSprite(cut.stamps, sheetSeed(file.bytes));
+      if (pipelineSignal.aborted) throw pipelineSignal.reason;
+      const response = {
+        artwork: {
+          sprite: { dataUrl: PNG_PREFIX + art.sprite.png.toString('base64'), mediaType: 'image/png',
+            width: art.sprite.width, height: art.sprite.height },
+          layout: {
+            version: 1,
+            emblem: 0,
+            lattice: art.lattice,
+            stamps: art.stamps.map(({ width, height, rotation, base, accent, tint }) => ({ width, height, rotation, base, accent, tint })),
+          },
+        },
+        usage: { model: IMAGE_MODEL, costUsd, durationMs: Math.round(performance.now() - startedAt),
+          stages: [{ provider: 'openrouter', model: IMAGE_MODEL, costUsd, durationMs: stageDurationMs }] },
       };
+      return validatePhrasebookImageResponse(response);
     }, signal, TOTAL_TIMEOUT_MS);
   } catch {
     // Do not expose upstream bodies, URLs, authorization headers, or keys.
-    throw Object.assign(new Error('Phrasebook illustration failed'), { status: 502 });
+    throw Object.assign(new Error('Phrasebook illustration failed'), { status: 502, failureStep: step });
   }
 }
 
@@ -159,7 +191,8 @@ async function handlePhrasebookImage(req, res, opts = {}) {
     if (status === 400) {
       log.warn({ event: 'request_invalid', route: 'phrasebook-image', failureLevel: 2, status });
     } else {
-      log.error({ event: 'request_failed', route: 'phrasebook-image', failureLevel: 2, status });
+      log.error({ event: 'request_failed', route: 'phrasebook-image', failureLevel: 2, status,
+        ...(error.failureStep ? { failureStep: error.failureStep } : {}) });
     }
     if (!disconnected && !res.destroyed) return res.status(status).json({ error: error.message });
   } finally {

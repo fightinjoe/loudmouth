@@ -1,5 +1,7 @@
 *.json
 *.tmp
+stamp-sheets/
+stamp-previews/
 !.gitignore
 *.html
 *.txt

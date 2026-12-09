@@ -156,12 +156,20 @@ private func run(_ c: SchemaConformanceCase) throws -> Accepted {
         #expect(strictlyEqual(.array(response.checklist.map { item in
             .object(["label": .string(item.label), "checked": .bool(item.checked)])
         }), member(input, "checklist")))
-        #expect(strictlyEqual(.string(response.imagePrompt), member(input, "imagePrompt")))
+        try expectRoundTrip(response.artwork, member(input, "artwork"))
         #expect(usageMatches(response.usage, member(input, "usage")))
+    case "validateStampSubjects":
+        try expectRoundTrip(try validateStampSubjects(input, path: c.path ?? "stamps"), input)
+    case "validateContextArtwork":
+        try expectRoundTrip(try validateContextArtwork(input, path: c.path ?? "artwork"), input)
+    case "validatePhrasebookImageRequest":
+        try expectRoundTrip(try validatePhrasebookImageRequest(input), input)
     case "validatePhrasebookImage":
         try expectRoundTrip(try validatePhrasebookImage(input, path: c.path ?? "image"), input)
+    case "validateStampArtwork":
+        try expectRoundTrip(try validateStampArtwork(input, path: c.path ?? "artwork"), input)
     case "validatePhrasebookImageResponse":
-        try expectRoundTrip(try validatePhrasebookImageResponse(input), member(input, "image"))
+        try expectRoundTrip(try validatePhrasebookImageResponse(input), input)
     case "validateBreakdownRequest":
         let request = try breakdownRequestValue(input)
         try expectRoundTrip(request, input)
@@ -217,7 +225,8 @@ struct SchemaConformanceTests {
         let validators = Set(SchemaConformanceCase.all.map(\.validator))
         #expect(validators == [
             "validateReadingTokens", "validateSnapshot", "validateEvidence", "validateCard", "validateCandidate",
-            "validatePhrasebookGroup", "validatePhrasebookResponse", "validateContextResult", "validatePhrasebookImage",
+            "validatePhrasebookGroup", "validatePhrasebookResponse", "validateContextResult", "validateStampSubjects",
+            "validateContextArtwork", "validatePhrasebookImageRequest", "validatePhrasebookImage", "validateStampArtwork",
             "validatePhrasebookImageResponse", "validateBreakdownRequest", "validateBreakdownResponse", "validateCardBatch",
             "normalizeIdentityText", "validatePhrasebookTitleResponse",
         ])

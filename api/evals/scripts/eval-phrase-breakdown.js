@@ -67,7 +67,7 @@ async function callModel(handler, prompt, options) {
 
 /**
  * Eval-only OpenRouter call for a model without a production adapter, in the production
- * adapters' reply shape. Default reasoning, no JSON mode and no stored prompts, like `chatgpt`.
+ * adapters' reply shape. Default reasoning, no JSON mode and no stored prompts.
  */
 function openRouterHandler(model) {
   const handler = async (prompt, { maxOutputTokens, signal, reasoning }) => {

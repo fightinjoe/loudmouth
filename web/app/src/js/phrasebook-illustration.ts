@@ -1,3 +1,4 @@
+import type { ContextArtwork } from '@catchphrase/card-schema';
 import { generatePhrasebookImage } from './phrasebook-api';
 import { setDeckIllustration } from './db';
 import type { DeckIllustration } from './library-types';
@@ -9,14 +10,15 @@ export interface IllustrationTask {
   cancel(): void;
 }
 
-/** One seed-based request, owned by its context until an atomic text commit binds it. */
+/** One seed-based stamp sheet request, owned by its context until an atomic text commit binds it. */
 export function createIllustrationTask(
-  prompt: string,
+  { color, stamps }: ContextArtwork,
   onUpdated: (deckId: string, illustration: DeckIllustration) => void,
 ): IllustrationTask {
   const requestId = uuid();
   const controller = new AbortController();
-  let illustration: DeckIllustration = { requestId, prompt, state: 'pending' };
+  const request = { kind: 'stamps', requestId, color, stamps } as const;
+  let illustration: DeckIllustration = { ...request, state: 'pending' };
   let boundDeckId: string | null = null;
   let cancelled = false;
 
@@ -24,7 +26,7 @@ export function createIllustrationTask(
     const deckId = boundDeckId;
     if (!deckId || cancelled || illustration.state === 'pending') return;
     const settled = illustration;
-    // An image-storage failure must not undo or hide a successful text commit.
+    // An artwork-storage failure must not undo or hide a successful text commit.
     // Pending state is marked failed on reload, never restarted as paid work.
     try {
       if (await setDeckIllustration(deckId, requestId, settled)) {
@@ -33,15 +35,15 @@ export function createIllustrationTask(
     } catch { /* Keep the last durable deck state when local storage is unavailable. */ }
   }
 
-  void generatePhrasebookImage({ prompt, signal: controller.signal }).then(
-    ({ image }) => {
+  void generatePhrasebookImage({ stamps, signal: controller.signal }).then(
+    ({ artwork }) => {
       if (cancelled) return;
-      illustration = { requestId, prompt, state: 'ready', image };
+      illustration = { ...request, state: 'ready', artwork };
       return persist();
     },
     () => {
       if (cancelled) return;
-      illustration = { requestId, prompt, state: 'failed' };
+      illustration = { ...request, state: 'failed' };
       return persist();
     },
   );
@@ -61,7 +63,7 @@ export function createIllustrationTask(
       if (boundDeckId !== null || cancelled) return;
       cancelled = true;
       controller.abort();
-      illustration = { requestId, prompt, state: 'failed' };
+      illustration = { ...request, state: 'failed' };
     },
   };
 }

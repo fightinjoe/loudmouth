@@ -31,6 +31,7 @@ import { createDb } from "../js/db";
 import { getLastAbility, setLastAbility, getLastCreationLanguage, setLastCreationLanguage } from "../js/preferences";
 import { ABILITY_QUESTION } from "../js/ability";
 import { openCreationPanel } from "../components/creation-panel";
+import { STAMP_ARTWORK, STAMP_PLAN } from "../stories/support/stamp-artwork";
 
 const usage = {
   model: "fixture",
@@ -42,7 +43,7 @@ const usage = {
 };
 
 const sampleQuestionsResponse = {
-  imagePrompt: "An airy watercolor of dancing shoes beside a small radio.",
+  artwork: STAMP_PLAN,
   usage,
   questions: [
     { label: "Salsa scene", options: ["Latin America (neutral)", "Cuban style"] },
@@ -210,7 +211,7 @@ async function openQuestions({
   onDismiss = () => {},
   onIllustrationUpdated = () => {},
 } = {}) {
-  getContext.mockResolvedValueOnce({ imagePrompt: sampleQuestionsResponse.imagePrompt, usage, ...context });
+  getContext.mockResolvedValueOnce({ artwork: sampleQuestionsResponse.artwork, usage, ...context });
   const sheet = openCreationPanel(appElement, params, onCreated, onDismiss, onIllustrationUpdated);
   typeAndSubmitTopic("salsa dancing");
   await vi.waitFor(() => expect(appElement.querySelector(".creation-question")).toBeTruthy());
@@ -1142,7 +1143,7 @@ describe("openCreationPanel — independent cover work", () => {
       appElement.querySelector('[data-action="creation/submit-context"]').click();
       await vi.waitFor(() => expect(created).toBeTruthy(), { timeout: 2500 });
       const saved = await store.decks.get(created.id);
-      expect(saved.illustration.state).toBe("pending");
+      expect(saved.illustration).toMatchObject({ kind: "stamps", color: STAMP_PLAN.color, stamps: STAMP_PLAN.stamps, state: "pending" });
       expect(saved.illustration.requestId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
       expect((await store.groups.where("deckId").equals(created.id).toArray()).map(group => group.title))
         .toEqual(["Ask someone to dance"]);
@@ -1177,6 +1178,7 @@ describe("openCreationPanel — independent cover work", () => {
   it("reuses context art across answer changes and same-seed navigation, but cancels a replaced seed", async () => {
     await openQuestions();
     const originalSignal = generatePhrasebookImage.mock.calls[0][0].signal;
+    expect(generatePhrasebookImage.mock.calls[0][0].stamps).toEqual(STAMP_PLAN.stamps);
     gotoChecklist();
     appElement.querySelector('[data-action="creation/back"]').click();
     choosePreset(1);
@@ -1190,7 +1192,7 @@ describe("openCreationPanel — independent cover work", () => {
     expect(originalSignal.aborted).toBe(false);
 
     appElement.querySelector('[data-action="creation/back"]').click();
-    getContext.mockResolvedValueOnce({ ...sampleQuestionsResponse, imagePrompt: "A watercolor of a medicine bottle." });
+    getContext.mockResolvedValueOnce({ ...sampleQuestionsResponse, artwork: { ...STAMP_PLAN, color: "blue" } });
     typeAndSubmitTopic("visiting a pharmacy");
     await vi.waitFor(() => expect(generatePhrasebookImage).toHaveBeenCalledTimes(2));
     expect(originalSignal.aborted).toBe(true);
@@ -1213,14 +1215,10 @@ describe("openCreationPanel — independent cover work", () => {
     if (disposeOwner) sheet.dispose();
     expect(created.illustration.state).toBe("pending");
     expect(generatePhrasebookImage.mock.calls[0][0].signal.aborted).toBe(false);
-    const image = {
-      dataUrl: "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAYAAAA7KqwyAAAAFklEQVR4nGP4sGVaAyWYYdSAUQOAGAAeWIiwsY03XwAAAABJRU5ErkJggg==",
-      mediaType: "image/png", width: 16, height: 9,
-    };
-    art.resolve({ image });
-    await vi.waitFor(async () => expect((await store.decks.get(created.id)).illustration.image).toEqual(image));
+    art.resolve({ artwork: STAMP_ARTWORK });
+    await vi.waitFor(async () => expect((await store.decks.get(created.id)).illustration.artwork).toEqual(STAMP_ARTWORK));
     if (disposeOwner) expect(updated).not.toHaveBeenCalled();
-    else await vi.waitFor(() => expect(updated).toHaveBeenCalledWith(created.id, expect.objectContaining({ state: "ready", image })));
+    else await vi.waitFor(() => expect(updated).toHaveBeenCalledWith(created.id, expect.objectContaining({ kind: "stamps", state: "ready", artwork: STAMP_ARTWORK })));
     store.close();
   });
 

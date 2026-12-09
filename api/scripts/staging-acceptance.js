@@ -67,11 +67,22 @@ const REQUESTS = Object.freeze({
   '/phrasebook-title': { seed: SEED },
   '/phrasebook': { seed: SEED, language: 'es', ability: 'basics', answers: {}, checklist: ['Ordering a coffee at the counter'] },
   '/phrase-breakdown': { schemaVersion: 2, source: { snapshot: { lang: 'es', text: 'Un café con leche, por favor.', translation: 'A coffee with milk, please.' } } },
-  '/phrasebook-image': { prompt: 'A small cafe counter in Madrid with one cup of coffee, flat illustration', output_format: 'png' },
+  '/phrasebook-image': { stamps: [
+    { subject: 'a cup of coffee on a saucer', size: 'large' },
+    { subject: 'a coffee pot', size: 'large' },
+    { subject: 'a churro', size: 'medium' },
+    { subject: 'a sugar cube', size: 'small' },
+    { subject: 'a croissant', size: 'medium' },
+    { subject: 'an espresso machine', size: 'large' },
+    { subject: 'an orange', size: 'small', accent: 'the leaf' },
+    { subject: 'a cafe chair', size: 'medium' },
+  ] },
 });
 // Measured per request in production on 2026-11-13 (docs/todo/busy-beetle/business-model.md#cost-to-serve);
-// /phrasebook is one Spanish topic. Provider calls are the normal path: one topic is generation plus translation.
-const MEASURED_COST_USD = { '/context': 0.0018, '/phrasebook-title': 0.0001, '/phrasebook': 0.0032, '/phrase-breakdown': 0.0042, '/phrasebook-image': 0.015 };
+// /phrasebook is one Spanish topic; /phrasebook-image is one stamp sheet, measured on 2026-12-08
+// (docs/evals/results/2026-12-08-stamp-sheet-models.md). Provider calls are the normal path: one topic is
+// generation plus translation.
+const MEASURED_COST_USD = { '/context': 0.0018, '/phrasebook-title': 0.0001, '/phrasebook': 0.0032, '/phrase-breakdown': 0.0042, '/phrasebook-image': 0.0337 };
 const PROVIDER_CALLS = { '/context': 1, '/phrasebook-title': 1, '/phrasebook': 2, '/phrase-breakdown': 1, '/phrasebook-image': 1 };
 // One character per supported language, and a control character that JSON writes as a 6-byte escape.
 const LANGUAGE_CHARACTERS = { es: 'ñ', cs: 'ř', uk: 'ж', ja: '語', zh: '中' };
@@ -92,7 +103,7 @@ function largestValid(route, char, language = 'ja') {
     '/phrasebook-title': { seed: text(200) },
     '/context': { seed: text(200), language, ability: 'conversational' },
     '/phrasebook': { seed: text(200), language, ability: 'conversational', answers, checklist: Array.from({ length: 6 }, () => text(120)) },
-    '/phrasebook-image': { prompt: text(2000), output_format: 'png' },
+    '/phrasebook-image': { stamps: Array.from({ length: 8 }, (_, i) => ({ subject: text(120), size: 'medium', ...(i < 2 ? { accent: text(60) } : {}) })) },
   }[route];
 }
 function largestBodies() {
@@ -126,7 +137,7 @@ function paidRequests(phases, { hours = 0, limits = DEFAULT_CONTROL } = {}) {
   return phases.flatMap(phase => (rows[phase] || []).map(([route, requests]) => ({ phase, route, requests })));
 }
 
-function plan(phases, { hours = 0, limits = DEFAULT_CONTROL, imageReserveMicros = Number(process.env.IMAGE_RESERVE_MICROS) || 18750 } = {}) {
+function plan(phases, { hours = 0, limits = DEFAULT_CONTROL, imageReserveMicros = Number(process.env.IMAGE_RESERVE_MICROS) || 42500 } = {}) {
   const pricing = { valid: true, pricingVersion: 'plan' };
   const reserve = route => buildWorkPlan(route, parseRouteInput(route, REQUESTS[route]).value, { pricing, imageReserveMicros }).reserveMicros / 1e6;
   const rows = paidRequests(phases, { hours, limits }).map(row => ({ ...row,

@@ -54,10 +54,6 @@ if [[ "${PHRASEBOOK_GENERATION_BACKEND:-deepseek-v4.1-flash}" == deepseek-v4.1-f
   SECRET_NAMES+=(openrouter-api-key)
   SECRETS='OPENROUTER_API_KEY=openrouter-api-key:latest'
 fi
-case "${LLM_BACKEND:-gemini-3.5-flash-lite}" in
-  claude) SECRET_NAMES+=(anthropic-api-key); SECRETS+="${SECRETS:+,}ANTHROPIC_API_KEY=anthropic-api-key:latest" ;;
-  chatgpt) SECRET_NAMES+=(openai-api-key); SECRETS+="${SECRETS:+,}OPENAI_API_KEY=openai-api-key:latest" ;;
-esac
 SECRET_ARGS=(--clear-secrets)
 if [[ -n "$SECRETS" ]]; then SECRET_ARGS=("--set-secrets=$SECRETS"); fi
 for SECRET in ${SECRET_NAMES[*]:-}; do

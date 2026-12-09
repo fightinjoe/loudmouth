@@ -10,7 +10,7 @@ const {
 const { buildPhraseBreakdownPrompt } = require('../phrase-breakdown/prompt');
 
 const BACKEND = 'gemini-3.5-flash-lite';
-process.env.LLM_BACKEND = BACKEND;
+process.env.LLM_BACKEND_DEFAULT = BACKEND;
 
 function makeRes() {
   return {

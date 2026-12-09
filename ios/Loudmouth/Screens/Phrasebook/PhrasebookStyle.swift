@@ -18,6 +18,8 @@ enum PhrasebookStyle {
     static let expandAt: CGFloat = 110
     /// Where the white reading surface starts below the illustration (`--phrasebook-content-top`).
     static let contentTop: CGFloat = 360
+    /// Display height of the tallest stamp in the header's stamp lattice; one scale for every stamp.
+    static let stampHeight: CGFloat = 100
 
     /// Roboto Condensed labels (system condensed width stands in).
     static func condensed(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {

@@ -1,5 +1,5 @@
-import { SCHEMA_VERSION, validatePhrasebookResponse, validateBreakdownRequest, validateBreakdownResponse, validateContextResult, validatePhrasebookImageResponse } from '@catchphrase/card-schema';
-import type { Lang, BreakdownRequest, BreakdownGenerationContext, BreakdownResponse, PhrasebookResponse, ContextResponse, PhrasebookImageResponse } from '@catchphrase/card-schema';
+import { SCHEMA_VERSION, validatePhrasebookResponse, validateBreakdownRequest, validateBreakdownResponse, validateContextResult, validatePhrasebookImageRequest, validatePhrasebookImageResponse } from '@catchphrase/card-schema';
+import type { Lang, BreakdownRequest, BreakdownGenerationContext, BreakdownResponse, PhrasebookResponse, ContextResponse, PhrasebookImageRequest, PhrasebookImageResponse } from '@catchphrase/card-schema';
 
 import { getApiConfiguration } from './api-config';
 import { getApiCredentials, invalidateApiCredentials } from './api-identity';
@@ -92,12 +92,12 @@ export async function generatePhrasebook({seed,language,ability,answers,checklis
   }
   return result;
 }
-export async function generatePhrasebookImage({prompt,signal}: {
-  prompt:string;signal?:AbortSignal;
+/** One stamp sheet for the subjects /context planned; the response carries the cut sprite and its layout. */
+export async function generatePhrasebookImage({stamps,signal}: PhrasebookImageRequest & {
+  signal?:AbortSignal;
 }): Promise<PhrasebookImageResponse> {
-  return validatePhrasebookImageResponse(await post('/phrasebook-image', {
-    prompt, output_format:'png',
-  }, signal));
+  const request = validatePhrasebookImageRequest({stamps});
+  return validatePhrasebookImageResponse(await post('/phrasebook-image', request, signal));
 }
 export async function getPhrasebookTitle({seed,signal}: {seed:string;signal?:AbortSignal}): Promise<{title:string}> {
   const value = await post('/phrasebook-title', {seed}, signal);

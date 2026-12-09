@@ -22,6 +22,7 @@ const reply = () => ({ model, text: '{}', usage: { inputTokens: 10, outputTokens
 const plan = (extra = {}) => ({ maxAttempts: 1, deadlineMs: 1000,
   backendLimits: { [model]: { maxAttempts: 1, maxOutputTokens: 256 } }, ...extra });
 const options = { maxOutputTokens: 256 };
+const imageRequest = { stamps: Array.from({ length: 8 }, (_, i) => ({ subject: `stamp ${i}`, size: 'medium' })) };
 
 function environment(t, values) {
   const previous = Object.fromEntries(Object.keys(values).map(key => [key, process.env[key]]));
@@ -37,7 +38,7 @@ function environment(t, values) {
 
 test('policy reuses parsers, admits every call the retry policy allows, reserves for the billable ones from the actual request and requires fresh pricing', t => {
   environment(t, { PRICING_VERIFIED_AT: new Date().toISOString(), IMAGE_RESERVE_MICROS: undefined,
-    LLM_BACKEND: model, PHRASEBOOK_GENERATION_BACKEND: 'deepseek-v4.1-flash' });
+    LLM_BACKEND_DEFAULT: model, PHRASEBOOK_GENERATION_BACKEND: 'deepseek-v4.1-flash' });
   const parsed = parseRouteInput('/phrasebook', { seed: 'Dinner', language: 'ja', answers: {},
     checklist: Array.from({ length: 6 }, (_, index) => `Topic ${index}`) });
   assert.ok(parsed.value);
@@ -63,16 +64,16 @@ test('policy reuses parsers, admits every call the retry policy allows, reserves
   // Far below the old bound, which priced every call at 131,072 input tokens.
   assert.ok(work.reserveMicros < 800_000, String(work.reserveMicros));
   // A translation backend that is not the fallback still admits the fallback's calls.
-  process.env.LLM_BACKEND = 'g-flash';
+  process.env.LLM_BACKEND_DEFAULT = 'g-flash';
   const alternate = buildWorkPlan('/phrasebook', parsed.value);
   assert.deepEqual(Object.fromEntries(Object.entries(alternate.backendLimits)
     .map(([name, limit]) => [name, [limit.maxAttempts, limit.maxInputBytes]])),
   { 'deepseek-v4.1-flash': [12, Math.max(...generation)], [model]: [6, Math.max(...generation)], 'g-flash': [18, translation] });
   assert.equal(alternate.reserveMicros, Math.ceil(1.25 * sum(generation.map(bytes => bound(model, bytes) + bound(deepSeek, bytes) + 2 * bound('gemini-3.8-flash', translation)))));
-  process.env.LLM_BACKEND = model;
+  process.env.LLM_BACKEND_DEFAULT = model;
   assert.ok(parseRouteInput('/phrasebook-image', {}).error);
-  assert.throws(() => buildWorkPlan('/phrasebook-image', { prompt: 'Dinner' }), { code: 'ADMISSION_UNAVAILABLE' });
-  assert.equal(buildWorkPlan('/phrasebook-image', { prompt: 'Dinner' }, { imageReserveMicros: 18750 }).imageBoundMicros, 18750);
+  assert.throws(() => buildWorkPlan('/phrasebook-image', imageRequest), { code: 'ADMISSION_UNAVAILABLE' });
+  assert.equal(buildWorkPlan('/phrasebook-image', imageRequest, { imageReserveMicros: 42500 }).imageBoundMicros, 42500);
   const context = buildWorkPlan('/context', { seed: 'Dinner', language: 'ja' });
   assert.equal(context.weight, 10);
   const contextBytes = measureInput(buildContextPrompt({ seed: 'Dinner', language: 'ja' }));
@@ -183,13 +184,13 @@ test('byte bounds reject oversized inputs before calls and bounded fetch JSON be
   });
 });
 
-test('image charge is retained before PNG validation fails', async t => {
+test('image charge is retained before sheet validation fails', async t => {
   environment(t, { OPENROUTER_API_KEY: 'test-only' });
   const fetchImpl = trackedFetch(async () => new Response(JSON.stringify({
-    usage: { cost: 0.025 }, data: [{ b64_json: 'AAAA' }],
+    usage: { cost: 0.025 }, choices: [{ message: { images: [{ image_url: { url: 'data:image/png;base64,AAAA' } }] } }],
   }), { status: 200 }));
   await runWithWork(plan({ image: true, backendLimits: {} }), async record => {
-    await assert.rejects(performPhrasebookImage({ prompt: 'Dinner', output_format: 'png' }, { fetchImpl }), /illustration failed/);
+    await assert.rejects(performPhrasebookImage(imageRequest, { fetchImpl }), /illustration failed/);
     assert.equal(record.snapshot().knownCostMicros, 25000);
     assert.equal(record.snapshot().usageComplete, true);
     assert.equal(record.snapshot().terminal, true);
@@ -258,7 +259,7 @@ test('a provider 429 without usage is a known zero charge, so a retried request 
 
   const fetchImpl = trackedFetch(async () => new Response(JSON.stringify({ error: { code: 429 } }), { status: 429 }));
   await runWithWork(plan({ image: true, backendLimits: {} }), async record => {
-    await assert.rejects(performPhrasebookImage({ prompt: 'Dinner', output_format: 'png' }, { fetchImpl }));
+    await assert.rejects(performPhrasebookImage(imageRequest, { fetchImpl }));
     assert.equal(record.snapshot().usageComplete, true);
     assert.equal(record.snapshot().terminal, true);
   });
@@ -286,7 +287,7 @@ test('image timeout responses retain capacity even with reported partial charges
     '<html>Gateway timeout</html>']) {
     const fetchImpl = trackedFetch(async () => new Response(body, { status: 504 }));
     await runWithWork(plan({ image: true, backendLimits: {} }), async record => {
-      await assert.rejects(performPhrasebookImage({ prompt: 'Dinner', output_format: 'png' }, { fetchImpl }));
+      await assert.rejects(performPhrasebookImage(imageRequest, { fetchImpl }));
       assert.equal(record.snapshot().terminal, false);
       assert.equal(record.snapshot().unresolved, true);
       assert.equal(record.snapshot().knownCostMicros, body.startsWith('{') ? 25000 : 0);
@@ -343,9 +344,9 @@ test('a text attempt records its measured input, output cap and bound when it st
     assert.deepEqual([item.unresolved, item.usageComplete], [true, false]);
   });
   const fetchImpl = trackedFetch(async () => new Response('<html>Gateway timeout</html>', { status: 504 }));
-  await runWithWork(plan({ image: true, backendLimits: {}, imageBoundMicros: 18750 }), async record => {
-    await assert.rejects(performPhrasebookImage({ prompt: 'Dinner', output_format: 'png' }, { fetchImpl }));
-    assert.equal(record.snapshot().items[0].boundMicros, 18750);
+  await runWithWork(plan({ image: true, backendLimits: {}, imageBoundMicros: 42500 }), async record => {
+    await assert.rejects(performPhrasebookImage(imageRequest, { fetchImpl }));
+    assert.equal(record.snapshot().items[0].boundMicros, 42500);
   });
 });
 
@@ -361,7 +362,7 @@ test('a call whose measured input exceeds its admitted limit is refused before t
 });
 
 test('every single-call route measures its real prompt within the reserve, for maximum-length inputs in every language', async t => {
-  environment(t, { LLM_BACKEND: model });
+  environment(t, { LLM_BACKEND_DEFAULT: model });
   const routes = { '/context': performContext, '/phrasebook-title': performPhrasebookTitle, '/phrase-breakdown': performPhraseBreakdown };
   for (const [route, perform] of Object.entries(routes)) {
     for (const { language, char, label } of cases()) {
@@ -384,7 +385,7 @@ test('every single-call route measures its real prompt within the reserve, for m
 });
 
 test('/phrasebook measures every real generation and translation prompt within the reserve, for maximum-length inputs in every language', async t => {
-  environment(t, { LLM_BACKEND: model, PHRASEBOOK_GENERATION_BACKEND: 'deepseek-v4.1-flash' });
+  environment(t, { LLM_BACKEND_DEFAULT: model, PHRASEBOOK_GENERATION_BACKEND: 'deepseek-v4.1-flash' });
   const sentence = i => `Could you tell me whether the "special" includes coffee and a pastry, number ${i}?`;
   // An English reply with every list at the schema's maximum.
   const english = JSON.stringify({ thingsToSay: Array.from({ length: 8 }, (_, i) => sentence(i)),
@@ -424,7 +425,7 @@ test('/phrasebook measures every real generation and translation prompt within t
 });
 
 test('a translation whose English is larger than the allowance is refused before the provider', async t => {
-  environment(t, { LLM_BACKEND: model, PHRASEBOOK_GENERATION_BACKEND: 'deepseek-v4.1-flash' });
+  environment(t, { LLM_BACKEND_DEFAULT: model, PHRASEBOOK_GENERATION_BACKEND: 'deepseek-v4.1-flash' });
   const long = i => `${'A very long sentence about ordering coffee. '.repeat(44)}${i}`.slice(0, 1990) + i;
   const english = JSON.stringify({ thingsToSay: Array.from({ length: 8 }, (_, i) => long(i)),
     likelyExchanges: Array.from({ length: 4 }, (_, e) => ({ title: `Exchange ${e}`,

@@ -9,7 +9,7 @@ const { failure } = require('./identity');
 const BODY_LIMITS = Object.freeze({
   '/phrasebook-title': 2 * 1024,
   '/context': 2 * 1024,
-  '/phrasebook-image': 16 * 1024,
+  '/phrasebook-image': 8 * 1024,
   '/phrasebook': 32 * 1024,
   '/phrase-breakdown': 64 * 1024,
 });

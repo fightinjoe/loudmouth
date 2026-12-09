@@ -11,11 +11,9 @@ vi.mock('../js/db', async (original) => ({ ...(await original()), setDeckIllustr
 
 import { createDb } from '../js/db';
 import { createIllustrationTask } from '../js/phrasebook-illustration';
+import { STAMP_ARTWORK, STAMP_PLAN } from '../stories/support/stamp-artwork';
 
-const image = {
-  dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAYAAAA7KqwyAAAAFklEQVR4nGP4sGVaAyWYYdSAUQOAGAAeWIiwsY03XwAAAABJRU5ErkJggg==',
-  mediaType: 'image/png', width: 16, height: 9,
-};
+const artwork = STAMP_ARTWORK;
 let store;
 let persistIllustration;
 let provider;
@@ -46,33 +44,33 @@ async function saveDeck(task, id = 'saved-deck') {
 describe('context-owned illustration lifetime', () => {
   it('binds pending work without awaiting it and survives dismissal after text commit', async () => {
     const updated = vi.fn();
-    const task = createIllustrationTask('A watercolor of dancing shoes.', updated);
+    const task = createIllustrationTask(STAMP_PLAN, updated);
     const id = await saveDeck(task);
     await task.bind(id);
     expect((await store.decks.get(id)).illustration.state).toBe('pending');
     task.cancel();
     expect(generatePhrasebookImage.mock.calls[0][0].signal.aborted).toBe(false);
-    provider.resolve({ image });
-    await vi.waitFor(() => expect(updated).toHaveBeenCalledWith(id, expect.objectContaining({ state: 'ready', image })));
+    provider.resolve({ artwork });
+    await vi.waitFor(() => expect(updated).toHaveBeenCalledWith(id, expect.objectContaining({ kind: 'stamps', state: 'ready', artwork })));
     expect((await store.decks.get(id)).illustration).toEqual(task.snapshot());
   });
 
   it('persists ready-before-commit art at bind and never attaches it to a second deck', async () => {
-    const task = createIllustrationTask('A watercolor of dancing shoes.', () => {});
-    provider.resolve({ image });
+    const task = createIllustrationTask(STAMP_PLAN, () => {});
+    provider.resolve({ artwork });
     await vi.waitFor(() => expect(task.snapshot().state).toBe('ready'));
     const id = await saveDeck(task);
     await task.bind(id);
-    expect((await store.decks.get(id)).illustration.image).toEqual(image);
+    expect((await store.decks.get(id)).illustration.artwork).toEqual(artwork);
     await expect(task.bind('another-deck')).rejects.toThrow(/another phrasebook/);
   });
 
   it('aborts discarded contexts and ignores a provider that resolves after cancellation', async () => {
     const updated = vi.fn();
-    const task = createIllustrationTask('An old seed.', updated);
+    const task = createIllustrationTask(STAMP_PLAN, updated);
     task.cancel();
     expect(generatePhrasebookImage.mock.calls[0][0].signal.aborted).toBe(true);
-    provider.resolve({ image });
+    provider.resolve({ artwork });
     await provider.promise;
     await Promise.resolve();
     await task.bind('not-created');
@@ -83,7 +81,7 @@ describe('context-owned illustration lifetime', () => {
 
   it('records image failure without affecting committed text or another open deck', async () => {
     const updated = vi.fn();
-    const task = createIllustrationTask('A watercolor of dancing shoes.', updated);
+    const task = createIllustrationTask(STAMP_PLAN, updated);
     const id = await saveDeck(task);
     await task.bind(id);
     await store.decks.add({ ...(await store.decks.get(id)), id: 'viewed-deck', name: 'Other topic', illustration: undefined });
@@ -95,7 +93,7 @@ describe('context-owned illustration lifetime', () => {
 
   it.each(['deleted', 'superseded', 'already-ready'])('does not replace %s deck ownership on late completion', async (condition) => {
     const updated = vi.fn();
-    const task = createIllustrationTask('An old seed.', updated);
+    const task = createIllustrationTask(STAMP_PLAN, updated);
     const id = await saveDeck(task);
     await task.bind(id);
     let expected;
@@ -103,8 +101,8 @@ describe('context-owned illustration lifetime', () => {
       await store.decks.delete(id);
     } else {
       expected = condition === 'superseded'
-        ? { requestId: crypto.randomUUID(), prompt: 'A replacement seed.', state: 'pending' }
-        : { ...task.snapshot(), state: 'ready', image };
+        ? { kind: 'stamps', requestId: crypto.randomUUID(), color: 'blue', stamps: STAMP_PLAN.stamps, state: 'pending' }
+        : { ...task.snapshot(), state: 'ready', artwork };
       await store.decks.update(id, { illustration: expected });
     }
     provider.reject(new Error('Old image failed'));

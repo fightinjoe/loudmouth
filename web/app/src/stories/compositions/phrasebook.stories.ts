@@ -100,8 +100,9 @@ export const EmptyPhrasebook: Story = {
 };
 export const Translations: Story = { ...scene({}, 'Ungrouped Phrase occurrences close the Phrases tab as the Translations collection, separate from topic placement.'), play: async () => { await showSection('phrases', 'translations'); } };
 export const SavedWordsAndChunks: Story = { ...scene({}, 'An unplaced Word with preserved source evidence (Saved words) and a saved Chunk with its exact source snapshot (Saved chunks) close the Words tab.'), play: async () => { await showSection('words', 'words'); } };
-export const ReadyCover = scene({ illustration: 'ready' }, 'Real persisted ready image envelope. The cover behind the title uses the local image, not the fallback texture.');
-export const FallbackCover = scene({ illustration: 'failed' }, 'Failed generated cover uses the existing /textbook/frogs.png fallback; the tabs stay usable.');
+export const ReadyCover = scene({ illustration: 'ready' }, 'Real persisted ready stamp artwork: the header behind the title tiles the stamp lattice (tallest stamp 100 CSS px, odd rows offset half a cell) across the full width on plain paper.');
+export const WatercolorCover = scene({ illustration: 'watercolor' }, 'A book saved before stamp artwork keeps its persisted watercolor cover behind the title.');
+export const FallbackCover = scene({ illustration: 'failed' }, 'Failed stamp artwork uses the existing /textbook/frogs.png fallback; the tabs stay usable.');
 export const Reordered: Story = {
   ...scene({ setup: async ({ deck }) => {
     const entries = await getCards(deck!.id);

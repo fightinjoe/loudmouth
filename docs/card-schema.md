@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: Normative v2 common card/exchange contract and v4 four-section phrasebook, library, identity, star and backup lifecycle.
 sources: [api/src/schema/index.ts, web/app/src/js/db.ts, web/app/src/js/library-types.ts, web/app/src/js/storage-config.ts, web/app/src/js/preferences.ts, web/app/src/js/breakdown-cache.ts, web/app/src/js/phrase-breakdown.ts]
-verified: 2026-12-06
+verified: 2026-12-08
 ---
 
 # Card schema and lifecycle
@@ -129,9 +129,12 @@ Restore requires unique IDs and identity keys, valid timestamps, contiguous loca
 
 ### Illustration persistence
 
-Optional `DeckIllustration` shares `{requestId,prompt}` and is either `{state:'pending'}`, `{state:'failed'}` or `{state:'ready',image:{dataUrl,mediaType:'image/png',width,height}}`. Prompt is trimmed, nonblank and at most 2,000 units. Ready art stores final PNG bytes, not a provider URL; validation shares the image API boundary: PNG data URI, base64 payload ≤8 MiB, decoded-file size ≤6 MiB, positive integer dimensions ≤4 megapixels and absolute 16:9 ratio error ≤0.03. Server decoding separately verifies pixel integrity and visible content; transparency is not required.
+Optional `DeckIllustration` (`web/app/src/js/library-types.ts`) is one of two shapes, each `{state:'pending'}`, `{state:'failed'}` or ready:
 
-Commit snapshots optional illustration state without delaying text. `setDeckIllustration(deckId,requestId,next)` updates only an existing deck with matching request ownership and prompt; stale/deleted owners return false. A ready image cannot be overwritten by pending/failed state. The update is transactional, so a late completion cannot recreate a deleted deck or downgrade ready art. Backups retain and strictly validate the same discriminated states and final bytes.
+- **Stamps** (every new phrasebook): `{kind:'stamps',requestId,color,stamps}`, the `/context` artwork plan the request was made from; ready adds `artwork:{sprite,layout}`, the [`/phrasebook-image`](api/phrasebook-image.md) result. Colour, subjects and artwork use the shared validators (`ARTWORK_COLORS`, `validateStampSubjects`, `validateStampArtwork` in `api/src/schema/index.ts`): eight subjects with at most two accents, a PNG data-URI sprite within the same byte and 4-megapixel bounds as below (any aspect), and a layout whose every slot lies inside the sprite.
+- **Watercolor** (phrasebooks saved before stamps; no `kind`): `{requestId,prompt}`, with ready adding `image:{dataUrl,mediaType:'image/png',width,height}`. Prompt is trimmed, nonblank and at most 2,000 units. The image is validated by `validatePhrasebookImage`: PNG data URI, base64 payload ≤8 MiB, decoded-file size ≤6 MiB, positive integer dimensions ≤4 megapixels and absolute 16:9 ratio error ≤0.03. New watercolor requests are no longer made; saved ones keep rendering.
+
+Ready art stores final PNG bytes, not a provider URL. Commit snapshots optional illustration state without delaying text. `setDeckIllustration(deckId,requestId,next)` updates only an existing deck whose illustration has the same request ID and the same request content (prompt, or colour and every stamp's subject, size and accent); stale/deleted owners and a different shape return false. A ready illustration cannot be overwritten by pending/failed state. The update is transactional, so a late completion cannot recreate a deleted deck or downgrade ready art. Startup marks pending illustrations of both shapes failed. Backups retain and strictly validate both shapes, their states and final bytes.
 
 
 ## Contextual presentation
@@ -157,4 +160,4 @@ Phrase review uses the active occurrence translation. Word review uses dictionar
 11. Failed stars leave no partial relationships; backup round trips preserve content, interpretations, ordering, independent stars and durable source snapshots.
 12. Equal-title topics remain separate; a Things to say phrase absent from exchanges/examples survives reload and backup. Exact repeated Words retain placements in every family/topic, with accumulated provenance and one membership/star/Review entry; related words and distinct senses remain.
 13. Reorder and deletion preserve local positions, exchange/family titles and IDs, original turnIndex values, evidence snapshots and independent occurrence meanings. Options cannot move across turns; Words cannot move across families.
-14. Stale/deleted illustration owners cannot overwrite saved art; startup fails interrupted pending work without network calls, while ready PNG bytes survive backup and reload.
+14. Stale/deleted illustration owners cannot overwrite saved art; startup fails interrupted pending work without network calls, while ready stamp sprites and saved watercolor PNG bytes survive backup and reload.

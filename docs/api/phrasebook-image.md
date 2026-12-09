@@ -1,36 +1,48 @@
 ---
 kind: spec
 status: current
-summary: "POST /phrasebook-image contract: one nonblocking 16:9 PNG cover via OpenRouter, with PNG acceptance bounds."
-sources: [api/src/phrasebook-image/index.js, api/src/protection/work.js]
-verified: 2026-11-21
+summary: "POST /phrasebook-image contract: one two-ink stamp sheet from the /context artwork plan via OpenRouter, cut on the server into a sprite PNG and a tiling layout."
+sources: [api/src/phrasebook-image/index.js, api/src/phrasebook-image/prompt.js, api/src/phrasebook-image/stamps.js, api/src/protection/work.js, api/src/schema/index.ts]
+verified: 2026-12-08
 ---
 
 # POST /phrasebook-image
 
 ## Purpose and boundaries
 
-Independent cover generation from an English watercolor instruction, normally the seed-based `imagePrompt` returned by [`/context`](context.md). This endpoint makes one image-provider call, not a separate language-model prompt call. Image failure remains failed image generation even when creation can continue without the optional cover. Detailed client binding, cancellation, and late cover behavior belongs to [guided creation](../design.md#guided-creation); shared persistence belongs to [the card schema](../card-schema.md). See the [API overview](../api-design.md) for routing and outcome conventions.
+Independent artwork generation for a new phrasebook: the eight stamp subjects that [`/context`](context.md) planned become one generated sheet of rubber-stamp prints, which the server cuts into a sprite of ink masks and a layout for a tiled background and an emblem. The endpoint makes one image-provider call and no language-model prompt call. Image failure remains failed artwork generation even when creation can continue without it. Rendering (palette, tint, lattice, emblem) belongs to the clients ([web architecture](../web/architecture.md), [iOS architecture](../ios/architecture.md)); client binding, cancellation and late artwork belong to [guided creation](../design.md#guided-creation); persistence belongs to [the card schema](../card-schema.md). See the [API overview](../api-design.md) for routing and outcome conventions.
 
-The server owns the image model, provider, format, aspect ratio, and count. Only server-side `OPENROUTER_API_KEY` is required. OpenRouter calls use `black-forest-labs/flux.2-klein-4b`, pinned to Black Forest Labs with fallbacks disabled, requesting one 16:9 PNG. The [provider endpoint capabilities](https://openrouter.ai/api/v1/images/models/black-forest-labs/flux.2-klein-4b/endpoints) advertise PNG and 16:9 support; actual response cost is authoritative.
+The server owns the model, provider, prompt, aspect ratio and output. Only server-side `OPENROUTER_API_KEY` is required. The call goes to OpenRouter chat completions (`IMAGE_MODEL`, `IMAGE_PROVIDER` in `api/src/phrasebook-image/index.js`): `google/gemini-3.1-flash-lite-image` with `modalities: ['image', 'text']` and a 16:9 aspect ratio, pinned to OpenRouter's `google-vertex` provider with fallbacks disabled. OpenRouter also lists Google AI Studio for this model at the same price; Vertex is the platform the API's other Gemini calls use. The [provider endpoints](https://openrouter.ai/api/v1/models/google/gemini-3.1-flash-lite-image/endpoints) list per-token prices; a sheet measured $0.0337 ([stamp-sheet evaluation](../evals/results/2026-12-08-stamp-sheet-models.md)), and the reported cost is authoritative.
 
 ## Request and response
 
 ### Request
 
 ```json
-{"prompt":"English watercolor instruction","output_format":"png"}
+{"stamps":[{"subject":"a surfboard standing upright","size":"large"},{"subject":"a scarlet macaw","size":"large","accent":"the macaw's feathers"}, "…six more"]}
 ```
 
-The request must be a JSON object containing **exactly** these two fields. `prompt` is a string, trimmed to 1–2,000 characters; `output_format` must be `png`. Extra model/provider/URL/options fields are rejected. User prompt content cannot change the server-owned routing controls or authorize remote fetching.
+The body must be exactly `{stamps}`, the `PhrasebookImageRequest` type in `api/src/schema/index.ts`, checked by `validatePhrasebookImageRequest`: 8 stamps, each with a trimmed nonblank `subject` (at most `MAX_STAMP_SUBJECT` characters), a `size` from `STAMP_SIZES` and an optional trimmed `accent` (at most `MAX_STAMP_ACCENT`), with at most `MAX_STAMP_ACCENTS` accents. Any other field, including a free-text prompt, model, provider or URL, is rejected with 400. Clients send the `stamps` that `/context` returned, in order; the request carries no colour, because colour is applied when rendering.
 
-Seed-based watercolor and composition guidance belongs to [`/context`'s prompt requirements](context.md#prompt-guidance-not-semantic-validation). This endpoint neither requests nor requires transparency and performs no background removal. PNG validation does not certify style, seed relevance, or composition.
+The server builds the sheet prompt from the stamps (`buildStampSheetPrompt` in `api/src/phrasebook-image/prompt.js`, version v2 of the [stamp-sheet evaluation](../evals/index.md)): two rows of four separate prints in sheet order, black ink with the named accent part in pure red, on white paper. It is generation guidance; the cut below is what the endpoint enforces.
 
-### Response and acceptance bounds
+### Response
 
 ```ts
 {
-  image: {dataUrl: string; mediaType: 'image/png'; width: number; height: number};
+  artwork: {
+    sprite: {dataUrl: string; mediaType: 'image/png'; width: number; height: number};
+    layout: {
+      version: 1;
+      emblem: number;
+      lattice: {kind: 'staggered-rows'; cellWidth: number; cellHeight: number};
+      stamps: {
+        width: number; height: number; rotation: number;
+        base: {x: number; y: number}; accent: {x: number; y: number} | null;
+        tint: {hue: number; lightness: number};
+      }[];
+    };
+  };
   usage: {
     model: string; costUsd: number | null; durationMs: number;
     stages: {provider: string; model: string; costUsd: number | null; durationMs: number}[];
@@ -38,36 +50,62 @@ Seed-based watercolor and composition guidance belongs to [`/context`'s prompt r
 }
 ```
 
-The provider response must be JSON with exactly one `data` entry containing inline `b64_json` PNG bytes. Remote image URLs and redirects are rejected; no remote fetch or alternate-image selection occurs. The bounded HTTP response body is at most 8 MiB + 64 KiB. The base64 string must be nonempty, at most 8 MiB of characters, have length divisible by four, and use valid base64 characters with at most two trailing padding characters. Decoded file bytes must have the PNG signature and be at most 6 MiB.
+`StampArtwork` and `StampLayout` in `api/src/schema/index.ts` own the field meanings; every response passes `validatePhrasebookImageResponse` before it is sent, and one that does not is a 502. All positions and sizes are sprite pixels:
 
-Sharp fully decodes the image, rather than trusting header dimensions alone. It must be a single-page PNG with nonzero dimensions, at most 4,000,000 pixels, and an aspect ratio whose absolute difference from 16/9 is at most 0.03. Corrupt compressed data and entirely invisible output are rejected; opaque RGB/RGBA is valid. Decoder `failOn: 'warning'` settings reject decoder warnings; they are not recoverable endpoint warnings. No resize, crop, or style repair is performed.
+- **Sprite:** a PNG whose alpha is ink coverage and whose colour channels are 0. The first row holds each stamp's base mask, already rotated; a second row, present when any stamp has an accent, holds accent masks directly below their base.
+- **Stamps:** 8 placements in request order. `rotation` (clockwise degrees, within ±8) is baked into the sprite. `tint` shifts that stamp's base colour by up to ±18° of hue and ±0.05 OKLCH lightness. `accent` is null when the stamp has no red ink (less than 0.5% of its ink), whatever the request said.
+- **Emblem:** always 0, the first stamp.
+- **Lattice:** the cell size of the staggered tile, from the mean and largest stamp sizes.
 
-The returned data URL starts with `data:image/png;base64,`. Usage has exactly one stage with `provider: 'openrouter'` and the fixed model. A finite nonnegative reported charge is used for both stage and aggregate cost; unavailable or invalid cost is null in both, never invented zero. Durations are integer milliseconds. Successful image usage currently logs failure level 0 even when reported cost is unavailable; cost absence is not content failure.
+Rotation and tint are seeded from a hash of the generated image file (`sheetSeed` in `api/src/phrasebook-image/stamps.js`), so the same sheet always gives the same artwork.
+
+Usage has exactly one stage with `provider: 'openrouter'` and the fixed model. A finite nonnegative reported charge (`usage.cost` in the provider reply) is used for both stage and aggregate cost; an unavailable or invalid cost is null in both, never zero. The stage duration is the provider call; the aggregate includes decoding and cutting. Durations are integer milliseconds.
+
+## Generated sheet acceptance
+
+The provider reply must be JSON with exactly one choice whose message holds exactly one image, `choices[0].message.images[0].image_url.url`, a `data:image/png` or `data:image/jpeg` base64 URL; the model returns JPEG today. Remote URLs and redirects are rejected and nothing is fetched. The bounded HTTP body is at most 8 MiB + 64 KiB; the base64 text at most 8 MiB, length divisible by four, valid characters with at most two padding characters; the decoded file at most 6 MiB with the PNG or JPEG signature its media type names.
+
+Sharp reads the metadata within 4,000,000 pixels, requires a single-page image of the declared format, and then decodes it fully with `failOn: 'warning'`, so corrupt data fails. The sheet is flattened onto white and fitted inside 1,600 pixels (`readSheet`), which keeps the sprite inside the 4-megapixel artwork bound. Aspect ratio is not enforced.
+
+## Cutting
+
+`cutSheet` in `api/src/phrasebook-image/stamps.js` owns the method; `api/evals/scripts/stamp-preview.js` runs the same code on saved sheets.
+
+1. **Ink separation.** Paper brightness is estimated per 48-pixel block and interpolated, with a global black point; base ink is 1 − red and accent ink is red − green, after levels.
+2. **Bands.** Inked rows and then, within each row band, inked columns form bands separated by blank runs. Bands with under 2% of the largest band's ink are stray specks and dropped; the closest bands merge until two rows and four columns remain.
+3. **Stamps.** In each cell, connected ink shapes under 2% of the largest shape and outside the large shapes' bounds are specks and removed; the stamp is cropped to the remaining shapes with a 4-pixel margin.
+4. **Sprite.** Each stamp's masks are rotated by its seeded angle and packed with 8 pixels of padding.
+
+A sheet that does not cut into exactly two rows of four stamps (too few prints, prints that touch, a blank sheet) is a controlled 502. Cutting runs synchronously, about 0.3 seconds for a 1376 × 768 sheet.
 
 ## Pipeline and step outcomes
 
-These eight IDs are logical documentation/reporting checkpoints, not extra calls or emitted log stages. Apply the shared [success/warning/failure method](../evals/index.md#step-outcomes-and-criteria) at the named step and scope. `image.quality` is evaluation-only visual review of relevance, style, and composition, not a runtime stage or proof supplied by PNG validation.
+These IDs are logical documentation checkpoints, not extra calls. Apply the shared [success/warning/failure method](../evals/index.md#step-outcomes-and-criteria) at the named step and scope. A failed request logs `request_failed` with `failureStep` set to the runtime step in progress: `credentials`, `call`, `envelope`, `decode`, `cut` or `assemble`. `image.quality` is evaluation-only visual review of subjects, style and cut, not a runtime stage.
 
 | Step | Responsibility / success | Warning or recovery | Failure |
 |---|---|---|---|
-| `image.request` | Parse exact request object into trimmed bounded prompt and PNG format. | No acceptance of extra controls or URLs. | Invalid required data, extra fields, or wrong format: 400 before provider work. |
-| `image.prompt` | Build fixed image-model/provider request with PNG/16:9/single-image settings. | No separate language-model call, model/provider fallback, or background removal. | Configuration/credential/construction problems cannot produce a valid image; controlled generation failure is 502. |
-| `image.call` | Perform bounded provider fetch/read. | No retry, redirect, or fallback. | HTTP, missing/oversized body, deadline, or transport failure fails the operation; cannot be ignored. |
-| `image.envelope.decode` | Decode bounded JSON envelope and extract exactly one inline base64 PNG candidate. | No remote fetch, alternate selection, envelope repair, or invented bytes. | Invalid JSON/shape, wrong image count, or missing inline candidate: 502. |
-| `image.png.decode` | Decode bounded base64 and verify byte size/PNG signature. | Not optional enrichment; no encoding repair. | Invalid encoding, excessive bytes, or non-PNG signature: 502. |
-| `image.validate` | Fully decode and accept visible single-page PNG within the pixel/aspect bounds above. | Opaque RGB/RGBA is valid. No automatic resize/crop/style repair; decoder warnings are not recovery. | Corrupt, invisible, wrong-format, or out-of-bounds output: 502. |
-| `image.assemble` | Build data URL, accepted dimensions, and one-stage usage. | Unknown/invalid cost stays null; current runtime logs level-0 success. No separate final-envelope validator. | No fabricated bytes, dimensions, or cost; controlled operation errors are 502. |
-| `image.respond` | Return complete HTTP 200 image/usage. | Loss of optional cover can be nonblocking only at client-creation scope. | Invalid input: 400; controlled provider/decode/operation failure: 502. No response to a disconnected client. |
+| `image.request` | Validate the exact eight-stamp request. | No extra controls, prompts or URLs. | Invalid or extra fields: 400 before provider work. |
+| `image.prompt` | Build the fixed sheet prompt and provider request from the stamps. | No language-model call or model/provider fallback. | Missing credentials: 502 before dispatch. |
+| `image.call` | One bounded chat-completions call and read. | No retry, redirect or fallback. | HTTP, oversized body, deadline or transport failure: 502. |
+| `image.envelope.decode` | Extract exactly one inline image data URL. | No remote fetch, alternate selection or envelope repair. | Missing choice or image, several images, remote URL: 502. |
+| `image.decode` | Decode bounded base64, check the signature and fully decode the PNG or JPEG. | No encoding repair. | Wrong format, oversized, corrupt or over the pixel bound: 502. |
+| `image.cut` | Separate inks and cut two rows of four stamps, dropping stray specks. | Specks are removed silently; a stamp without red ink gets no accent mask. | Any other stamp count: 502. |
+| `image.assemble` | Seed rotation and tint, pack the sprite, build the layout and one-stage usage, and validate the response. | Unknown cost stays null; success logs level 0. | A response outside the shared contract: 502. |
+| `image.respond` | Return HTTP 200 artwork and usage. | Loss of the artwork can be nonblocking at client-creation scope. | Invalid input: 400; controlled failure: 502. No response to a disconnected client. |
 
 ## Execution limits and recovery
 
-One provider invocation has a 120-second deadline covering the whole operation, including body reading, JSON/base64 decoding, and PNG inspection. Disconnect aborts work. There is no automatic retry, redirect, provider/model fallback, or background-removal stage. Client retry/binding and stale-response behavior remains separate from this operation's outcome.
+One provider invocation has a 120-second deadline covering the whole operation, including reading, decoding and cutting. Disconnect aborts work. There is no automatic retry, redirect or provider/model fallback. Client retry and stale-response behavior is separate from this operation's outcome.
 
-The handler accepts `{signal, fetchImpl}` for protected routing and offline tests. The router injects an attempt-tracked fetch (`trackedFetch` in `api/src/protection/work.js`); charge metadata is captured immediately after the bounded JSON decode, before image-count, base64 or PNG validation can fail. A missing cost is charged the fixed image price, `IMAGE_RESERVE_MICROS`, as an estimate, except after a provider HTTP 429 that reports no usage, which is a known zero charge ([settlement](../api-design.md#api-protection)). Cancellation prevents additional work, but a local abort does not prove the remote operation ended. Image admission requires a verified fixed `IMAGE_RESERVE_MICROS` allowance that already includes its margin; without it the route is rejected with 503 while priced text endpoints keep working ([API protection](../api-design.md#api-protection)).
+The handler accepts `{signal, fetchImpl}` for protected routing and offline tests. The router injects an attempt-tracked fetch (`trackedFetch` in `api/src/protection/work.js`); the reply's `usage.cost` is captured right after the bounded JSON decode, before envelope, image or cut validation can fail, so a paid sheet that fails to cut is still charged. A missing cost is charged `IMAGE_RESERVE_MICROS` as an estimate, except after a provider HTTP 429 that reports no usage, which is a known zero charge ([settlement](../api-design.md#api-protection)). Cancellation prevents additional work, but a local abort does not prove the remote operation ended.
 
-PNG validation establishes decodability, dimensions and visibility, not relevance, watercolor style or composition. The prompt's close-up framing and 3–5% margin target are guidance, not enforced guarantees: small visually inspected samples still had uneven margins. Pale painted washes also make pixel-based margin estimates approximate. No broad visual-quality or latency guarantee is established; saved images are not regenerated when prompt guidance changes.
+Admission (`buildWorkPlan` in `api/src/protection/policy.js`) gives the route weight 8, one attempt, a 120-second deadline and a reserve of `IMAGE_RESERVE_MICROS`, a verified fixed amount that already includes its margin; without it the route returns 503 while priced text endpoints keep working ([API protection](../api-design.md#api-protection)). The model is priced per token, but one sheet is one image plus a short prompt, so its bill is close to constant: about $0.034 (measured $0.0337), which with the 25% margin gives a reserve of 42,500 micros ([price verification](environment-setup.md#inventory-and-prerequisites)). The reserve does not cap the provider's text or reasoning tokens: the request sets no output-token limit, because whether one would cut the image short is untested. The request body limit (`BODY_LIMITS` in `api/src/protection/body.js`) is about twice the largest valid request written in 3-byte characters.
+
+The cut establishes layout, ink separation and bounds, not subject relevance, style or legibility. Known limits from the [stamp-sheet evaluation](../evals/results/2026-12-08-stamp-sheet-models.md): accents can cover a whole subject rather than a part, JPEG halves colour resolution so accent edges are softer, and only one seed has been reviewed.
 
 ## Implementation references
 
-- [`api/src/phrasebook-image/index.js`](../../api/src/phrasebook-image/index.js): `parsePhrasebookImageRequest`, `performPhrasebookImage`, `decodePng`, `inspectPng`, `handlePhrasebookImage`; bounded provider read, deadline, and disconnect handling.
-- [`api/src/context/prompt.txt`](../../api/src/context/prompt.txt): seed-based image instruction guidance.
+- [`api/src/phrasebook-image/index.js`](../../api/src/phrasebook-image/index.js): `parsePhrasebookImageRequest`, `performPhrasebookImage`, `handlePhrasebookImage`; provider call, envelope and decode bounds, deadline and disconnect handling.
+- [`api/src/phrasebook-image/prompt.js`](../../api/src/phrasebook-image/prompt.js): `buildStampSheetPrompt`.
+- [`api/src/phrasebook-image/stamps.js`](../../api/src/phrasebook-image/stamps.js): `readSheet`, `cutSheet`, `stampSprite`, `sheetSeed`.
+- [`api/src/context/prompt.txt`](../../api/src/context/prompt.txt): how the stamp subjects are planned.

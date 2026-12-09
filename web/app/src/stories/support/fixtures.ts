@@ -1,20 +1,22 @@
 import {
   PHRASEBOOK_SCHEMA_VERSION, SCHEMA_VERSION, cardIdentity, evidenceIdentity,
   validateCard, validateCandidate, validateContextResult, validatePhrasebookResponse,
-  validateBreakdownRequest, validateBreakdownResponse, validatePhrasebookImageResponse,
+  validateBreakdownRequest, validateBreakdownResponse, validatePhrasebookImage, validatePhrasebookImageResponse,
   type Card, type Lang, type Phrase, type Word, type Snapshot,
   type Evidence, type ContextResponse, type PhrasebookResponse, type BreakdownRequest,
-  type BreakdownResponse, type PhrasebookImageResponse, type PhrasebookPhrase,
+  type BreakdownResponse, type PhrasebookImage, type PhrasebookImageResponse, type PhrasebookPhrase,
   type BreakdownGrammar, type BreakdownExample,
 } from '@catchphrase/card-schema';
 import { db, getCards, getCardsByLang, getDecks, getGroups, restoreAllData } from '../../js/db';
-import type { Deck, Group, LibraryEntry, LibraryBackup, Occurrence } from '../../js/library-types';
+import type { Deck, DeckIllustration, Group, LibraryEntry, LibraryBackup, Occurrence } from '../../js/library-types';
+import { STAMP_ARTWORK, STAMP_PLAN } from './stamp-artwork';
 
 export interface FixtureOptions {
   library?: 'empty' | 'single' | 'multiple' | 'language-only';
   lang?: Lang;
   starred?: boolean;
-  illustration?: 'absent' | 'pending' | 'failed' | 'ready';
+  /** Ready, pending and failed are stamp artwork; watercolor is a saved ready cover from before stamps. */
+  illustration?: 'absent' | 'pending' | 'failed' | 'ready' | 'watercolor';
 }
 export interface SeededLibrary { decks: Deck[]; deck?: Deck; entries: LibraryEntry[]; groups: Group[] }
 export const FIXTURE_DATE = '2026-01-15T12:00:00.000Z';
@@ -135,7 +137,7 @@ export function contextResponse(): ContextResponse {
     { label: 'Company', options: ['Friends', 'On my own', 'Family'] },
     { label: 'Setting', options: ['A quiet café', 'A busy takeaway counter'] },
   ], checklist: FIXTURE_TOPICS.map((label, index) => ({ label, checked: index < 2 })),
-  imagePrompt: 'A warm illustrated café with tea cups and a leafy window, no lettering.', usage: { ...usage } });
+  artwork: structuredClone(STAMP_PLAN), usage: { ...usage } });
 }
 
 export function phrasebookResponse(language: Lang, checklist: readonly string[]): PhrasebookResponse {
@@ -220,12 +222,23 @@ export function breakdownResponse(request: BreakdownRequest, { teaching: withTea
 }
 
 export function imageResponse(): PhrasebookImageResponse {
-  // Local 16×9 PNG bytes shared with the existing persistence fixture; no network asset dependency.
-  return validatePhrasebookImageResponse({ image: {
+  return validatePhrasebookImageResponse({ artwork: structuredClone(STAMP_ARTWORK),
+    usage: { model: 'storybook-fixture', costUsd: 0, durationMs: 0,
+      stages: [{ provider: 'local', model: 'storybook-fixture', costUsd: 0, durationMs: 0 }] } });
+}
+
+/** A saved 16×9 watercolor cover: local PNG bytes shared with the persistence tests; no network asset. */
+export function watercolorImage(): PhrasebookImage {
+  return validatePhrasebookImage({
     dataUrl: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAYAAAA7KqwyAAAAFklEQVR4nGP4sGVaAyWYYdSAUQOAGAAeWIiwsY03XwAAAABJRU5ErkJggg==',
     mediaType: 'image/png', width: 16, height: 9,
-  }, usage: { model: 'storybook-fixture', costUsd: 0, durationMs: 0,
-    stages: [{ provider: 'local', model: 'storybook-fixture', costUsd: 0, durationMs: 0 }] } });
+  });
+}
+
+export function fixtureIllustration(state: 'pending' | 'failed' | 'ready' | 'watercolor', requestId: string): DeckIllustration {
+  if (state === 'watercolor') return { state: 'ready', requestId, prompt: 'A warm illustrated café with tea cups and a leafy window, no lettering.', image: watercolorImage() };
+  const request = { kind: 'stamps', requestId, ...structuredClone(STAMP_PLAN) } as const;
+  return state === 'ready' ? { ...request, state, artwork: imageResponse().artwork } : { ...request, state };
 }
 
 /** A current-v4 backup graph with fixed IDs, times and explicit relationships.
@@ -268,9 +281,7 @@ export function fixtureBackup(options: FixtureOptions = {}): LibraryBackup {
     const deck = fixtureDeck(language);
     if (bookIndex === languages.length) { deck.id = id(50); deck.name = 'Another café visit'; }
     else if (library === 'multiple') deck.name = `${FIXTURE_TITLE} · ${language.toUpperCase()}`;
-    if (illustration !== 'absent') deck.illustration = illustration === 'ready'
-      ? { state: 'ready', requestId: id(900 + bookIndex), prompt: contextResponse().imagePrompt, image: imageResponse().image }
-      : { state: illustration, requestId: id(900 + bookIndex), prompt: contextResponse().imagePrompt };
+    if (illustration !== 'absent') deck.illustration = fixtureIllustration(illustration, id(900 + bookIndex));
     backup.decks.push(deck);
     const positions = { phrase: 0, word: 0, chunk: 0 };
     const attach = (card: Card): string => {

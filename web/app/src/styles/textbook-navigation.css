@@ -181,6 +181,10 @@
 .nav-book-art { display: block; width: 100%; height: 100%; object-fit: cover; }
 .nav-book-art[data-failed="true"] { opacity: 0; }
 
+/* The emblem stamp, centred and fitted on plain paper. */
+.nav-book-thumbnail[data-artwork="stamps"] { background: var(--textbook-paper); }
+.nav-book-thumbnail .stamp-emblem { display: block; box-sizing: border-box; width: 100%; height: 100%; padding: 14px; }
+
 .nav-pane .nav-create-cell {
   position: relative;
   justify-self: start;

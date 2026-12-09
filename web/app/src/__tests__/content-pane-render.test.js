@@ -2,6 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { entryContextLabel, entryTab, getDeckTabs, getTopics, resolveTab } from "../js/phrasebook-tabs";
 import { renderDeckBody } from "../panes/content-pane-render";
+import { STAMP_ARTWORK, STAMP_PLAN } from "../stories/support/stamp-artwork";
 
 const deck = {
   id: "d1",
@@ -434,16 +435,28 @@ describe("phrasebook tab rendering", () => {
   });
 
   it("uses decorative ready artwork and neutral patterned fallback without adding a flow image", () => {
-    const illustration = { requestId: "art-1", prompt: "Pattern", state: "pending" };
-    const background = (deckIllustration) =>
-      render([], [], "words", { ...deck, illustration: deckIllustration }).querySelector(".textbook-pattern").style.backgroundImage;
-    expect(background(illustration)).toContain("/textbook/frogs.png");
-    expect(background({
-      ...illustration, state: "ready",
+    const stamps = { kind: "stamps", requestId: "art-1", ...STAMP_PLAN, state: "pending" };
+    const watercolor = { requestId: "art-0", prompt: "Pattern", state: "pending" };
+    const art = (deckIllustration) => render([], [], "words", { ...deck, illustration: deckIllustration }).querySelector(".phrasebook-art");
+    for (const missing of [undefined, stamps, { ...stamps, state: "failed" }, watercolor, { ...watercolor, state: "failed" }]) {
+      const pattern = art(missing).querySelector(".textbook-pattern");
+      expect(pattern.style.backgroundImage).toContain("/textbook/frogs.png");
+      expect(pattern.classList.contains("textbook-cover")).toBe(false);
+      expect(pattern.querySelector("svg")).toBeNull();
+    }
+    const cover = art({
+      ...watercolor, state: "ready",
       image: { dataUrl: "data:image/png;base64,aGVsbG8=", mediaType: "image/png", width: 1600, height: 900 },
-    })).toContain("data:image/png;base64,aGVsbG8=");
-    expect(background({ ...illustration, state: "failed" })).toContain("/textbook/frogs.png");
-    expect(render([], [], "words", { ...deck, illustration }).querySelector("img")).toBeNull();
+    }).querySelector(".textbook-pattern");
+    expect(cover.classList.contains("textbook-cover")).toBe(true);
+    expect(cover.style.backgroundImage).toContain("data:image/png;base64,aGVsbG8=");
+    const stamped = art({ ...stamps, state: "ready", artwork: STAMP_ARTWORK }).querySelector(".textbook-pattern");
+    expect(stamped.classList.contains("textbook-stamps")).toBe(true);
+    expect(stamped.getAttribute("style")).toBeNull();
+    expect(stamped.querySelector("svg.stamp-tile image").getAttribute("href")).toBe(STAMP_ARTWORK.sprite.dataUrl);
+    const fill = stamped.querySelector("svg.stamp-tile > rect").getAttribute("fill");
+    expect(stamped.querySelector(`pattern[id="${fill.slice("url(#".length, -1)}"]`)).not.toBeNull();
+    expect(render([], [], "words", { ...deck, illustration: stamps }).querySelector("img")).toBeNull();
   });
 
   it("renders saved chunks in full highlighted source context", () => {

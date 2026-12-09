@@ -31,18 +31,20 @@ function configuration(env = process.env) {
   if (env.IMAGE_RESERVE_MICROS && (!/^[1-9]\d*$/.test(env.IMAGE_RESERVE_MICROS) || !Number.isSafeInteger(Number(env.IMAGE_RESERVE_MICROS)))) throw new Error('IMAGE_RESERVE_MICROS must be a verified positive safe integer');
   if (required(env, 'SECURITY_REVIEW_APPROVED') !== 'true') throw new Error('Complete IAM/hostname/ancestor audit and explicitly approve SECURITY_REVIEW_APPROVED=true');
   required(env, 'FIRESTORE_LOCATION');
+  if (env.LLM_BACKEND !== undefined) throw new Error('LLM_BACKEND was renamed to LLM_BACKEND_DEFAULT');
   const runtime = {
     NODE_ENV: 'production',
     GCP_PROJECT_ID: project, FIREBASE_PROJECT_ID: project,
     GCP_LOCATION: env.GCP_LOCATION || 'us-central1',
     GCP_VERTEX_LOCATION: env.GCP_VERTEX_LOCATION || 'global',
-    LLM_BACKEND: env.LLM_BACKEND || 'gemini-3.5-flash-lite',
+    LLM_BACKEND_DEFAULT: env.LLM_BACKEND_DEFAULT || 'gemini-3.5-flash-lite',
     PHRASEBOOK_GENERATION_BACKEND: env.PHRASEBOOK_GENERATION_BACKEND || 'deepseek-v4.1-flash',
     PROTECTION_ENV: protectionEnv, APP_CHECK_APP_IDS: appIds.join(','),
     CORS_ALLOWED_ORIGINS: origins.join(','), PRICING_VERIFIED_AT: verified,
   };
-  if (!['gemini-3.5-flash-lite', 'g-flash', 'claude', 'chatgpt'].includes(runtime.LLM_BACKEND)) throw new Error('Unsupported LLM_BACKEND');
-  if (!['gemini-3.5-flash-lite', 'deepseek-v4.1-flash'].includes(runtime.PHRASEBOOK_GENERATION_BACKEND)) throw new Error('Unsupported PHRASEBOOK_GENERATION_BACKEND');
+  // openrouter-gemini-3.5-flash-lite is for local development only (src/llm-config.js).
+  if (!['gemini-3.5-flash-lite', 'g-flash'].includes(runtime.LLM_BACKEND_DEFAULT)) throw new Error('Unsupported LLM_BACKEND_DEFAULT for deployment');
+  if (!['gemini-3.5-flash-lite', 'deepseek-v4.1-flash'].includes(runtime.PHRASEBOOK_GENERATION_BACKEND)) throw new Error('Unsupported PHRASEBOOK_GENERATION_BACKEND for deployment');
   if (env.IMAGE_RESERVE_MICROS) runtime.IMAGE_RESERVE_MICROS = env.IMAGE_RESERVE_MICROS;
   if (env.RELEASE_COMMIT) {
     if (!/^[0-9a-f]{40}(-dirty)?$/.test(env.RELEASE_COMMIT)) throw new Error('RELEASE_COMMIT must be a full commit hash');

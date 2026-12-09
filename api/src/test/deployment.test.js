@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { checkProjectEnvironment, webConfiguration } = require('../../scripts/deployment-config');
+const { configuration, checkProjectEnvironment, webConfiguration } = require('../../scripts/deployment-config');
 const { httpChecks, stateChecks, ROUTES } = require('../../scripts/verify-deployment');
 const { productionGate, acceptanceProblems } = require('../../scripts/release');
 
@@ -111,4 +111,17 @@ test('the web build inputs must belong to the environment being released', () =>
   assert.throws(() => webConfiguration({ ...env, VITE_FIREBASE_APP_ID: '1:2:web:other' }), /one of APP_CHECK_APP_IDS/);
   assert.throws(() => webConfiguration({ ...env, WEB_URL: 'https://elsewhere.web.app' }), /one of CORS_ALLOWED_ORIGINS/);
   assert.throws(() => webConfiguration({ ...env, VITE_RECAPTCHA_ENTERPRISE_SITE_KEY: '' }), /VITE_RECAPTCHA_ENTERPRISE_SITE_KEY/);
+});
+
+test('deployments call Gemini on Vertex; Gemini through OpenRouter stays local', () => {
+  const env = {
+    GCP_PROJECT_ID: 'app-staging', FIREBASE_PROJECT_ID: 'app-staging', PROTECTION_ENV: 'staging', APP_CHECK_APP_IDS: '1:1:web:abc',
+    CORS_ALLOWED_ORIGINS: 'https://app-staging.web.app', FIRESTORE_LOCATION: 'us-central1', SECURITY_REVIEW_APPROVED: 'true',
+    PRICING_VERIFIED_AT: new Date(Date.now() - 86400000).toISOString().replace(/\.\d{3}Z$/, 'Z'),
+  };
+  const runtime = configuration(env);
+  assert.equal(runtime.LLM_BACKEND_DEFAULT, 'gemini-3.5-flash-lite');
+  assert.equal(runtime.PHRASEBOOK_GENERATION_BACKEND, 'deepseek-v4.1-flash');
+  assert.throws(() => configuration({ ...env, LLM_BACKEND_DEFAULT: 'openrouter-gemini-3.5-flash-lite' }), /Unsupported LLM_BACKEND_DEFAULT/);
+  assert.throws(() => configuration({ ...env, PHRASEBOOK_GENERATION_BACKEND: 'openrouter-gemini-3.5-flash-lite' }), /Unsupported PHRASEBOOK_GENERATION_BACKEND/);
 });

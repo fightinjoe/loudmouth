@@ -22,7 +22,7 @@ Naming failure is a failed endpoint operation even though creation can continue 
 {"seed":"Making small talk with other people at a dog park"}
 ```
 
-The body must be a JSON object, not an array. `seed` is required, a nonblank string after trimming, and at most 200 characters **before** trimming, matching [`/context`](context.md). Client-supplied `llm` is rejected. The server selects the text backend through `LLM_BACKEND` ([model selection](operations.md#server-owned-model-selection)). Trusted instructions and JSON-serialized seed data are separate; request data remains untrusted user content, and this separation does not eliminate extraction risk.
+The body must be a JSON object, not an array. `seed` is required, a nonblank string after trimming, and at most 200 characters **before** trimming, matching [`/context`](context.md). Client-supplied `llm` is rejected. The server selects the text backend through `LLM_BACKEND_DEFAULT` ([model selection](operations.md#server-owned-model-selection)). Trusted instructions and JSON-serialized seed data are separate; request data remains untrusted user content, and this separation does not eliminate extraction risk.
 
 ### Response
 
@@ -59,7 +59,7 @@ These eight IDs are logical documentation/reporting checkpoints, not extra calls
 
 ## Execution limits and recovery
 
-One independent, single-turn model call uses a dedicated prompt and a 256-token output ceiling. The timeout is 15 seconds by default or the adapter's timeout (60 seconds for `g-flash`, `claude`, and `chatgpt`). There is no application-level or SDK transport retry. The optional handler signal carries the router's disconnect and admission-deadline cancellation to the provider ([API protection](../api-design.md#api-protection)). Client abort and stale-result suppression are not proof that remote billing stopped; unresolved work retains its admission liability. Provider input and reply sizes follow the [shared provider bounds](../api-design.md#provider-work-bounds); oversize fails with 502, without truncation or retry.
+One independent, single-turn model call uses a dedicated prompt and a 256-token output ceiling. The timeout is 15 seconds by default or the adapter's timeout (60 seconds for `g-flash`). There is no application-level or SDK transport retry. The optional handler signal carries the router's disconnect and admission-deadline cancellation to the provider ([API protection](../api-design.md#api-protection)). Client abort and stale-result suppression are not proof that remote billing stopped; unresolved work retains its admission liability. Provider input and reply sizes follow the [shared provider bounds](../api-design.md#provider-work-bounds); oversize fails with 502, without truncation or retry.
 
 ## Implementation references
 

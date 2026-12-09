@@ -2,7 +2,7 @@
 kind: ledger
 status: current
 summary: Ledger of evaluation and verification results, newest first, each with a record of scope, evidence and findings.
-verified: 2026-12-05
+verified: 2026-12-08
 statuses: [passed, failed, mixed, informational]
 ---
 
@@ -13,6 +13,8 @@ One row per evaluation, smoke or verification run. Method lives in [evaluation g
 | Date | Status | Description | Details |
 |---|---|---|---|
 | 2026-12-08 | informational | Staging cost by service, 2026-12-02 to 12-08: Cloud Run $9.74, almost all the minute monitor job (about 5 s of work per run, billed at the one-minute minimum, about $1.55 a day); Vertex AI $10.18, from the 12-03 and 12-05 local evaluations, not users; API service under one cent | [details](results/2026-12-08-staging-monitoring-cost.md) |
+| 2026-12-08 | passed | `/context` imagePrompt replaced by stamp artwork (colour and 8 stamps), before and after on Gemini 3.5 Flash Lite with 8 inputs and 2 samples each: 16 of 16 valid under both, tokens and latency unchanged within noise; colours cluster on blue and orange, some subjects carry writing; the new image pipeline cut 9 of 10 live sheets | [details](results/2026-12-08-context-artwork-prompt.md) |
+| 2026-12-08 | informational | Stamp-sheet generation for the phrasebook background, Costa Rica seed: Gemini 3.1 Flash Lite Image beats Flux 2 Klein 4B on style and line-weight consistency; prompt v2 removes stray specks but not whole-subject accents; the largest stamp reads well at 100 CSS px on a phone | [details](results/2026-12-08-stamp-sheet-models.md) |
 | 2026-12-05 | informational | Breakdown models on the production prompt, 4 fixtures × 3: Gemini 3.5 Flash Lite is the only model near the 3–4 s target (3.5 s mean); DeepSeek V4.1 Flash valid 12/12 at a third of the cost but 5.1 s with a 10.7 s tail; Gemini 3.8 Flash at low thinking (13 s) and Gemini 4 Hydrogen at minimal effort (17 s, 6 times the cost) are valid 12/12 with the best teaching; GPT-5.6 Luna (19 s) follows the rules least | [details](results/2026-12-05-breakdown-model-comparison.md) |
 | 2026-12-05 | passed | Breakdown grammar notes and examples, before and after on the 4 fixtures over 3 candidate rounds: adopted v3 adds a grammar note and about 2 examples per phrase, at about 0.65 s and $0.001 more per breakdown; v1 gave examples for function words and one ungrammatical sentence, v2 doubled the examples; invalid extras are dropped, not fatal | [details](results/2026-12-05-breakdown-grammar-examples.md) |
 | 2026-12-04 | passed | Keyed translation output in /phrasebook, before and after on 14 frozen topics: the positional reply misaligned 3 lines in one topic and the keyed reply none; keyed "key\|text" strings cost about 16% more and add about 0.3 s per Spanish topic; Japanese and Chinese conversation lines often lose a reading under the soft-check rule | [details](results/2026-12-04-keyed-translation.md) |

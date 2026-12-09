@@ -4,6 +4,7 @@ import Dexie, {
   type Transaction,
 } from "dexie";
 import {
+  ARTWORK_COLORS,
   PHRASEBOOK_MAX_TOPICS,
   cardIdentity,
   evidenceIdentity,
@@ -11,6 +12,8 @@ import {
   validateCard,
   validateEvidence,
   validatePhrasebookImage,
+  validateStampArtwork,
+  validateStampSubjects,
   validatePhrasebookGroup,
   type Candidate,
   type Card,
@@ -170,6 +173,18 @@ export async function initializeLibrary(store: LibraryDb = db): Promise<void> {
 function validateDeckIllustration(value: unknown, path: string): DeckIllustration {
   const illustration = objectValue(value, path);
   const state = enumValue(illustration.state, ["pending", "failed", "ready"], `${path}.state`);
+  if (Object.hasOwn(illustration, "kind")) {
+    const kind = enumValue(illustration.kind, ["stamps"], `${path}.kind`);
+    assertExactFields(illustration, state === "ready"
+      ? ["kind", "requestId", "color", "stamps", "state", "artwork"]
+      : ["kind", "requestId", "color", "stamps", "state"], path);
+    const requestId = requiredString(illustration.requestId, `${path}.requestId`);
+    const color = enumValue(illustration.color, ARTWORK_COLORS, `${path}.color`);
+    const stamps = validateStampSubjects(illustration.stamps, `${path}.stamps`);
+    return state === "ready"
+      ? { kind, requestId, color, stamps, state, artwork: validateStampArtwork(illustration.artwork, `${path}.artwork`) }
+      : { kind, requestId, color, stamps, state };
+  }
   assertExactFields(illustration,
     state === "ready" ? ["requestId", "prompt", "state", "image"] : ["requestId", "prompt", "state"], path);
   const requestId = requiredString(illustration.requestId, `${path}.requestId`);
@@ -178,6 +193,19 @@ function validateDeckIllustration(value: unknown, path: string): DeckIllustratio
   return state === "ready"
     ? { requestId, prompt, state, image: validatePhrasebookImage(illustration.image, `${path}.image`) }
     : { requestId, prompt, state };
+}
+
+/** Whether two illustrations answer the same request: the watercolor prompt, or the stamp colour and subjects. */
+function sameIllustrationRequest(left: DeckIllustration, right: DeckIllustration): boolean {
+  if (left.requestId !== right.requestId) return false;
+  if (left.kind !== "stamps" || right.kind !== "stamps") {
+    return left.kind === undefined && right.kind === undefined && left.prompt === right.prompt;
+  }
+  return left.color === right.color && left.stamps.length === right.stamps.length
+    && left.stamps.every((stamp, index) => {
+      const other = right.stamps[index];
+      return stamp.subject === other.subject && stamp.size === other.size && stamp.accent === other.accent;
+    });
 }
 
 export async function setDeckIllustration(
@@ -190,8 +218,7 @@ export async function setDeckIllustration(
   if (illustration.requestId !== requestId) return false;
   return store.transaction("rw", store.decks, async () => {
     const deck = await store.decks.get(deckId);
-    if (!deck || deck.illustration?.requestId !== requestId
-      || deck.illustration.prompt !== illustration.prompt
+    if (!deck?.illustration || !sameIllustrationRequest(deck.illustration, illustration)
       || (deck.illustration.state === "ready" && illustration.state !== "ready")) return false;
     await store.decks.update(deckId, { illustration });
     return true;

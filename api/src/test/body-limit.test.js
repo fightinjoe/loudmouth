@@ -44,7 +44,7 @@ function largestValid(path, char) {
     '/phrasebook-title': { seed: text(200) },
     '/context': { seed: text(200), language: 'ja', ability: 'conversational' },
     '/phrasebook': { seed: text(200), language: 'ja', ability: 'conversational', answers, checklist: Array.from({ length: 6 }, () => text(120)) },
-    '/phrasebook-image': { prompt: text(2000), output_format: 'png' },
+    '/phrasebook-image': { stamps: Array.from({ length: 8 }, (_, i) => ({ subject: text(120), size: 'medium', ...(i < 2 ? { accent: text(60) } : {}) })) },
   }[path];
 }
 

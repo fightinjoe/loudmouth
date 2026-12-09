@@ -4,11 +4,12 @@ import { headerIconButton } from '../../components/pane-header';
 import { renderPhrasebookTitle } from '../../components/phrasebook-title';
 import { renderIllustration } from '../../panes/content-pane-render';
 import { escapeHTML } from '../../js/utils';
-import { FIXTURE_TITLE, HOSTILE_TEXT, LONG_TITLE } from '../support/fixtures';
+import { fixtureIllustration, FIXTURE_TITLE, HOSTILE_TEXT, LONG_TITLE } from '../support/fixtures';
 import { mountedStory } from '../support/mounted-story';
 
 type Controls = 'stored' | 'none';
-type Args = { title: string; collapsed: boolean; controls: Controls };
+type Artwork = 'paper' | 'ready' | 'watercolor';
+type Args = { title: string; collapsed: boolean; controls: Controls; artwork?: Artwork };
 
 /** The pane-owned controls renderDeckBody passes in: Library left; Settings right for stored phrasebooks. */
 function controls(kind: Controls): { leading: string; trailing: string } {
@@ -24,7 +25,8 @@ function controls(kind: Controls): { leading: string; trailing: string } {
 function frame(args: Args, caption = ''): string {
   return `<section class="workbench-specimen">${caption ? `<p class="workbench-caption">${escapeHTML(caption)}</p>` : ''}
     <div data-region="content-body" class="${args.collapsed ? 'phrasebook--collapsed' : ''}" style="position:relative;width:100%;max-width:480px;height:280px;overflow:hidden;background:var(--bg-surface)">
-      <div class="phrasebook-art" aria-hidden="true">${renderIllustration()}</div>
+      <div class="phrasebook-art" aria-hidden="true">${renderIllustration(args.artwork && args.artwork !== 'paper'
+        ? fixtureIllustration(args.artwork, 'storybook-title-art') : undefined)}</div>
       ${renderPhrasebookTitle(args.title, controls(args.controls))}
     </div></section>`;
 }
@@ -44,11 +46,12 @@ function mount(html: string): HTMLElement {
 
 const meta = {
   title: 'Components/PhrasebookTitle', tags: ['autodocs'],
-  args: { title: FIXTURE_TITLE, collapsed: false, controls: 'stored' },
+  args: { title: FIXTURE_TITLE, collapsed: false, controls: 'stored', artwork: 'paper' },
   argTypes: {
     title: { control: 'text', description: 'Phrasebook name; escaped, two lines in the bubble and one in the slim bar.' },
     collapsed: { control: 'boolean', description: 'Ancestor .phrasebook--collapsed on [data-region="content-body"], which the content owner toggles past 150px of landing scroll (and removes below 110px).' },
     controls: { control: 'radio', options: ['stored', 'none'], description: 'Controls supplied by renderDeckBody: Settings for stored phrasebooks, none for language collections.' },
+    artwork: { control: 'radio', options: ['paper', 'ready', 'watercolor'], description: 'Header artwork from renderIllustration: the frog paper (missing, pending or failed), the ready stamp lattice, or a watercolor cover saved before stamps.' },
   },
   parameters: { docs: { description: { component: 'src/components/phrasebook-title.ts: renderPhrasebookTitle(name, { leading, trailing }) — the fixed title layer with the speech-bubble title and the slim bar that replaces it when collapsed. Styles in src/styles/textbook-content.css; the bubble gradient follows --phrasebook-accent. Collapse is a CSS class on an ancestor; the scroll thresholds are exercised in Interactions/Phrasebook.' } } },
   render: (args: Args) => mount(frame(args)),
@@ -58,6 +61,11 @@ type Story = StoryObj<Args>;
 
 export const Expanded: Story = {};
 export const Collapsed: Story = { args: { collapsed: true } };
+export const StampArtwork: Story = {
+  args: { artwork: 'ready' },
+  parameters: { docs: { description: { story: 'Ready stamp artwork from the committed local fixture behind the expanded title: one repeating SVG pattern, tallest stamp 100 CSS px, odd rows offset half a cell.' } } },
+};
+export const WatercolorArtwork: Story = { args: { artwork: 'watercolor' } };
 export const LongAndHostileTitle: Story = {
   parameters: { docs: { description: { story: 'Long and literal hostile names, expanded and collapsed: escaped, clamped to two lines in the bubble and one in the bar.' } } },
   render: () => mount([
