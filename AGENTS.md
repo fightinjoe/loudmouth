@@ -19,6 +19,7 @@ Frequently needed pages:
 | [`docs/business.md`](docs/business.md) | Target user, market position, competitors, contexts that need care |
 | [`docs/design.md`](docs/design.md), [`docs/journeys.md`](docs/journeys.md) | UI structure, interaction states, user flows |
 | [`docs/api-design.md`](docs/api-design.md) | Shared API rules and the endpoint directory; then only the relevant `docs/api/<endpoint>.md` |
+| [`docs/api/limits-and-costs.md`](docs/api/limits-and-costs.md) | Plain-language map of limits, costs, staging against production, releases and acceptance, with a glossary |
 | [`docs/card-schema.md`](docs/card-schema.md) | Card, phrasebook and storage contracts |
 | [`docs/api/operations.md`](docs/api/operations.md) | API configuration, local development, tests |
 | [`docs/api/deployment.md`](docs/api/deployment.md), [`docs/api/environment-setup.md`](docs/api/environment-setup.md) | Environment state, releases and admission control; one-time environment provisioning |

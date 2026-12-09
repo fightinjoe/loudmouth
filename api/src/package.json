@@ -7,13 +7,15 @@
     "predev": "npm run schema:build",
     "test": "node --test test/*.test.js",
     "pretest": "npm run schema:build",
+    "test:ledger": "cd .. && firebase emulators:exec --only firestore --project demo-api-protection \"node --test src/test/protection-ledger.integration.js\"",
+    "pretest:ledger": "npm run schema:build",
     "eval:adversarial": "node --env-file=../.env ../evals/scripts/eval-adversarial.js",
     "schema:build": "tsc -p schema/tsconfig.json",
     "gcp-build": "npm run schema:build"
   },
   "dependencies": {
     "@google/genai": "^1.50.1",
-    "firebase-admin": "^14.5.0",
+    "firebase-admin": "14.5.1",
     "sharp": "0.35.5",
     "wanakana": "^5.3.1"
   },
@@ -25,6 +27,8 @@
     "node": "24.x"
   },
   "allowScripts": {
-    "protobufjs": false
+    "protobufjs": false,
+    "@firebase/util": false,
+    "re2": false
   }
 }

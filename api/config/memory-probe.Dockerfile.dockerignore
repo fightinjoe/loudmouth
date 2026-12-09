@@ -1,0 +1,9 @@
+# Only the API source and the probe's two scripts enter the image: no local modules (built for macOS),
+# no generated schema, no settings or secrets.
+*
+!src/
+!scripts/memory-probe-server.js
+!scripts/memory-probe-stubs.js
+src/node_modules
+src/schema/dist
+**/.env*

@@ -1,8 +1,8 @@
 ---
 kind: record
 status: current
-summary: Approve or decline the install scripts npm 12 blocks (esbuild, fsevents, protobufjs) and commit the setting.
-verified: 2026-11-13
+summary: Approve or decline the install scripts npm 12 blocks (esbuild, fsevents, protobufjs, @firebase/util, re2) and commit the setting.
+verified: 2026-12-08
 ---
 
 # Decide which npm install scripts to allow
@@ -20,3 +20,13 @@ Recorded in the `allowScripts` field of `web/app/package.json` and `api/src/pack
 - **`esbuild`: approved, pinned per version.** Its `postinstall` (`node install.js`) verifies that the platform binary package matches and repairs it if not. Vite and Storybook depend on different esbuild versions, so each installed version has its own entry; an upgrade needs a fresh `npm approve-scripts esbuild`.
 - **`fsevents`: denied.** The package ships a prebuilt `fsevents.node` and no `binding.gyp`; npm infers a `node-gyp rebuild` install script that has nothing to build.
 - **`protobufjs`: denied.** Its `postinstall` only warns when the consuming package lists protobufjs directly with the wrong version prefix. `api/src` gets it transitively through `@google/genai`, so the script never does anything.
+
+## Decisions (2026-12-08)
+
+The Firebase packages added with API protection brought three more uncovered scripts, found by the audit of the merged baseline ([API protection](../antsy-aphid/api-protection.md#audit-findings-on-the-merged-code)). npm 11.21.2 warns about an uncovered script and still runs it; the decisions below make every checkout install the same way.
+
+- **`@firebase/util`: denied in both packages.** Its `postinstall` reads `FIREBASE_WEBAPP_CONFIG` (Firebase App Hosting's automatic configuration) and does nothing when that variable is unset. HatchPhrase never sets it: the web build gets its Firebase inputs from Vite variables and the API uses application-default credentials.
+- **`re2`: denied in `api/src`.** It arrives through `firebase-tools` (a development dependency) and `superstatic`, the Hosting emulator, which loads it inside a `try` and falls back to JavaScript patterns without it. The API runs only the Firestore emulator. Its install script downloads or compiles a native binary with `node-gyp`.
+- **`protobufjs`: denied in `web/app` too**, for the same reason as in `api/src`; the web app gets it transitively through `firebase`.
+
+Checked 2026-12-08: a clean `npm ci` in both packages prints no install-script warning and builds no `re2` binary; the API tests, the Firestore emulator suite, the web unit tests and the web build pass.

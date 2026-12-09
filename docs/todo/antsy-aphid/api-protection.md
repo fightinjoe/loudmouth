@@ -63,8 +63,8 @@ The ledger, server and logging changes of 2026-11-30 are tested locally only (th
 - **Gateway limits.** How the gateway and Cloud Run treat an oversize body and a gzip body, and that the 400, 413 and 415 responses carry CORS headers through the gateway.
 - **Body limits against clients.** `BODY_LIMITS` in `api/src/protection/body.js` are per-route byte limits chosen by estimate; the largest real web and iOS requests for every route must fit, in every supported language.
 - **Operator commands.** `status`, `reconcile` (lease and evidence guards) and `clear-overshoot` run against real Firestore with the operator's login, including the open-reservation query.
-- **Memory.** One hostile-body run, with `--memory` and `--concurrency` set explicitly in `api/deploy.sh`.
-- **Emulator suite.** Done 2026-12-02: `api/src/test/protection-ledger.integration.js` passes 19 of 19 under `firebase emulators:exec` (5 of 5 runs), including the 20-client money race, the abandoned late reserve, the lease guard on `reconcile`, `clear-overshoot` and a real connection outage. It still needs an npm script (see the tests finding below).
+- **Memory.** One hostile-body run, with `--memory` and `--concurrency` set explicitly in `api/deploy.sh`, reading the revision's memory in Cloud Run metrics. Local probes found that generated images, not request bodies, decide memory: maximum-size FLUX covers left no margin at the default 512 MiB ([2026-12-08](../../evals/results/2026-12-08-api-memory-probe.md)), and the stamp sheets that replaced them peak at 373 to 384 MiB with hostile load and at most 390 MiB ([2026-12-09](../../evals/results/2026-12-09-api-memory-probe-stamps.md)); `api/scripts/memory-probe.js` repeats the measurement ([memory probe](../../api/memory-probe.md)); `api/deploy.sh` sets `--memory=1Gi` and `--concurrency=80` since 2026-12-08 (owner).
+- **Emulator suite.** Done 2026-12-02: `api/src/test/protection-ledger.integration.js` passes 19 of 19 under `firebase emulators:exec` (5 of 5 runs), including the 20-client money race, the abandoned late reserve, the lease guard on `reconcile`, `clear-overshoot` and a real connection outage. It runs as `npm run test:ledger` since 2026-12-08 (see the tests finding below).
 - **Contention latency.** The emulator runs contending transactions on the control document one at a time, at about 150 to 280 ms each, so 20 simultaneous reserves end after 3 to 7.5 seconds. Under the production 4.5-second admission timer, most of a 20-way burst was rejected safely with `ADMISSION_UNAVAILABLE` and abandoned (no slot or budget leaked); the code before 2026-11-30 behaved the same. A timed-out reserve kept retrying in the background and could commit more than 15 seconds later; the abandon marker blocked it. The race tests now use a 15-second timer so they test decisions, not emulator speed. Whether real Firestore is fast enough is measured by the acceptance run's 20-simultaneous phase on staging.
 
 ## First scripted staging run (2026-12-03)
@@ -80,7 +80,7 @@ Moved to [Launch: Busy Beetle](../busy-beetle/ios-protection-acceptance.md) (own
 
 ## Reserve and limit assumptions
 
-How the limits work is specified in [API protection](../../api-design.md#api-protection): the dollar ceilings and global concurrency are shared by all callers, and each caller has only a concurrency limit and a daily allowance in weight units. The values below are the checked-in ones on 2026-11-27 (`DEFAULT_CONTROL` in `api/src/protection/ledger.js`, `buildWorkPlan` in `api/src/protection/policy.js`, `PRICING` in `api/src/pricing.js`, where DeepSeek is now reserved at its routing cap, [decisions](../../decisions.md)). None has been checked against a measured creation, and together they decide how many learners can create at once. They are to be reviewed before protected staging (owner request, 2026-11-17).
+How the limits work is specified in [API protection](../../api-design.md#api-protection): the dollar ceilings and global concurrency are shared by all callers, and each caller has only a concurrency limit and a daily allowance in weight units. A plain-language map is in [limits and costs](../../api/limits-and-costs.md). The figures below were computed from the code on 2026-12-09 (`DEFAULT_CONTROL` in `api/src/protection/ledger.js`, `buildWorkPlan` in `api/src/protection/policy.js`, `topicWorkLimits` in `api/src/phrasebook/index.js`, `PRICING` and `callBoundMicros` in `api/src/pricing.js`) at the deployment's default backends (DeepSeek V4.1 Flash for English generation, Gemini 3.5 Flash Lite on Vertex AI for the fallback, translation and the single-call routes). Together they decide how many learners can create at once. The owner asked for them to be reviewed against the creation flow (2026-11-17); that review is still open ([admission control](../antsy-aphid.md#admission-control)).
 
 | Limit | Scope | Value | Unit |
 |---|---|---|---|
@@ -90,28 +90,40 @@ How the limits work is specified in [API protection](../../api-design.md#api-pro
 | Caller concurrency | Each UID | 4 | Requests in flight |
 | Caller daily allowance | Each UID | 300 per UTC day | Route weight |
 
-Route weights: `/phrasebook` 10 per topic, `/context` 10, `/phrasebook-image` 8, `/phrase-breakdown` 5, `/phrasebook-title` 2. A six-topic creation with its side calls is about 80 units, so the allowance is between three and four creations per caller per day.
+Route weights: `/phrasebook` 10 per topic, `/context` 10, `/phrasebook-image` 8, `/phrase-breakdown` 5, `/phrasebook-title` 2. A six-topic creation with its side calls is 80 units, so the allowance is between three and four creations per caller per day; each phrase breakdown takes 5 more.
 
-The reserve for one six-topic `/phrasebook` request, the largest allowed, at the default backends:
+Since 2026-12-03 each reserve is built from the actual request: admission builds the route's prompt and measures it, so the reserve is the sum of the billable calls' bounds (measured input bytes plus 512 framing tokens at the input rate, plus the output cap at the output rate), times 1.25. Per topic of a typical six-topic Spanish `/phrasebook`:
 
-| Stage | Calls admitted | Calls reserved for | Reserve per call | Subtotal |
-|---|---|---|---|---|
-| English generation (DeepSeek, at the $0.25/$0.90 routing cap) | 12 | 6 | about $0.0382 | about $0.23 |
-| Generation fallback (Flash Lite) | 6 | 6 | about $0.0543 | about $0.33 |
-| Translation (Flash Lite) | 18 | 12 | about $0.0543 | about $0.65 |
-| Total with the 1.25 margin | 36 | 24 | | $1.51 |
+| Stage | Calls admitted per topic | Calls reserved for | Bound per reserved call |
+|---|---|---|---|
+| English generation | 3: two DeepSeek, one Gemini fallback | 2, dearest first: one Gemini, one DeepSeek | Gemini about $0.019, DeepSeek about $0.009 (prompt about 13 KB, 6,000-token output cap) |
+| Translation (Gemini) | 3 | 2 | About $0.031 each (54 KB input allowance, of which 48,000 bytes for the English, `TRANSLATION_SOURCE_BYTES`; 6,000-token cap) |
+
+That is about $0.091 per topic, $0.55 for six, and $0.68 with the margin. The largest request the schema allows (every field at its limit, in the characters that encode longest) reserves $0.93.
+
+| Route | Reserve, typical | Reserve, largest request |
+|---|---|---|
+| `/phrasebook`, six topics | $0.68 | $0.93 |
+| `/context` | $0.009 | $0.009 |
+| `/phrasebook-title` | $0.0014 | $0.0019 |
+| `/phrase-breakdown` | $0.016 | $0.037 |
+| `/phrasebook-image` | `IMAGE_RESERVE_MICROS`, an operator setting: about $0.034 per stamp sheet times 1.25, $0.0425 (`api/.env.deploy.example`) | The same |
+
+One typical creation (`/context`, title, six-topic phrasebook, image) holds about $0.73 while it runs.
 
 Assumptions to revisit:
 
-- **Input size.** Each attempt is priced at 131,072 input tokens: the 128 KiB byte bound with every byte counted as a token. A generation prompt built from maximum-length request fields measured about 13 KB on 2026-11-15, so this term overstates input by roughly ten times or more and is most of the reserve.
-- **Output size.** Each attempt is priced at the full 6,000-token output cap.
+- **Translation input.** Each translation is reserved for 48,000 bytes of generated English, the 6,000-token generation cap at 8 bytes per token. Real English is much smaller (the largest real translation prompt in `api/src/test/work.test.js` uses under half of it), so this allowance is the largest term of the reserve.
+- **Bytes as tokens.** Every input byte is priced as a token, a true bound for every configured tokenizer (the comment on `callBoundMicros`), which overstates real input several times, most for English.
+- **Output size.** Each reserved call is priced at its full 6,000-token output cap.
 - **Calls.** Three provider calls per topic per stage, shared by rate-limit retries, the generation fallback and the bad-reply retry, is an owner judgment ([decision](../../decisions.md), 2026-11-17). No production data on how often retries happen has been compared with it; every call logs an `llm_call` event.
-- **Billable calls.** The reserve covers the calls that can be billed, two per topic per stage at the dearest admitted backends, not every admitted call ([decision](../../decisions.md), 2026-11-26). It rests on a provider 429 being free, which has not been checked against provider terms; a billed 429 could exceed the reserve, which pauses admission.
+- **Billable calls.** The reserve covers the calls that can be billed, two per topic per stage at the dearest admitted backends, not every admitted call ([decision](../../decisions.md), 2026-11-26). It rests on a provider 429 being free, which has not been checked against provider terms; a billed 429 could exceed the reserve, which records an overshoot and pauses admission.
 - **Margin.** The 1.25 multiplier is a judgment, not a measurement.
-- **Pool against reserve.** One in-flight six-topic creation holds about a seventh of the $10 daily ceiling ($1.51), so four concurrent creations, the global concurrency limit, hold about three fifths of it until they settle, and one that ends without terminal evidence holds its reserve until an operator reconciles it.
+- **Pool against reserve.** Four concurrent six-topic creations, the global concurrency limit, hold about $2.70 of the $10 daily ceiling at typical requests and $3.70 at the largest, until they settle. A request that dies is no longer held for an operator: after its lease (330 seconds) the next admission settles it at its full reserve as an estimate.
+- **Reserve against cost.** The measured cost of a six-topic phrasebook was $0.019 in Spanish and $0.042 in Japanese on 2026-11-13 ([cost to serve](../../business.md#cost-to-serve)), so the typical reserve is roughly 15 to 35 times the real cost. Settlement charges the real cost, so the ceilings limit spend at its true size; the reserve limits only how much can be in flight at once. No six-topic creation has been costed under admission; staging acceptance records the cost per run, not per creation.
 - **Concurrency.** Caller and global concurrency are both four and the web flow starts up to four requests for one topic, so one caller can occupy every global slot.
 - **Weights.** Weights are not derived from cost, and a failed request keeps its weight.
-- **Actual cost.** No real six-topic creation has been costed under admission. The prices were verified by the owner on 2026-11-26 and 2026-11-27 ([pricing row](../antsy-aphid.md#admission-control)).
+- **Prices.** The rates in `api/src/pricing.js` and the image price are verified by the operator every 30 days (`PRICING_VERIFIED_AT`); the next verification before the sessions is a row in [admission control](../antsy-aphid.md#admission-control).
 
 ## Open questions
 
@@ -145,6 +157,6 @@ Admission and operation:
 - **Operator recovery.** Fixed in the repository, undeployed, 2026-11-30. `status` lists open reservations with their IDs, settlement and ledger logs carry the ID, `clear-overshoot` clears the flag that blocks `resume`, and `reconcile` refuses a running reservation and weak evidence ([recovery procedure](../../api/deployment.md#recovering-a-stuck-reservation)). The emulator suite was updated but not run (no Java).
 - **Late commit.** Fixed in the repository, undeployed, 2026-11-30. A reservation that may have committed after a timeout or client failure is abandoned at zero cost and its weight refunded, and a later commit of it fails. Only the real Firestore emulator can prove the transaction ordering.
 - **CPU after response.** Fixed in the repository, undeployed, 2026-11-30, by settling before the response is sent (`holdResponse` in `api/src/index.js`; the owner chose it over `--no-cpu-throttling`). Whether a settlement was ever lost on Cloud Run was not confirmed. Staging must show that no settlement is lost and measure the added response time.
-- **Tests.** The emulator suite `api/src/test/protection-ledger.integration.js` is in no npm script or workflow and needs Java 21 or later; it passes 19 of 19 since 2026-12-02, with Temurin JDK 21 in `~/.local/jdk` (Homebrew no longer builds a JDK for Intel Macs; MacPorts has `openjdk21-temurin`). Two race tests failed about 1 run in 3 on emulator timing until they got a longer transaction timer (see the contention finding above). No workflow runs the API tests at all.
-- **Body limit.** Fixed in the repository, undeployed, 2026-11-30. The API runs its own server (`api/src/server.js`) with per-route byte limits and answers malformed JSON in the error contract, instead of the Functions Framework, which parsed up to 1 GiB (and decompressed gzip) before the router ran. Only a staging release can prove Cloud Run builds and starts the service without `--function`, and how the gateway treats size limits and gzip. Memory under hostile load is unmeasured, and `api/deploy.sh` still sets no `--memory` or `--concurrency`.
-- **Housekeeping.** `firebase-admin` is a caret range in `api/src/package.json` while the other Firebase dependencies are exact. npm blocks the install scripts of `@firebase/util` and `re2` (API) and `@firebase/util` and `protobufjs` (web), and `allowScripts` does not yet record a decision for them ([earlier decisions](../backlog/npm-install-scripts.md)).
+- **Tests.** Fixed in the repository 2026-12-08; not yet run on GitHub. `npm run test:ledger` runs the emulator suite `api/src/test/protection-ledger.integration.js` (20 of 20 on the merged code, 2026-12-08; it needs Java 21 or later, [tests](../../api/operations.md#tests-and-model-evals)), and the [API CI](../../tooling/ci.md#api-ci) workflow runs `npm test` and the suite on every change under `api/`. Two race tests failed about 1 run in 3 on emulator timing until they got a longer transaction timer (see the contention finding above). The row closes when the first API CI run on GitHub passes.
+- **Body limit.** Fixed in the repository, undeployed, 2026-11-30. The API runs its own server (`api/src/server.js`) with per-route byte limits and answers malformed JSON in the error contract, instead of the Functions Framework, which parsed up to 1 GiB (and decompressed gzip) before the router ran. Only a staging release can prove Cloud Run builds and starts the service without `--function`, and how the gateway treats size limits and gzip. Memory was measured locally on 2026-12-08 and, after the switch to stamp sheets, on 2026-12-09 ([memory probe](../../evals/results/2026-12-09-api-memory-probe-stamps.md)), and `api/deploy.sh` sets `--memory=1Gi` and `--concurrency=80` since then, undeployed.
+- **Housekeeping.** Fixed 2026-12-08, undeployed. `firebase-admin` is pinned exactly in `api/src/package.json`, like the other Firebase dependencies. `allowScripts` denies the install scripts of `@firebase/util` and `re2` (API) and `@firebase/util` and `protobufjs` (web), with the reasons in the [install-script decisions](../backlog/npm-install-scripts.md#decisions-2026-12-08).

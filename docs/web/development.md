@@ -3,7 +3,7 @@ kind: guide
 status: current
 summary: Web app development — setup, local API, build, library test data, Storybook, deployment, and the module map.
 sources: [.nvmrc, web/app/package.json, web/app/vite.config.js, web/app/firebase.json, web/app/.env.local.example, web/app/src/js/api-config.ts, web/app/src/panes, web/app/src/components, web/app/src/stories/support]
-verified: 2026-12-08
+verified: 2026-12-09
 ---
 
 # Web app development
@@ -18,7 +18,7 @@ How to run, test, build and deploy the HatchPhrase web client in `web/app/`. Arc
 
 Run package commands from `web/app/`, not `web/`. Use `api/src/` for API commands. After pulling dependency changes, run `npm ci` in both package directories.
 
-npm blocks dependency install scripts that the `allowScripts` field of each `package.json` does not cover. `web/app` approves `esbuild` pinned to its installed versions and denies `fsevents`; `api/src` denies `protobufjs` (reasons in the [install scripts record](../todo/backlog/npm-install-scripts.md)). When an upgrade changes an approved package's version, `npm ci` warns that its script was blocked: review the new version and run `npm approve-scripts <pkg>` in that package. `npm approve-scripts --allow-scripts-pending` lists anything unreviewed.
+npm blocks dependency install scripts that the `allowScripts` field of each `package.json` does not cover. `web/app` approves `esbuild` pinned to its installed versions and denies `fsevents`, `protobufjs` and `@firebase/util`; `api/src` denies `protobufjs`, `@firebase/util` and `re2` (reasons in the [install scripts record](../todo/backlog/npm-install-scripts.md)). When an upgrade changes an approved package's version, `npm ci` warns that its script was blocked: review the new version and run `npm approve-scripts <pkg>` in that package. `npm approve-scripts --allow-scripts-pending` lists anything unreviewed.
 
 ```bash
 npm install

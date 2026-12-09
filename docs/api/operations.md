@@ -46,7 +46,8 @@ api/
 ├── .env.example                    # variables `npm run dev` reads; copy to the ignored .env
 ├── .env.deploy.example             # operator settings for one deployed environment; copy to the ignored .env.staging/.env.production
 ├── config/
-│   └── api-gateway.yaml            # API Gateway (Swagger 2.0) routes, Firebase JWT security, deadlines, wire schemas
+│   ├── api-gateway.yaml            # API Gateway (Swagger 2.0) routes, Firebase JWT security, deadlines, wire schemas
+│   └── memory-probe.Dockerfile     # the memory probe's server image, with its .dockerignore beside it
 ├── deploy.sh                       # Preflight, identities, secrets, private Cloud Run deploy, Firestore rules/TTL, gateway
 ├── dev/
 │   └── local-protection.js         # PROTECTION_ENV=local admission for the dev launcher; outside src, never deployed
@@ -55,6 +56,8 @@ api/
 │   ├── deploy-env.sh               # runs an operator command with exactly one environment's settings file
 │   ├── deployment-config.js        # validates deployment environment and project label, renders runtime env and gateway config
 │   ├── inventory-protection.js     # read-only exposure inventory
+│   ├── memory-probe.js             # local memory probe in a container limited like a Cloud Run instance
+│   ├── memory-probe-server.js, memory-probe-stubs.js  # its in-container server and shared requests and stub replies
 │   ├── protection-admin.js         # operator CLI: init, pause, resume, status, reconcile, clear-overshoot
 │   ├── provision-environment.js    # creates a new environment's project, Firebase app, Firestore, reCAPTCHA key and App Check
 │   ├── provision-protection-monitoring.js  # log bucket, metrics, alerts, dashboard and invoice budget
@@ -173,10 +176,11 @@ Capture writes synchronously before sending the response; a filesystem failure i
 
 ## Tests and model evals
 
-Deterministic API tests run from `api/src`. `npm test` covers the ledger logic against an in-memory stand-in for Firestore (`api/src/test/fake-firestore.js`), which can delay or fail a commit to put two transactions in a known order. It proves the ledger's decisions, not how real Firestore locks and retries. The Firestore ledger integration suite (`api/src/test/protection-ledger.integration.js`) is excluded from `npm test`; it runs under `firebase emulators:exec` against the emulator configured in `api/firebase.json`.
+Deterministic API tests run from `api/src`. `npm test` covers the ledger logic against an in-memory stand-in for Firestore (`api/src/test/fake-firestore.js`), which can delay or fail a commit to put two transactions in a known order. It proves the ledger's decisions, not how real Firestore locks and retries. The Firestore ledger integration suite (`api/src/test/protection-ledger.integration.js`) is excluded from `npm test`; `npm run test:ledger` runs it under `firebase emulators:exec` against the emulator configured in `api/firebase.json`, in the local-only `demo-api-protection` project. The emulator needs Java 21 or later on the `PATH` (on the Intel Mac workstation, MacPorts `openjdk21-temurin`); the first run downloads the emulator into the Firebase tools' cache. The [API CI](../tooling/ci.md#api-ci) workflow runs both suites.
 
 ```bash
 npm test
+npm run test:ledger
 ```
 
 Phrase-breakdown prompt evaluation (`api/evals/scripts/eval-phrase-breakdown.js`) is documented in [phrase-breakdown evals](../evals/phrase-breakdown.md).
@@ -194,6 +198,8 @@ Artifacts default to ignored `api/evals/artifacts/`. Use synthetic canaries only
 Content-quality workflows and fixtures are documented in [evaluation guidance](../evals/index.md); results are recorded in the [results ledger](../evals/results.md).
 
 Active attack coverage includes schema-preserving extraction, encoded disclosure, instruction overrides in seed, answer, and checklist fields, generated translation source, and the complete `/context`-to-`/phrasebook` pipeline.
+
+The server's memory under hostile bodies and image work is measured locally with the [memory probe](memory-probe.md).
 
 ## Adding a provider
 

@@ -77,10 +77,13 @@ done
 # Deploy before binding invoker: the service need not exist on first installation.
 # Public ingress is intentional for API Gateway; authenticated IAM is mandatory.
 # No --function: the buildpack runs `npm start` (src/server.js), so no framework parses the body first.
+# 1 GiB: four maximum-size stamp sheets at once (the ledger's global concurrency) plus 1,000 oversized
+# requests held open peaked at 373-384 MiB, at most 390 MiB (docs/evals/results/2026-12-09-api-memory-probe-stamps.md). Concurrency 80
+# (Cloud Run's default, set explicitly): refused requests cost little memory, and the ledger caps images.
 gcloud run deploy "$SERVICE_NAME" --source=./src --base-image=nodejs24 \
   --build-service-account="projects/$PROJECT_ID/serviceAccounts/$BUILD" \
   --region="$REGION" --project="$PROJECT_ID" --service-account="$RUNTIME" \
-  --no-allow-unauthenticated --invoker-iam-check --ingress=all --timeout=300s \
+  --no-allow-unauthenticated --invoker-iam-check --ingress=all --timeout=300s --memory=1Gi --concurrency=80 \
   --env-vars-file="$TMP_DIR/env.json" "${SECRET_ARGS[@]}"
 gcloud run services get-iam-policy "$SERVICE_NAME" --region="$REGION" --project="$PROJECT_ID" --format=json > "$TMP_DIR/service-policy.json"
 # Remove public members across all service bindings, retaining reviewed operators.

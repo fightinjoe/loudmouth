@@ -1,0 +1,42 @@
+# What each step does and why: docs/tooling/ci.md
+name: API CI
+
+on:
+  push:
+    branches: [main]
+    paths: ['api/**', '.nvmrc', '.github/workflows/api-ci.yml']
+  pull_request:
+    paths: ['api/**', '.nvmrc', '.github/workflows/api-ci.yml']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: api/src
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: api/src/package-lock.json
+
+      # The Firestore emulator needs Java 21 or later.
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - run: npm ci
+
+      # Deterministic tests, including the ledger against an in-memory Firestore stand-in.
+      - run: npm test
+
+      # The ledger against the real Firestore emulator (demo project, no credentials).
+      - run: npm run test:ledger

@@ -13,8 +13,8 @@ The first public launch: everything that must be done before HatchPhrase is open
 | Section | Open | In progress | Blocked | Done |
 |---|---|---|---|---|
 | Client › Web | 4 | 1 | 0 | 8 |
-| API + Server › Admission control | 11 | 6 | 0 | 8 |
-| API + Server › Robustness | 1 | 3 | 0 | 2 |
+| API + Server › Admission control | 9 | 7 | 0 | 9 |
+| API + Server › Robustness | 0 | 3 | 0 | 3 |
 | API + Server › Staging environment | 0 | 0 | 0 | 4 |
 | API + Server › Monitoring | 5 | 0 | 0 | 2 |
 | API + Server › Generation reliability | 1 | 0 | 0 | 4 |
@@ -22,7 +22,7 @@ The first public launch: everything that must be done before HatchPhrase is open
 | Product + legal › Privacy | 1 | 1 | 0 | 3 |
 | Product + legal › Name | 0 | 0 | 0 | 2 |
 | Product + legal › Sensitive contexts | 0 | 0 | 0 | 1 |
-| **Total** | **24** | **12** | **0** | **35** |
+| **Total** | **21** | **13** | **0** | **37** |
 
 ## Client
 
@@ -58,8 +58,7 @@ The first public launch: everything that must be done before HatchPhrase is open
 | 2026-12-03 | open | Remove manual reconciliation: settlement always releases concurrency, crashed reservations stop counting after their lease, unknown provider calls settle at a per-call bound, and the admission reserve is sized from the actual request | [details](antsy-aphid/api-protection.md) |
 | 2026-12-01 | open | Verify provider prices again and redeploy both environments before the sessions start, so that the pricing verification (30 days, now ending about 2026-12-26) lasts past 2026-12-27 | [details](antsy-aphid/api-protection.md) |
 | 2026-11-30 | open | Accept the 2026-11-30 admission and server changes in protected staging: deploy without `--function`, settlement before the response, gateway size and gzip limits, route body limits against real clients, and the operator commands against real Firestore | [details](antsy-aphid/api-protection.md) |
-| 2026-11-17 | open | Add an npm script for the Firestore emulator ledger suite, re-run it on the merged code, and run the API tests in CI | [details](antsy-aphid/api-protection.md) |
-| 2026-11-17 | open | Audit housekeeping: pin `firebase-admin`, decide `allowScripts` for the Firebase packages | [details](antsy-aphid/api-protection.md) |
+| 2026-12-08 | in-progress | Add an npm script for the Firestore emulator ledger suite, re-run it on the merged code, and run the API tests in CI | [details](antsy-aphid/api-protection.md) |
 | 2026-11-17 | open | Review the pilot limits against the creation flow: shared dollar ceilings, global and per-caller concurrency, route weights and the per-caller daily allowance | [details](antsy-aphid/api-protection.md) |
 | 2026-11-17 | open | Compare the three provider calls admitted per topic per stage with observed retry rates (`llm_call` events) once protected staging has traffic | [details](antsy-aphid/api-protection.md) |
 | 2026-11-17 | open | Measure the real cost of a six-topic creation and replace the worst-case reserve estimate (bytes counted as tokens, full output cap, 1.25 margin) with a bound based on it | [details](antsy-aphid/api-protection.md) |
@@ -72,6 +71,7 @@ The first public launch: everything that must be done before HatchPhrase is open
 | 2026-11-15 | in-progress | Anonymous per-caller quotas | [details](antsy-aphid/api-protection.md) |
 | 2026-11-15 | in-progress | Global concurrency and spend limits | [details](antsy-aphid/api-protection.md) |
 | 2026-11-12 | open | Verify what the deployed gateway and Cloud Run service expose | [details](antsy-aphid/api-protection.md) |
+| 2026-12-08 | done | ~~Audit housekeeping: pin `firebase-admin`, decide `allowScripts` for the Firebase packages~~ | [details](antsy-aphid/api-protection.md) |
 | 2026-12-02 | done | ~~Write the scripted staging acceptance run under `scripts/`: every route with real tokens, the rejection cases, 20 simultaneous requests and the uncertain-reservation drill~~ | [details](antsy-aphid/api-protection.md) |
 | 2026-11-27 | done | ~~Pause or retire the unauthenticated production path and the old service identity's privileges~~ | [details](antsy-aphid/api-protection.md) |
 | 2026-11-27 | done | ~~Verify provider prices and the image reserve, then record the pricing verification date~~ | [details](antsy-aphid/api-protection.md) |
@@ -85,10 +85,10 @@ The first public launch: everything that must be done before HatchPhrase is open
 
 | Date | Status | Description | Details |
 |---|---|---|---|
-| 2026-11-30 | open | Set Cloud Run `--memory` and `--concurrency` explicitly in `api/deploy.sh` and size them against the per-route body limits | [details](antsy-aphid/api-protection.md) |
 | 2026-11-15 | in-progress | Request size and rate bounds on every route | [details](antsy-aphid/api-protection.md) |
 | 2026-11-15 | in-progress | Bounded fan-out per request | [details](antsy-aphid/api-protection.md) |
 | 2026-11-15 | in-progress | Defined behavior when provider capacity or the spend limit runs out | [details](antsy-aphid/api-protection.md) |
+| 2026-12-08 | done | ~~Set Cloud Run `--memory` and `--concurrency` explicitly in `api/deploy.sh` and size them against the per-route body limits~~ | [details](antsy-aphid/api-protection.md) |
 | 2026-11-17 | done | ~~Enforce the 64 KiB body limit before the Functions Framework parses the body, and answer malformed JSON with the controlled error contract~~ | [details](antsy-aphid/api-protection.md) |
 | 2026-11-15 | done | ~~Stop logging learner seeds, raw provider output and error text by default~~ | [details](antsy-aphid/api-protection.md) |
 
