@@ -16,6 +16,12 @@ declare global {
       ui: AppUI;
       db: typeof library;
     };
+    /** Developer-only test libraries, present only in development (`src/js/dev-library.ts`). */
+    __hatchphraseDev?: {
+      libraries: string[];
+      load(name: string): void;
+      save(name?: string): Promise<void>;
+    };
   }
 }
 

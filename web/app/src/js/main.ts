@@ -9,6 +9,12 @@ async function start(): Promise<void> {
   if (!app) throw new Error("Missing application root");
   app.textContent = "Initializing library…";
   try {
+    if (import.meta.env.DEV) {
+      // Developer-only test libraries; production and staging builds drop this branch and its module.
+      const { applyDevLibraryFromUrl, installDevTools } = await import("./dev-library");
+      await applyDevLibraryFromUrl();
+      installDevTools();
+    }
     await initializeLibrary();
     initRouter();
     // An installed app is granted persistence silently (Safari grants it mainly there), so ask on every launch.

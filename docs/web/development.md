@@ -1,7 +1,7 @@
 ---
 kind: guide
 status: current
-summary: Web app development — setup, local API, build, Storybook, deployment, and the module map.
+summary: Web app development — setup, local API, build, library test data, Storybook, deployment, and the module map.
 sources: [.nvmrc, web/app/package.json, web/app/vite.config.js, web/app/firebase.json, web/app/.env.local.example, web/app/src/js/api-config.ts, web/app/src/panes, web/app/src/components, web/app/src/stories/support]
 verified: 2026-12-08
 ---
@@ -87,6 +87,10 @@ The build automatically compiles the shared schema, runs strict TypeScript check
 Every build, staging mode included, requires the six [online generation inputs](#online-generation-configuration) and fails without them (`web/app/vite.config.js`). It also rejects HTTP or local API URLs, local auth domains, `demo-` projects, emulator hosts and debug-token environment settings. Starting the development server does not require online configuration. Do not invent registration values to make a build pass: a successful build is not verification evidence. The one exception is the end-to-end test build: `web/app/playwright.config.js` passes fixed `.invalid` values to its own build (`webServer.env`), overriding the process environment and `.env.local`, so `npm run test:e2e` needs no configuration, here or in CI. No end-to-end spec generates, and the `dist/` that run leaves behind must not be deployed.
 
 Unit tests run with `npm test`. On Node 25+, `vitest.config.js` starts test workers with `--no-experimental-webstorage` so happy-dom owns the isolated browser storage instead of Node's unrelated native Web Storage implementation.
+
+## Library test data
+
+The library compatibility test (`npm test` includes it) and the development-only test libraries (`?devLibrary=<name>`) are on [library test data](library-test-data.md).
 
 ## Component workbench (Storybook)
 

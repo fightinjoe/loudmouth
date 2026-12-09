@@ -27,7 +27,10 @@ beforeEach(() => {
   sdk.initializeAppCheck.mockReturnValue({});
   sdk.getAuth.mockReturnValue(auth);
   sdk.authStateReady.mockResolvedValue(undefined);
-  sdk.signInAnonymously.mockImplementation(async () => { auth.currentUser = {getIdToken:sdk.getIdToken}; });
+  sdk.signInAnonymously.mockImplementation(async () => {
+    auth.currentUser = {getIdToken:sdk.getIdToken};
+    return {user:auth.currentUser};
+  });
   sdk.getIdToken.mockResolvedValue('id-token');
   sdk.getToken.mockResolvedValue({token:'check-token'});
 });
@@ -115,6 +118,32 @@ describe('lazy protected identity', () => {
     expect(sdk.signInAnonymously).toHaveBeenCalledOnce();
     await expect(getApiCredentials()).resolves.toMatchObject({appCheckToken:'check-token'});
     expect(sdk.getToken).toHaveBeenCalledTimes(2);
+    expect(sdk.signInAnonymously).toHaveBeenCalledOnce();
+  });
+  it('signs in again when Firebase removed the user while the page was open', async () => {
+    const {getApiCredentials} = await import('../js/api-identity');
+    await getApiCredentials();
+    // The SDK signs the user out when a refresh finds it deleted, then rejects.
+    sdk.getIdToken.mockImplementationOnce(async () => {
+      auth.currentUser = null;
+      throw Object.assign(new Error('removed'), {code:'auth/user-token-expired'});
+    });
+    await expect(getApiCredentials()).resolves.toEqual({identityToken:'id-token',appCheckToken:'check-token'});
+    expect(sdk.signInAnonymously).toHaveBeenCalledTimes(2);
+  });
+  it('signs in again when the SDK already signed out a removed user', async () => {
+    const {getApiCredentials} = await import('../js/api-identity');
+    await getApiCredentials();
+    auth.currentUser = null;
+    await expect(getApiCredentials()).resolves.toMatchObject({identityToken:'id-token'});
+    expect(sdk.signInAnonymously).toHaveBeenCalledTimes(2);
+  });
+  it('keeps the identity on any other token failure', async () => {
+    const {getApiCredentials} = await import('../js/api-identity');
+    await getApiCredentials();
+    sdk.getIdToken.mockRejectedValueOnce(Object.assign(new Error('offline'), {code:'auth/network-request-failed'}));
+    await expect(getApiCredentials()).rejects.toThrow(/Could not verify/);
+    await expect(getApiCredentials()).resolves.toMatchObject({identityToken:'id-token'});
     expect(sdk.signInAnonymously).toHaveBeenCalledOnce();
   });
 });

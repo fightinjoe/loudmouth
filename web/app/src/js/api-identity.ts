@@ -1,8 +1,12 @@
-import type { Auth } from 'firebase/auth';
+import type { Auth, User } from 'firebase/auth';
 import type { AppCheck } from 'firebase/app-check';
 import { getApiConfiguration } from './api-config';
 
-type Identity = { auth: Auth; appCheckToken: (forceRefresh: boolean) => Promise<string> };
+type Identity = {
+  auth: Auth;
+  signIn: () => Promise<User>;
+  appCheckToken: (forceRefresh: boolean) => Promise<string>;
+};
 type Credentials = { identityToken: string; appCheckToken: string };
 let initialization: Promise<Identity> | undefined;
 let acquisition: Promise<Credentials> | undefined;
@@ -27,9 +31,31 @@ async function initializeIdentity(): Promise<Identity> {
     isTokenAutoRefreshEnabled: true,
   });
   const auth = getAuth(app);
+  // Startup restores the persisted user and drops it when Firebase no longer has it.
   await auth.authStateReady();
-  if (!auth.currentUser) await signInAnonymously(auth);
-  return { auth, appCheckToken: async forceRefresh => (await getToken(appCheck, forceRefresh)).token };
+  const signIn = async () => (await signInAnonymously(auth)).user;
+  if (!auth.currentUser) await signIn();
+  return { auth, signIn, appCheckToken: async forceRefresh => (await getToken(appCheck, forceRefresh)).token };
+}
+
+/** Firebase's code for a user it no longer has: deleted, for example after 30 days unused. */
+function isRemovedUser(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 'auth/user-token-expired';
+}
+
+/**
+ * The current anonymous user's ID token. The SDK signs out a user that Firebase
+ * removed while this page was open; only then is a new anonymous user created.
+ * API rejections and quotas never replace the identity.
+ */
+async function identityToken({ auth, signIn }: Identity, forceRefresh: boolean): Promise<string> {
+  const user = auth.currentUser ?? await signIn();
+  try {
+    return await user.getIdToken(forceRefresh);
+  } catch (error) {
+    if (!isRemovedUser(error)) throw error;
+    return (await signIn()).getIdToken();
+  }
 }
 
 function credentials(): Promise<Credentials> {
@@ -42,12 +68,11 @@ function credentials(): Promise<Credentials> {
   }
   const forceRefresh = refreshNext;
   refreshNext = false;
-  const pending = initialization.then(async ({auth, appCheckToken}) => {
-    if (!auth.currentUser) throw new Error('Anonymous session is unavailable.');
-    const [identityToken, appCheck] = await Promise.all([
-      auth.currentUser.getIdToken(forceRefresh), appCheckToken(forceRefresh),
+  const pending = initialization.then(async identity => {
+    const [token, appCheck] = await Promise.all([
+      identityToken(identity, forceRefresh), identity.appCheckToken(forceRefresh),
     ]);
-    return { identityToken, appCheckToken: appCheck };
+    return { identityToken: token, appCheckToken: appCheck };
   });
   acquisition = pending;
   // Clearing only our own promise prevents late completion from overwriting newer state.
@@ -60,7 +85,8 @@ function credentials(): Promise<Credentials> {
 }
 
 export function invalidateApiCredentials(): void {
-  // SDK-persisted anonymous identity is never replaced to evade a quota or rejection.
+  // SDK-persisted anonymous identity is never replaced to evade a quota or rejection;
+  // only Firebase removing the user leads to a new one (identityToken).
   acquisition = undefined;
   refreshNext = true;
 }

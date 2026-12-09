@@ -22,6 +22,9 @@ const ALERTS = [
   // its lease settled it at its full reserve as an estimate. One event per reservation; no action is
   // needed, but the owner learns of every crash. A failing sweep is a ledger failure (expire_failed).
   ['Expired reservation settled', 'jsonPayload.event="reservation_outcome" AND jsonPayload.outcome="expired"'],
+  // The daily job that deletes anonymous users unused for 30 days (scripts/anonymous-cleanup.js) failed
+  // or could not delete some users; the next run retries them.
+  ['Anonymous user cleanup failed', 'jsonPayload.event="anonymous_cleanup_failure" OR (jsonPayload.event="anonymous_cleanup" AND jsonPayload.failed>0)'],
   // A damaged ledger that affects admission fails every request with ADMISSION_UNAVAILABLE.
   ['Ledger failure', 'jsonPayload.code="ADMISSION_UNAVAILABLE" OR jsonPayload.outcome="ADMISSION_UNAVAILABLE" OR (jsonPayload.event="reservation_outcome" AND jsonPayload.outcome="settlement_failed")'],
 ];
@@ -96,7 +99,7 @@ async function main() {
   const buckets = JSON.parse(gcloud('logging', 'buckets', 'list', '--location=global', `--project=${project}`, '--format=json'));
   const bucketExists = buckets.some(bucket => bucket.name.endsWith('/api-protection'));
   gcloud('logging', 'buckets', bucketExists ? 'update' : 'create', 'api-protection', '--location=global', '--retention-days=30', `--project=${project}`);
-  const sourceFilter = '(resource.type="cloud_run_revision" AND resource.labels.service_name="translation-api") OR resource.type="apigateway.googleapis.com/Gateway"';
+  const sourceFilter = '(resource.type="cloud_run_revision" AND resource.labels.service_name="translation-api") OR (resource.type="cloud_run_job" AND resource.labels.job_name="translation-api-anonymous-cleanup") OR resource.type="apigateway.googleapis.com/Gateway"';
   const sinks = JSON.parse(gcloud('logging', 'sinks', 'list', `--project=${project}`, '--format=json'));
   gcloud('logging', 'sinks', sinks.some(sink => sink.name === 'api-protection') ? 'update' : 'create', 'api-protection', `logging.googleapis.com/projects/${project}/locations/global/buckets/api-protection`, `--log-filter=${sourceFilter}`, `--project=${project}`);
   // The same-project Logging bucket does not require a cross-project sink grant.

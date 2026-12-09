@@ -20,7 +20,7 @@ Three layers, after the [LLM wiki pattern](https://gist.github.com/karpathy/442a
 
 | Path | Holds |
 |---|---|
-| `docs/*.md` | Core pages: [brief](brief.md), [business model and positioning](business.md), [design](design.md), [journeys](journeys.md), [API design](api-design.md), [card schema](card-schema.md), [decisions](decisions.md), this page and the generated [index](index.md). |
+| `docs/*.md` | Core pages: [brief](brief.md), [business model and positioning](business.md), [design](design.md), [journeys](journeys.md), [API design](api-design.md), [card schema](card-schema.md), [decisions](decisions.md), [US privacy requirements](privacy-requirements.md), [provider data terms](provider-data-terms.md), this page and the generated [index](index.md). |
 | `docs/todo/` | Planned work: a milestone ledger, one page per milestone, detail records. |
 | `docs/releases.md`, `docs/releases/` | Release notes: one record per completed launch milestone. |
 | `docs/api/` | One spec per endpoint, plus API operations. |

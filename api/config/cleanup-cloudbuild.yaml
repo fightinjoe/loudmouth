@@ -1,0 +1,10 @@
+# Run only with explicit operator authorization, from api/ (docs/api/environment-setup.md#anonymous-user-cleanup):
+# gcloud builds submit --project="$GCP_PROJECT_ID" --region="$GCP_LOCATION" --service-account="projects/$GCP_PROJECT_ID/serviceAccounts/translation-api-build@$GCP_PROJECT_ID.iam.gserviceaccount.com" --default-buckets-behavior=REGIONAL_USER_OWNED_BUCKET --ignore-file=config/cleanup.gcloudignore --config=config/cleanup-cloudbuild.yaml --substitutions="_IMAGE=$CLEANUP_IMAGE_TAG" .
+# Resolve the pushed digest and pass that immutable image as CLEANUP_IMAGE to provisioning.
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: [build, --file, config/cleanup.Dockerfile, --tag, '${_IMAGE}', .]
+images: ['${_IMAGE}']
+# The build identity cannot create a logs bucket, so build logs go to Cloud Logging only.
+options:
+  logging: CLOUD_LOGGING_ONLY

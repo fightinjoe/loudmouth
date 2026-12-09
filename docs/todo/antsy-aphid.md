@@ -12,17 +12,17 @@ The first public launch: everything that must be done before HatchPhrase is open
 
 | Section | Open | In progress | Blocked | Done |
 |---|---|---|---|---|
-| Client › Web | 5 | 0 | 0 | 8 |
+| Client › Web | 4 | 1 | 0 | 8 |
 | API + Server › Admission control | 11 | 6 | 0 | 8 |
 | API + Server › Robustness | 1 | 3 | 0 | 2 |
 | API + Server › Staging environment | 0 | 0 | 0 | 4 |
 | API + Server › Monitoring | 5 | 0 | 0 | 2 |
 | API + Server › Generation reliability | 1 | 0 | 0 | 4 |
 | Launch | 1 | 1 | 0 | 1 |
-| Product + legal › Privacy | 2 | 0 | 0 | 2 |
+| Product + legal › Privacy | 1 | 1 | 0 | 3 |
 | Product + legal › Name | 0 | 0 | 0 | 2 |
 | Product + legal › Sensitive contexts | 0 | 0 | 0 | 1 |
-| **Total** | **26** | **10** | **0** | **34** |
+| **Total** | **24** | **12** | **0** | **35** |
 
 ## Client
 
@@ -30,7 +30,7 @@ The first public launch: everything that must be done before HatchPhrase is open
 
 | Date | Status | Description | Details |
 |---|---|---|---|
-| 2026-12-01 | open | Add the library compatibility test for the compatibility freeze: a library saved by the 2026-12-13 build must open in every later build | [details](antsy-aphid/library-durability.md) |
+| 2026-12-08 | in-progress | Add the library compatibility test for the compatibility freeze: a library saved by the 2026-12-13 build must open in every later build | [details](antsy-aphid/library-durability.md) |
 | 2026-11-15 | open | Protected generation with real reCAPTCHA Enterprise on desktop, physical iPhone Safari and the installed PWA | [details](antsy-aphid/api-protection.md) |
 | 2026-11-12 | open | Check library eviction on iOS Safari on a device and state the durability guarantees | [details](antsy-aphid/library-durability.md) |
 | 2026-11-12 | open | VoiceOver, enlarged-text and thumb-reach checks on physical phones | [details](antsy-aphid/accessibility-pass.md) |
@@ -144,8 +144,9 @@ Non-prompt API work that makes `/phrasebook` English generation (DeepSeek v4.1 F
 
 | Date | Status | Description | Details |
 |---|---|---|---|
-| 2026-11-12 | open | Check the policy against the providers' data-retention terms | [details](antsy-aphid/privacy.md) |
-| 2026-11-12 | open | Publish the policy at a stable URL linked from the web app and the store listing | [details](antsy-aphid/privacy.md) |
+| 2026-12-09 | in-progress | Delete anonymous users unused for 30 days: client signs in again, daily cleanup job built; release the client, rebuild the monitor image, provision and dry-run the job in staging and production | [details](antsy-aphid/privacy.md) |
+| 2026-11-12 | open | Publish the policy at a stable URL linked from the web app | [details](antsy-aphid/privacy.md) |
+| 2026-12-08 | done | ~~Check the policy against the providers' data-retention terms~~ | [details](antsy-aphid/privacy.md) |
 | 2026-12-02 | done | ~~Cover the anonymous Firebase identity, App Check and reCAPTCHA signals and the admission ledger in the policy~~ | [details](antsy-aphid/privacy.md) |
 | 2026-12-02 | done | ~~Write the privacy policy: on-device library, generation off the device by us and third-party AI services, no other data shared~~ | [details](antsy-aphid/privacy.md) |
 

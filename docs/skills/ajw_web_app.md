@@ -3,7 +3,7 @@ kind: skill
 status: current
 summary: Rules, references and verification for any work under web/app.
 sources: [web/app/package.json, .github/workflows/web-app-ci.yml]
-verified: 2026-11-20
+verified: 2026-12-08
 ---
 
 # Web app work
@@ -19,6 +19,7 @@ Use for any reading, change, review or test of code under `web/app`. It replaces
    - [Web development](../web/development.md) for setup, local API, Storybook, build and deploy.
    - [Interaction design](../design.md) and [journeys](../journeys.md) for intended UI behavior.
    - [Card schema](../card-schema.md) for anything touching cards, phrasebooks, storage or backups.
+   - [Library test data](../web/library-test-data.md) for the compatibility test and the development-only test libraries (`?devLibrary=<name>`).
 
 ## Verify
 
@@ -30,6 +31,7 @@ Run from `web/app`, serially (they share generated schema output). These are the
 | Panes, action-pane kinds, runtime wiring | `npm run test:e2e` (add new action-pane kinds to `KINDS` in `e2e/action-panes.smoke.spec.js`) |
 | Components with stories | `npm run test:storybook` |
 | Build or PWA config | `npm run build` |
+| Library storage (IndexedDB schema, stored records, preferences) | `npm test` (includes the [library compatibility test](../web/library-test-data.md#library-compatibility-test)); at the release commit of a frozen build, `npm run library-fixture:check` |
 
 `npm run build` needs the six [online generation inputs](../web/development.md#online-generation-configuration) and fails without them; synthetic non-local values are enough for a build check. The two browser suites need none: `npm run test:e2e` supplies synthetic inputs to its own [build](../web/development.md#build), and `npm run test:storybook` replaces API configuration and identity with [stand-ins](../web/development.md#component-workbench-storybook).
 
