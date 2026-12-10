@@ -89,7 +89,7 @@ The emulator suite uses the `demo-api-protection` project, which the Firebase to
 
 ## Not covered by CI
 
-- **API acceptance.** Gateway, Cloud Run and real Firestore behavior is checked only by the operator's [staging acceptance run](../api/deployment.md#staging-acceptance-run).
+- **API acceptance.** Gateway, Cloud Run and real Firestore behavior is checked only by the operator's [staging acceptance run](../api/admission-control.md#staging-acceptance-run).
 - **iOS.** Nothing builds or tests `ios/` ([iOS development](../ios/development.md)).
 - **Evaluation tooling.** `bun test evals/pipelines` runs only locally ([evaluation guidance](../evals/index.md)).
 - **Deployment.** As above, CI neither deploys nor blocks a deploy.

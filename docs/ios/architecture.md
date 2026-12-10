@@ -27,7 +27,7 @@ Core mirrors the TypeScript sources rather than replacing them: `api/src/schema/
 
 ## Library storage
 
-The library follows the v4 [records and lifecycle](../card-schema.md#library-records-and-ownership) without the backup format.
+The library follows the v4 [records and lifecycle](../library-lifecycle.md#library-records-and-ownership) without the backup format.
 
 - **Store:** SwiftData `@Model` classes in `ios/Loudmouth/Persistence/StoredRecords.swift` mirror the seven web tables one to one, keyed by string IDs with no SwiftData relationships; card content, exchange and family metadata, generation, illustration and evidence are stored as JSON encoded with the Core types. The store file is `loudmouth-topic-v4.store` in Application Support. At startup `LibraryStore.open()` deletes the legacy `default.store` files of the pre-v4 app, then loads every record.
 - **Graph:** the loaded records form an in-memory `LibraryGraph` (Core). Reads such as entries, groups, review entries and decks are pure functions of it. Each mutation (commit, star, reorder, deck settings, delete, illustration) asks the graph for a `LibraryChangeSet`, writes it to SwiftData in one save, rolling back and leaving the graph untouched on failure, then applies it to the graph. The actor serializes mutations, which stands in for the web's IndexedDB transactions.

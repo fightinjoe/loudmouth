@@ -6,7 +6,7 @@ const { EventEmitter } = require('node:events');
 const { Readable } = require('node:stream');
 const { createTranslate } = require('../index');
 const { createServer, start } = require('../server');
-const { BODY_LIMITS } = require('../protection/body');
+const { BODY_LIMITS, readJsonBody } = require('../protection/body');
 const { parseRouteInput } = require('../protection/policy');
 
 const config = { mode: 'staging', projectId: 'demo-body-limit', appIds: ['1:123:web:abc'], origins: ['https://example.test'] };
@@ -112,6 +112,15 @@ test('a body that fails while it arrives causes no work', async () => {
   const { res, events } = await call(request('/phrasebook-title', '', {}, stream));
   assert.equal(res.statusCode, 400);
   assert.deepEqual(events, []);
+});
+
+test('a stalled body times out with 408 REQUEST_TIMEOUT', async () => {
+  const stream = new Readable({ read() {} });
+  const req = request('/phrasebook-title', '', {}, stream);
+  await assert.rejects(
+    readJsonBody(req, BODY_LIMITS['/phrasebook-title'], 25),
+    error => error.status === 408 && error.code === 'REQUEST_TIMEOUT',
+  );
 });
 
 // Real sockets on the loopback interface, through the production entry point.

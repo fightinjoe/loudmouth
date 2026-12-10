@@ -19,7 +19,7 @@ import {
 import { db, getCards, toggleCardStar } from "../js/db";
 import { getPhraseBreakdown } from "../js/phrasebook-api";
 import { onRetryAllowed, retryAllowedAt, retryHeld } from "../js/retry-after";
-import { speak, ttsText } from "../js/tts";
+import { cancel as cancelSpeech, speak, ttsText } from "../js/tts";
 import { escapeHTML } from "../js/utils";
 import type { AppHost, AppSlices, AppTransitions } from "../js/app-types";
 import type {
@@ -681,11 +681,14 @@ const detailsPane = {
       if (!prev || next.entry !== prev.entry) beginOpen(next);
     });
 
+    let cardsRefresh = 0;
     const unsubRequest = ui.subscribe("details", (next, prev) => {
       if (!next) {
+        if (prev) cancelSpeech();
         requestController?.abort();
         requestController = null;
         ++targetResolution;
+        ++cardsRefresh;
         return;
       }
       const shouldLoad = next.status === "loading"
@@ -801,11 +804,13 @@ const detailsPane = {
       }
       ui.transition("details/target-pending", { identity, pending: false });
 
+      const refreshToken = ++cardsRefresh;
       try {
         const cards = await getCards(deckId);
         const content = ui.get("content");
         current = ui.get("details");
-        if (content.deckId === deckId
+        if (refreshToken === cardsRefresh
+          && content.deckId === deckId
           && current?.status === "ready"
           && current.deck?.id === deckId
           && current.entry === entry

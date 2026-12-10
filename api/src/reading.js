@@ -2,7 +2,7 @@
 
 const { toRomaji } = require('wanakana');
 
-const CJK_RUN_SOURCE = '[\\u3400-\\u4dbf\\u4e00-\\u9fff\\uf900-\\ufaff々〆ヶ]+';
+const CJK_RUN_SOURCE = '[\\p{Script=Han}々〆ヶ]+';
 const INLINE_READING_RE = new RegExp(`(${CJK_RUN_SOURCE})\\[([^\\[\\]]+)\\]`, 'gu');
 const STRAY_BRACKET_GROUP_RE = /\[[^\[\]]*\]/gu;
 const LONE_BRACKET_RE = /[\[\]]/gu;
@@ -27,7 +27,9 @@ function parseInlineReading(value) {
   let cursor = 0;
   for (const match of value.matchAll(INLINE_READING_RE)) {
     appendUnannotated(tokens, value.slice(cursor, match.index));
-    tokens.push([match[1], match[2]]);
+    const annotation = match[2].trim();
+    if (annotation) tokens.push([match[1], annotation]);
+    else appendUnannotated(tokens, match[1]);
     cursor = match.index + match[0].length;
   }
   appendUnannotated(tokens, value.slice(cursor));
@@ -41,13 +43,13 @@ function latinRomanization(value) {
   if (typeof value !== 'string') return undefined;
   const normalized = value.normalize('NFC').trim().replace(/\s+/gu, ' ');
   return /\p{Script=Latin}/u.test(normalized)
-    && /^[\p{Script=Latin}\p{M}\p{N}\p{P}\p{Zs}]+$/u.test(normalized)
+    && /^[\p{Script=Latin}\p{M}\p{N}\p{P}\p{Zs}\p{Sc}°+=×÷±−<>~^]+$/u.test(normalized)
     ? normalized : undefined;
 }
 
 function japanesePronunciation(reading, supplied, { capitalize = false } = {}) {
   const normalized = latinRomanization(supplied);
-  if (normalized) return normalized;
+  if (normalized && normalized.length <= 2000) return normalized;
   const kana = reading
     .map(([base, annotation]) => annotation ? ` ${annotation}` : base)
     .join('');
@@ -55,7 +57,8 @@ function japanesePronunciation(reading, supplied, { capitalize = false } = {}) {
   const candidate = capitalize && romaji
     ? romaji.charAt(0).toUpperCase() + romaji.slice(1)
     : romaji;
-  return latinRomanization(candidate);
+  const fallback = latinRomanization(candidate);
+  return fallback && fallback.length <= 2000 ? fallback : undefined;
 }
 
 module.exports = {

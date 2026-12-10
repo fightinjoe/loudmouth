@@ -101,9 +101,9 @@
 .nav-pane .nav-create {
   width: min(308px, 100%);
   margin: 0;
-  border: 3px solid hsl(var(--blue-300));
+  border: 3px solid var(--border-emphasis-soft);
   padding: 20px 16px;
-  background: hsl(var(--blue-500));
+  background: var(--bg-emphasis);
   box-shadow: 0 0 10px rgb(0 0 0 / 0.25);
   font: 400 22px / 28px var(--font-family-condensed);
 }
@@ -228,7 +228,7 @@
 .nav-pane[data-error="false"] .nav-error { display: none; }
 
 /* Empty library: the frog pattern fills the screen behind one speech bubble over the create button. */
-#nav-pane.nav-pane[data-state="empty"] { background: hsl(var(--gray-50)); }
+#nav-pane.nav-pane[data-state="empty"] { background: var(--bg-canvas-empty); }
 .nav-pane[data-state="empty"] .nav-paper::before { inset: 0; background: url('/textbook/home-frogs.png') center / cover no-repeat; transform: none; }
 .nav-pane[data-state="empty"] .nav-paper::after { display: none; }
 .nav-pane[data-state="empty"] .nav-title {
@@ -237,7 +237,7 @@
   height: 230px;
   min-height: 0;
   padding: 49px 12px 0;
-  color: hsl(var(--blue-500));
+  color: var(--fg-emphasis);
   transform: translateX(-50%);
 }
 .nav-pane[data-state="empty"] .nav-title h1 { font-size: 32px; line-height: 40px; }

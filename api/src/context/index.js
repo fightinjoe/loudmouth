@@ -28,7 +28,8 @@ const { callWithTimeout } = require('../llms/timeout');
 const log = require('../log');
 
 const { sanitizeAbility } = require('../ability');
-const { PHRASEBOOK_MAX_TOPICS, STAMP_COUNT, MAX_STAMP_ACCENTS, ARTWORK_COLORS, STAMP_SIZES, validateContextArtwork } = require('../schema');
+const { PHRASEBOOK_MAX_TOPICS, STAMP_COUNT, MAX_STAMP_ACCENTS, ARTWORK_COLORS, STAMP_SIZES, validateContextArtwork, validateContextResult } = require('../schema');
+const { signArtworkToken } = require('../phrasebook-image/token');
 
 const LANGUAGES = ['zh', 'ja', 'es', 'cs', 'uk'];
 const MAX_SEED_LENGTH = 200;
@@ -153,18 +154,26 @@ function validateContextResponse(raw) {
 
   const warnings = [];
 
+  const seenQuestionLabels = new Set();
   let questions = data.questions.map((q, i) => {
     if (!q || typeof q !== 'object') throw new Error(`questions[${i}] must be an object`);
     if (!isNonEmptyString(q.label)) throw new Error(`questions[${i}].label must be a non-empty string`);
+    const label = q.label.trim();
+    if (label.length > 200) throw new Error(`questions[${i}].label must be at most 200 characters`);
+    if (seenQuestionLabels.has(label)) throw new Error(`questions[${i}].label duplicates an earlier question`);
+    seenQuestionLabels.add(label);
     if (!Array.isArray(q.options) || q.options.length < 2 || !q.options.every(isNonEmptyString)) {
       throw new Error(`questions[${i}].options must be an array of at least 2 non-empty strings`);
     }
     let options = q.options.map((o) => o.trim());
+    if (options.some((o) => o.length > 500)) {
+      throw new Error(`questions[${i}].options entries must be at most 500 characters`);
+    }
     if (options.length > MAX_OPTIONS) {
       warnings.push(`questions[${i}]: clamped ${options.length} options to ${MAX_OPTIONS}`);
       options = options.slice(0, MAX_OPTIONS);
     }
-    return { label: q.label.trim(), options };
+    return { label, options };
   });
   if (questions.length > MAX_QUESTIONS) {
     warnings.push(`clamped ${questions.length} questions to ${MAX_QUESTIONS}`);
@@ -174,8 +183,10 @@ function validateContextResponse(raw) {
   let checklist = data.checklist.map((item, i) => {
     if (!item || typeof item !== 'object') throw new Error(`checklist[${i}] must be an object`);
     if (!isNonEmptyString(item.label)) throw new Error(`checklist[${i}].label must be a non-empty string`);
+    const label = item.label.trim();
+    if (label.length > 120) throw new Error(`checklist[${i}].label must be at most 120 characters`);
     if (typeof item.checked !== 'boolean') throw new Error(`checklist[${i}].checked must be a boolean`);
-    return { label: item.label.trim(), checked: item.checked };
+    return { label, checked: item.checked };
   });
   if (checklist.length > PHRASEBOOK_MAX_TOPICS) {
     warnings.push(`clamped ${checklist.length} checklist items to ${PHRASEBOOK_MAX_TOPICS}`);
@@ -229,9 +240,13 @@ async function performContext(
   }
   const durationMs = performance.now() - startedAt;
 
+  const usageReport = buildUsageReport(reply.model, reply.usage, durationMs);
   let result;
+  let validated;
   try {
     result = validateContextResponse(reply.text);
+    const artwork = { ...result.response.artwork, token: signArtworkToken(result.response.artwork.stamps) };
+    validated = validateContextResult({ ...result.response, artwork, usage: usageReport });
   } catch (err) {
     log.error({ event: 'validation_error', route: 'context', llm: backendName, rawBytes: log.byteLength(reply.text), ...log.errorFields(err, 'schema'), failureLevel: 2 }, { raw: reply.text, error: err });
     const wrapped = new Error('Invalid response from LLM');
@@ -243,13 +258,12 @@ async function performContext(
     log.warn({ event: 'context_clamped', llm: backendName, seedLength: seed.length, warnings: result.warnings, failureLevel: 1 });
   }
 
-  const usageReport = buildUsageReport(reply.model, reply.usage, durationMs);
-  const { questions, checklist, artwork } = result.response;
+  const { questions, checklist } = validated;
   const failureLevel = result.warnings.length > 0 ? 1 : 0;
   log.info({ event: 'context_ok', llm: backendName, language, questions: questions.length, checklist: checklist.length, seedLength: seed.length, failureLevel });
   log.info({ event: 'usage', route: 'context', llm: backendName, ...usageReport, failureLevel });
 
-  return { questions, checklist, artwork, usage: usageReport };
+  return validated;
 }
 
 /**

@@ -235,7 +235,10 @@ describe('handleContext', () => {
     assert.equal(res.statusCode, 200);
     assert.equal(res.body.questions.length, 2);
     assert.equal(res.body.checklist.length, 3);
-    assert.deepEqual(res.body.artwork, ARTWORK);
+    assert.equal(res.body.artwork.color, ARTWORK.color);
+    assert.deepEqual(res.body.artwork.stamps, ARTWORK.stamps);
+    assert.equal(typeof res.body.artwork.token, 'string');
+    assert.ok(res.body.artwork.token.length > 20);
     assert.deepEqual(Object.keys(res.body), ['questions', 'checklist', 'artwork', 'usage']);
     assert.equal(res.body.usage.model, 'gemini-3.5-flash-lite');
     assert.equal(res.body.usage.totalTokens, 1000);

@@ -34,7 +34,7 @@ DB_LOCATION="$(gcloud firestore databases describe --database='(default)' --proj
 node scripts/protection-admin.js status > "$TMP_DIR/control-status.json"
 node -e 'const fs=require("fs"),status=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));if(status.enabled!==false){console.error("Pause generation with operator credentials before deployment");process.exit(1)}' "$TMP_DIR/control-status.json"
 
-gcloud services enable run.googleapis.com apigateway.googleapis.com servicemanagement.googleapis.com servicecontrol.googleapis.com secretmanager.googleapis.com aiplatform.googleapis.com firestore.googleapis.com firebaseappcheck.googleapis.com identitytoolkit.googleapis.com --project="$PROJECT_ID"
+gcloud services enable run.googleapis.com apigateway.googleapis.com servicemanagement.googleapis.com servicecontrol.googleapis.com secretmanager.googleapis.com aiplatform.googleapis.com firestore.googleapis.com firebaseappcheck.googleapis.com identitytoolkit.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com --project="$PROJECT_ID"
 gcloud iam service-accounts list --project="$PROJECT_ID" --format='value(email)' > "$TMP_DIR/accounts"
 for ACCOUNT in translation-api-runtime translation-api-gateway translation-api-build; do
   if ! node -e 'const fs=require("fs");process.exit(fs.readFileSync(process.argv[1],"utf8").split(/\s+/).includes(process.argv[2])?0:1)' "$TMP_DIR/accounts" "${ACCOUNT}@${PROJECT_ID}.iam.gserviceaccount.com"; then
@@ -62,10 +62,10 @@ for SECRET in ${SECRET_NAMES[*]:-}; do
   gcloud secrets add-iam-policy-binding "$SECRET" --member="serviceAccount:$RUNTIME" --role=roles/secretmanager.secretAccessor --project="$PROJECT_ID" --condition=None
 done
 # Remove runtime grants left by a previous provider selection (never other identities).
+gcloud secrets list --project="$PROJECT_ID" --format='value(name.basename())' > "$TMP_DIR/secrets"
 for SECRET in anthropic-api-key openai-api-key openrouter-api-key; do
   if [[ ",${SECRETS}," != *"=${SECRET}:latest,"* ]]; then
-    gcloud secrets list --project="$PROJECT_ID" --filter="name:$SECRET" --format='value(name)' > "$TMP_DIR/secret-name"
-    if [[ -s "$TMP_DIR/secret-name" ]]; then
+    if node -e 'const fs=require("fs");process.exit(fs.readFileSync(process.argv[1],"utf8").split(/\s+/).includes(process.argv[2])?0:1)' "$TMP_DIR/secrets" "$SECRET"; then
       gcloud secrets get-iam-policy "$SECRET" --project="$PROJECT_ID" --format=json > "$TMP_DIR/secret-policy.json"
       if node -e 'const p=require(process.argv[1]);process.exit((p.bindings||[]).some(b=>b.role==="roles/secretmanager.secretAccessor"&&!b.condition&&(b.members||[]).includes(process.argv[2]))?0:1)' "$TMP_DIR/secret-policy.json" "serviceAccount:$RUNTIME"; then
         gcloud secrets remove-iam-policy-binding "$SECRET" --project="$PROJECT_ID" --member="serviceAccount:$RUNTIME" --role=roles/secretmanager.secretAccessor --condition=None
@@ -80,10 +80,14 @@ done
 # 1 GiB: four maximum-size stamp sheets at once (the ledger's global concurrency) plus 1,000 oversized
 # requests held open peaked at 373-384 MiB, at most 390 MiB (docs/evals/results/2026-12-09-api-memory-probe-stamps.md). Concurrency 80
 # (Cloud Run's default, set explicitly): refused requests cost little memory, and the ledger caps images.
+# Cap instances per environment (2 staging, 4 production) to bound Cloud Run scaling cost; re-evaluate post-launch.
+MAX_INSTANCES=2
+if [[ "$PROTECTION_ENV" == production ]]; then MAX_INSTANCES=4; fi
 gcloud run deploy "$SERVICE_NAME" --source=./src --base-image=nodejs24 \
   --build-service-account="projects/$PROJECT_ID/serviceAccounts/$BUILD" \
   --region="$REGION" --project="$PROJECT_ID" --service-account="$RUNTIME" \
   --no-allow-unauthenticated --invoker-iam-check --ingress=all --timeout=300s --memory=1Gi --concurrency=80 \
+  --max-instances="$MAX_INSTANCES" \
   --env-vars-file="$TMP_DIR/env.json" "${SECRET_ARGS[@]}"
 gcloud run services get-iam-policy "$SERVICE_NAME" --region="$REGION" --project="$PROJECT_ID" --format=json > "$TMP_DIR/service-policy.json"
 # Remove public members across all service bindings, retaining reviewed operators.

@@ -192,11 +192,11 @@ test('removes source-aligned punctuation-only chunks but never turns them into t
   ]);
 
   assert.throws(() => validatePhraseBreakdownResponse(JSON.stringify({
-    chunks: [{ ...punctuation('!'), words: [word('!', '!', 'exclamation')] }],
-  }), request('es', '!', 'Exclamation')), /punctuation-only/);
+    chunks: [chunk('Hola'), { ...punctuation('!'), words: [word('!', '!', 'exclamation')] }],
+  }), request('es', 'Hola!', 'Hello!')), /punctuation-only/);
   assert.throws(() => validatePhraseBreakdownResponse(JSON.stringify({
     chunks: [punctuation('!?')],
-  }), request('es', '!?', 'Punctuation')), /at least one meaningful chunk/);
+  }), request('es', '!?', 'Punctuation')), /must contain content other than punctuation or whitespace/);
 });
 
 test('assembles a Word target only for explicit same-form lexical equivalence', () => {
@@ -501,6 +501,7 @@ test('requires headword-aligned readings for Japanese examples and derives their
   for (const [invalid, expected] of [
     [example({ reading: undefined }), /examples\[0\]\.reading is required/],
     [example({ reading: [['犬', 'いぬ']] }), /examples\[0\]\.reading bases must concatenate/],
+    [example({ reading: [['犬です', null]] }), /annotate every example Han character/],
     [example({ text: '犬[いぬ]です', reading: [['犬[いぬ]です', null]] }), /inline reading notation/],
   ]) {
     const dropped = [];
@@ -511,6 +512,17 @@ test('requires headword-aligned readings for Japanese examples and derives their
     assert.equal(dropped.length, 1);
     assert.match(dropped[0], expected);
   }
+
+  assert.throws(() => validatePhraseBreakdownResponse(JSON.stringify({
+    chunks: [{ ...chunk('猫です', [word('猫', '猫', 'cat', { reading: [['猫', null]] })]) }],
+  }), body), /annotate every dictionary-form Han character/);
+
+  const withCurrency = validatePhraseBreakdownResponse(JSON.stringify({
+    chunks: [{
+      ...chunk('猫です', [word('猫', '猫', 'cat', { reading: [['猫', 'ねこ']], romanization: 'neko ¥500 / 37°C + 1 = 2' })]),
+    }],
+  }), body);
+  assert.equal(withCurrency.chunks[0].words[0].card.romanization, 'neko ¥500 / 37°C + 1 = 2');
 });
 
 test('drops only the malformed grammar or examples and keeps the analysis and the valid examples', () => {

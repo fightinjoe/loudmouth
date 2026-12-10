@@ -42,7 +42,7 @@
   right: 0;
   bottom: 0;
   width: 32%;
-  z-index: 50;
+  z-index: 8;
   pointer-events: none;
   touch-action: none;
 }
@@ -350,7 +350,7 @@ ruby {
   max-height: none;
   display: flex;
   flex-direction: column;
-  background: hsl(var(--gray-100));
+  background: var(--bg-subtle);
 }
 
 .bottom-sheet[data-dragging] {
@@ -369,6 +369,10 @@ ruby {
 }
 
 .deck-settings-row {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
   padding: 14px 0;
   border-bottom: 1px solid var(--border-default);
 }
@@ -680,7 +684,7 @@ ruby {
 .review-skeleton-bar {
   height: 24px;
   border-radius: 4px;
-  background: hsl(var(--gray-200-tint) / 0.2);
+  background: var(--bg-skeleton);
   width: 100%;
 }
 .review-skeleton-bar--short {

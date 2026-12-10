@@ -12,7 +12,7 @@ function getClient() {
     const project = process.env.GCP_PROJECT_ID;
     const location = process.env.GCP_VERTEX_LOCATION || 'global';
     if (!project) {
-      throw new Error('GCP_PROJECT_ID environment variable is not set');
+      throw Object.assign(new Error('GCP_PROJECT_ID environment variable is not set'), { providerNotStarted: true });
     }
     client = new GoogleGenAI({
       vertexai: true,
@@ -27,8 +27,8 @@ function getClient() {
 function usageFromMetadata(meta = {}) {
   return {
     inputTokens: meta.promptTokenCount,
-    outputTokens: Number.isFinite(meta.candidatesTokenCount)
-      ? meta.candidatesTokenCount + (meta.thoughtsTokenCount ?? 0) : undefined,
+    outputTokens: (Number.isFinite(meta.candidatesTokenCount) || Number.isFinite(meta.thoughtsTokenCount))
+      ? (meta.candidatesTokenCount ?? 0) + (meta.thoughtsTokenCount ?? 0) : undefined,
   };
 }
 function buildGenerationConfig(maxOutputTokens, signal, responseJsonSchema, systemInstruction, reasoning) {

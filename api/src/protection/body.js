@@ -13,6 +13,7 @@ const BODY_LIMITS = Object.freeze({
   '/phrasebook': 32 * 1024,
   '/phrase-breakdown': 64 * 1024,
 });
+const BODY_READ_TIMEOUT_MS = 10_000;
 
 function tooLarge() {
   return failure(413, 'PAYLOAD_TOO_LARGE', 'Request body is too large.');
@@ -41,14 +42,16 @@ function checkBodyHeaders(req, limit) {
 
 // Reads the body as it arrives and stops at `limit` bytes; the caller closes the connection on
 // rejection, so the rest of an oversize body is never read.
-function readBody(req, limit) {
+function readBody(req, limit, timeoutMs = BODY_READ_TIMEOUT_MS) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
     let settled = false;
+    let timer;
     function finish(error, value) {
       if (settled) return;
       settled = true;
+      clearTimeout(timer);
       req.removeListener('data', onData);
       req.removeListener('end', onEnd);
       req.removeListener('error', onError);
@@ -68,6 +71,9 @@ function readBody(req, limit) {
     function onEnd() { finish(null, Buffer.concat(chunks, size)); }
     function onError() { finish(failure(400, 'INVALID_REQUEST', 'The request body was not received.')); }
     function onClose() { onError(); }
+    if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
+      timer = setTimeout(() => finish(failure(408, 'REQUEST_TIMEOUT', 'Request body timed out.')), timeoutMs);
+    }
     req.on('data', onData);
     req.on('end', onEnd);
     req.on('error', onError);
@@ -78,9 +84,9 @@ function readBody(req, limit) {
 const utf8 = new TextDecoder('utf-8', { fatal: true });
 
 // Returns the parsed JSON value. Invalid UTF-8, malformed JSON and an empty body are 400.
-async function readJsonBody(req, limit) {
+async function readJsonBody(req, limit, timeoutMs = BODY_READ_TIMEOUT_MS) {
   checkBodyHeaders(req, limit);
-  const bytes = await readBody(req, limit);
+  const bytes = await readBody(req, limit, timeoutMs);
   try {
     return JSON.parse(utf8.decode(bytes));
   } catch {
@@ -88,4 +94,4 @@ async function readJsonBody(req, limit) {
   }
 }
 
-module.exports = { BODY_LIMITS, checkBodyHeaders, readJsonBody };
+module.exports = { BODY_LIMITS, BODY_READ_TIMEOUT_MS, checkBodyHeaders, readJsonBody };

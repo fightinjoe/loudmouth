@@ -54,12 +54,15 @@ async function writeDatabase(snapshot: DatabaseSnapshot, options: StorageOptions
   const database = new Dexie(snapshot.name, options);
   database.version(snapshot.version).stores(snapshot.stores);
   await database.open();
-  await database.transaction("rw", database.tables, async () => {
-    for (const [table, rows] of Object.entries(snapshot.rows)) {
-      if (rows.length) await database.table(table).bulkAdd(structuredClone(rows));
-    }
-  });
-  database.close();
+  try {
+    await database.transaction("rw", database.tables, async () => {
+      for (const [table, rows] of Object.entries(snapshot.rows)) {
+        if (rows.length) await database.table(table).bulkAdd(structuredClone(rows));
+      }
+    });
+  } finally {
+    database.close();
+  }
 }
 
 /**

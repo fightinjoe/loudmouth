@@ -97,17 +97,18 @@ function computeCostUsd(model, usage) {
  * @returns {{ model: string, inputTokens: number, outputTokens: number, totalTokens: number, costUsd: number|null, durationMs: number }}
  */
 function buildUsageReport(model, usage = {}, durationMs = 0) {
-  const inputTokens = usage.inputTokens ?? 0;
-  const outputTokens = usage.outputTokens ?? 0;
-  const reported = Number.isFinite(usage.costUsd) && usage.costUsd >= 0 ? usage.costUsd : null;
+  const raw = usage && typeof usage === 'object' ? usage : {};
+  const inputValid = Number.isSafeInteger(raw.inputTokens) && raw.inputTokens >= 0;
+  const outputValid = Number.isSafeInteger(raw.outputTokens) && raw.outputTokens >= 0;
+  const inputTokens = inputValid ? raw.inputTokens : 0;
+  const outputTokens = outputValid ? raw.outputTokens : 0;
+  const reported = Number.isFinite(raw.costUsd) && raw.costUsd >= 0 ? raw.costUsd : null;
   return {
     model,
     inputTokens,
     outputTokens,
     totalTokens: inputTokens + outputTokens,
-    costUsd: reported ?? (Number.isFinite(usage.inputTokens) && usage.inputTokens >= 0
-      && Number.isFinite(usage.outputTokens) && usage.outputTokens >= 0
-      ? computeCostUsd(model, usage) : null),
+    costUsd: reported ?? (inputValid && outputValid ? computeCostUsd(model, raw) : null),
     durationMs: Number.isFinite(durationMs) && durationMs > 0 ? Math.round(durationMs) : 0,
   };
 }

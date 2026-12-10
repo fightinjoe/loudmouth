@@ -2,7 +2,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../js/db", () => ({
-  updateDeckMode: vi.fn(),
   updateDeckName: vi.fn(),
   updateDeckOrder: vi.fn(),
   updateDeckReadingDisplay: vi.fn(),

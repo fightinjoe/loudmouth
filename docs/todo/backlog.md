@@ -1,7 +1,7 @@
 ---
 kind: ledger
 status: current
-summary: "Backlog of decided work without a milestone: creation-flow redesign, Spanish variants, phrasebook artwork, breakdown improvements, preset packs, /context checklist topics, sensitive-context classification of seeds, exchange titles, placeholders, a Translation unavailable line on web and iOS, notes outside English meanings, a stronger English-meaning model, switching text providers per endpoint, diagnostics mode, changing a remembered ability, dependency upkeep, DeepSeek load testing, translation thinking level, the Flash Lite injection leak, prompt follow-ups, deck card headings, category markers, chapter-sheet swipe, Review entry point, Japanese romaji cards, skipping unchanged gateway rollouts and loading the Japanese font only when needed; future work holds usage-based suggestions, a learner insight store, partial retry of English sections, lessons from the Anki community, SMS alerts and moving todos to an issue tracker after the launch."
+summary: "Backlog of decided work without a milestone: 2027 gemini-3.8-flash pricing update, creation-flow redesign, Spanish variants, phrasebook artwork, breakdown improvements, preset packs, /context checklist topics, sensitive-context classification of seeds, exchange titles, placeholders, a Translation unavailable line on web and iOS, notes outside English meanings, a stronger English-meaning model, switching text providers per endpoint, diagnostics mode, changing a remembered ability, dependency upkeep, DeepSeek load testing, translation thinking level, the Flash Lite injection leak, prompt follow-ups, deck card headings, category markers, chapter-sheet swipe, Review entry point, Japanese romaji cards, skipping unchanged gateway rollouts and loading the Japanese font only when needed; future work holds usage-based suggestions, a learner insight store, partial retry of English sections, lessons from the Anki community, SMS alerts and moving todos to an issue tracker after the launch."
 verified: 2026-12-08
 statuses:
   - open
@@ -16,6 +16,8 @@ Decided work not yet assigned to a milestone.
 
 | Date       | Status | Description                                                                                                      | Details                                          |
 | ---------- | ------ | ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------ |
+| 2026-12-10 | open | **UX: Review & modal a11y**<br>Honor deck.readingDisplay in Review, add keyboard/button navigation, keep reveal non-destructive, and add Escape/focus-trap to bottom sheets | [details](backlog/review-ux-modal-a11y.md) |
+| 2026-12-10 | open | **API: 2027 pricing**<br>Update promotional gemini-3.8-flash rates in api/src/pricing.js before 2026-12-31 expiry | [details](backlog/gemini-flash-2027-pricing.md) |
 | 2026-12-08 | in-progress | **UI: Phrasebook tiles**<br>Tiled rubber-stamp background and base and accent colours for each phrasebook | [details](backlog/phrasebook-artwork.md) |
 | 2026-12-05 | open | **API: provider switching**<br>Add a setting that switches the provider, model and reasoning level per text endpoint, starting with /phrase-breakdown | [details](backlog/provider-switching.md) |
 | 2026-12-04 | open | **Eval: English-meaning model**<br>Compare stronger models for the English-meaning step on correctness, cost and speed | [details](backlog/gloss-model-comparison.md) |

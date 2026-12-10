@@ -3,7 +3,7 @@ kind: brief
 status: current
 summary: "HatchPhrase's target user, market position, competitors, contexts that need care, client roles, business model, pricing and cost to serve; reach and growth join as they are settled."
 sources: [scripts/cost-report.mjs, api/src/pricing.js]
-verified: 2026-12-08
+verified: 2026-12-10
 ---
 
 # Business model and positioning
@@ -136,38 +136,37 @@ Free, cached, generic phrasebooks of essential travel phrases, one per language 
 
 Owner usage assumptions (2026-11-13): 80% of users are trip-prep (one active month), 20% are ongoing learners (active every month); 5 phrasebooks per active month; 10 phrase breakdowns per phrasebook; 40% of phrasebooks in Japanese or Chinese; 20% of started creations abandoned. Abandoned creations are charged in full, the conservative case: `/phrasebook` starts speculatively before the learner chooses topics ([guided creation](design.md#guided-creation)).
 
-Measured 2026-11-13 from 3 production phrasebooks (2 Spanish, 1 Japanese, 6 topics each), 2 `/context`, 2 titles, 1 image and 1 breakdown; a small sample.
+Measured 2026-11-13 from 3 production phrasebooks (2 Spanish, 1 Japanese, 6 topics each), 2 `/context`, 2 titles and 1 breakdown (a small sample), with `/phrasebook-image` updated to the 2026-12-08 Gemini stamp-sheet measurement ($0.0337 per sheet, [stamp-sheet runs](evals/results/2026-12-08-stamp-sheet-models.md); the retired Flux watercolor cover was $0.015).
 
 | Unit | Cost |
 |---|---|
 | `/context` | $0.0018 |
 | `/phrasebook-title` | $0.0001 |
-| `/phrasebook-image` (flat per image) | $0.015 |
+| `/phrasebook-image` (Gemini stamp sheet) | $0.0337 |
 | `/phrasebook`, Spanish, 6 topics | $0.019 ($0.0032 per topic) |
 | `/phrasebook`, Japanese, 6 topics | $0.042 ($0.0070 per topic) |
 | `/phrase-breakdown` | $0.0042 |
-| One creation, language mix | $0.045 |
-| Per saved phrasebook, abandoned creations included | $0.057 |
-| **One phrasebook with 10 breakdowns** | **$0.098** |
-| **Active user-month (5 phrasebooks)** | **$0.49** |
-| Per acquired user, first year | $1.57 |
+| One creation, language mix | $0.064 |
+| Per saved phrasebook, abandoned creations included | $0.080 |
+| **One phrasebook with 10 breakdowns** | **$0.122** |
+| **Active user-month (5 phrasebooks)** | **$0.61** |
+| Per acquired user, first year | $1.95 |
 
-- Breakdowns are about 40% of a phrasebook's all-in cost and grow with use after creation; the Flux cover image was 25–40% of creation cost.
-- The image row, and every total derived from it, measures the Flux watercolor cover. Its replacement, a Gemini stamp sheet ([phrasebook artwork](todo/backlog/phrasebook-artwork.md)), cost $0.0337 per sheet in the 2026-12-08 [stamp-sheet runs](evals/results/2026-12-08-stamp-sheet-models.md): about $0.019 more per creation, so the image becomes roughly 40–55% of creation cost and the totals above understate cost until they are re-measured.
+- Breakdowns are about 34% of a phrasebook's all-in cost and grow with use after creation; the Gemini stamp sheet is roughly 40–55% of creation cost (up from 25–40% under Flux).
 - Hosting is not in the logs and is not measured. Estimated from Cloud Run list prices, a creation's 20–30 s of request time costs under $0.001, below 1% of model cost.
-- A user creating 30 phrasebooks a month costs about $3. The [limits](#limits-and-abuse) bound what one subscriber can cost; until they are built, only [API protection](api-design.md#api-protection) limits usage.
+- A user creating 30 phrasebooks a month costs about $3.65. The [limits](#limits-and-abuse) bound what one subscriber can cost; until they are built, only [API protection](api-design.md#api-protection) limits usage.
 - Model prices can change; `api/src/pricing.js` notes promotional Gemini rates that end 2026-12-31 (not on the default path).
 
 ### Margins
 
-At the first-release prices, after the 15% store fee. "Typical" is the owner's 5 phrasebooks per active month with 10 breakdowns each ($0.098 per phrasebook). "At the cap" is the fair-use maximum: 7 phrasebooks at $0.057 and 100 breakdowns at $0.0042 every 7 days.
+At the first-release prices, after the 15% store fee, recomputed with the 2026-12-08 Gemini stamp-sheet cover cost. "Typical" is the owner's 5 phrasebooks per active month with 10 breakdowns each ($0.122 per phrasebook). "At the cap" is the fair-use maximum: 7 phrasebooks at $0.080 and 100 breakdowns at $0.0042 every 7 days.
 
 | Plan | Price | Fee | Net | Model cost, typical | Model cost, at the cap | Margin at the cap |
 |---|---|---|---|---|---|---|
-| Week | $4.99 | $0.75 | $4.24 | $0.49 | $0.82 | $3.42 |
-| Month | $9.99 | $1.50 | $8.49 | $0.49 | $3.51 (30 phrasebooks, about 430 breakdowns) | $4.98 |
-| Year | $29.99 | $4.50 | $25.49 | $0.49 (trip user) to $5.88 (ongoing) | $42.59 (364 phrasebooks, 5,200 breakdowns) | −$17.10 |
+| Week | $4.99 | $0.75 | $4.24 | $0.61 | $0.98 | $3.26 |
+| Month | $9.99 | $1.50 | $8.49 | $0.61 | $4.21 (30 phrasebooks, about 430 breakdowns) | $4.28 |
+| Year | $29.99 | $4.50 | $25.49 | $0.61 (trip user) to $7.31 (ongoing) | $50.96 (364 phrasebooks, 5,200 breakdowns) | −$25.47 |
 
-- Only the yearly plan can lose money, and only for a learner at both caps all year. It would break even at the caps at about $50 a year. Prices follow the average subscriber; the caps bound the worst case at about $17 a year.
-- The free preview costs about $0.17 for 3 phrasebooks, plus breakdowns of the visible cards. Essentials cost about $0.85 each once, breakdowns included: 5 languages × 3 abilities is about $13.
+- Only the yearly plan can lose money, and only for a learner at both caps all year. It would break even at the caps at about $60 a year. Prices follow the average subscriber; the caps bound the worst case at about $25.50 a year.
+- The free preview costs about $0.24 for 3 phrasebooks, plus breakdowns of the visible cards. Essentials cost about $0.87 each once, breakdowns included: 5 languages × 3 abilities is about $13.
 - Payment fees exceed a month of typical model cost, so margin depends on price and conversion more than on serving cost.

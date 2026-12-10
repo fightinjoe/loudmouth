@@ -39,8 +39,10 @@ async function httpChecks({ gatewayUrl, cloudRunUrl, origins, fetch: fetchImpl =
     const anonymous = await probe(fetchImpl, gatewayUrl + route, { method: 'POST', headers: { Origin: origins[0], 'Content-Type': 'application/json' }, body: '{}' });
     record(`POST ${route} without a session is refused by the gateway`, anonymous.status === 401, anonymous);
   }
-  const direct = await probe(fetchImpl, `${cloudRunUrl}/context`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Apigateway-Api-Userinfo': FORGED_USERINFO }, body: '{}' });
-  record('POST to the Cloud Run URL with a forged gateway identity is refused', direct.status === 401 || direct.status === 403, direct);
+  const direct = await probe(fetchImpl, `${cloudRunUrl}/context`, { method: 'POST', headers: { Origin: origins[0], 'Content-Type': 'application/json', 'X-Apigateway-Api-Userinfo': FORGED_USERINFO }, body: '{}' });
+  record('POST to the Cloud Run URL with a forged gateway identity is refused', (direct.status === 401 || direct.status === 403) && !direct.allowOrigin, direct);
+  const directOptions = await probe(fetchImpl, `${cloudRunUrl}/context`, preflight(origins[0]));
+  record('OPTIONS to the Cloud Run URL without invoker IAM is refused', (directOptions.status === 401 || directOptions.status === 403) && !directOptions.allowOrigin, directOptions);
   return results;
 }
 

@@ -102,8 +102,7 @@ function isRateLimitError(error) {
   while (current && !seen.has(current)) {
     seen.add(current);
     const status = current.status ?? current.statusCode ?? current.response?.status;
-    if (Number(status) === 429 || current.code === 429 || current.code === '429') return true;
-    if (/\b429\b|rate[ -]?limit|resource exhausted/iu.test(String(current.message || ''))) return true;
+    if (Number(status) === 429 || Number(current.code) === 429) return true;
     current = current.cause;
   }
   return false;
@@ -203,7 +202,7 @@ async function callLlm({
     logCall('ok', reply);
     return reply;
   } catch (error) {
-    if (!isUnbilledRejection(error.status, error.reply?.usage)) {
+    if (!isUnbilledRejection(error.status, error.reply?.usage, error.code)) {
       if (error.reply) usageAccumulator.add(error.reply);
       else usageAccumulator.unknown();
     }
@@ -511,26 +510,28 @@ async function translateTopic({
 
   const budget = createCallBudget();
   for (let attempt = 0; ; attempt++) {
-    const reply = await callWithinBudget({
-      budget,
-      handler,
-      prompt,
-      maxOutputTokens: PHRASEBOOK_TRANSLATION_MAX_TOKENS,
-      responseJsonSchema,
-      timeoutMs: callTimeoutMs,
-      signal,
-      usageAccumulator,
-      route: 'phrasebook:translate',
-      backendName,
-      topicIndex,
-      retryDelaysMs,
-      diagnostics,
-    });
+    let reply;
     try {
+      reply = await callWithinBudget({
+        budget,
+        handler,
+        prompt,
+        maxOutputTokens: PHRASEBOOK_TRANSLATION_MAX_TOKENS,
+        responseJsonSchema,
+        timeoutMs: callTimeoutMs,
+        signal,
+        usageAccumulator,
+        route: 'phrasebook:translate',
+        backendName,
+        topicIndex,
+        retryDelaysMs,
+        diagnostics,
+      });
       const translated = validateTranslationResponse(reply.text, topic, parsedRequest.language);
       diagnostics.failureLevel = Math.max(diagnostics.failureLevel, translated.failureLevel);
       return translated;
     } catch (error) {
+      if (!reply && !error.incomplete) throw error;
       const retrying = attempt < TRANSLATION_VALIDATION_RETRIES && budget.calls < TOPIC_STAGE_MAX_CALLS;
       log.error({
         event: 'validation_error',
@@ -541,8 +542,8 @@ async function translateTopic({
         attempt: attempt + 1,
         ...log.errorFields(error, 'schema'),
         ...(error instanceof ConversationLineError ? error.position : {}),
-        rawBytes: log.byteLength(reply.text),
-      }, { raw: reply.text, error });
+        rawBytes: log.byteLength(reply?.text),
+      }, { raw: reply?.text, error });
       if (!retrying) {
         throw new PhrasebookValidationError('Invalid response from LLM', { cause: error });
       }
@@ -659,17 +660,25 @@ async function performPhrasebook(
       const familyIndex = translations[topicIndex].familyMap?.get(flag.familyIndex);
       return familyIndex === undefined ? [] : [{ ...flag, familyIndex }];
     }));
-    const response = assemblePhrasebook({
-      seed: parsedRequest.seed,
-      language: parsedRequest.language,
-      topics: translations.map((translation, topicIndex) => translation.topic ?? generated.topics[topicIndex]),
-      generationFlags,
-      translations,
-    });
+    let response;
+    let usage;
+    let validatedResponse;
+    try {
+      response = assemblePhrasebook({
+        seed: parsedRequest.seed,
+        language: parsedRequest.language,
+        topics: translations.map((translation, topicIndex) => translation.topic ?? generated.topics[topicIndex]),
+        generationFlags,
+        translations,
+      });
 
-    const elapsedMs = performance.now() - startedAt;
-    const usage = usageAccumulator.report([generationBackendName, backendName], elapsedMs);
-    const validatedResponse = validatePhrasebookResponse({ ...response, usage });
+      const elapsedMs = performance.now() - startedAt;
+      usage = usageAccumulator.report([generationBackendName, backendName], elapsedMs);
+      validatedResponse = validatePhrasebookResponse({ ...response, usage });
+    } catch (error) {
+      log.error({ event: 'validation_error', failureLevel: 2, route: 'phrasebook:assemble', llm: backendName, ...log.errorFields(error, 'schema') });
+      throw new PhrasebookValidationError('Invalid response from LLM', { cause: error });
+    }
     if (validatedResponse.flags.length > 0) diagnostics.failureLevel = 1;
     // One event per response flag (overruns, repairs, missing sections, unresolved word sources).
     for (const flag of validatedResponse.flags) log.warn({ event: 'phrasebook_flag', failureLevel: 1, ...flag });

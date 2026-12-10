@@ -2,8 +2,8 @@
 kind: spec
 status: current
 summary: Step-by-step web user journeys — guided creation, browsing and starring a phrasebook, and starred-card Review.
-sources: [web/app/src/panes/action-pane.ts, web/app/src/panes/content-pane.ts]
-verified: 2026-12-06
+sources: [web/app/src/panes/action-pane.ts, web/app/src/panes/content-pane.ts, web/app/src/components/creation-panel.ts, web/app/src/panes/nav-pane.ts, web/app/src/panes/details-pane.ts, web/app/src/components/review-panel.ts, web/app/src/js/phrasebook-tabs.ts]
+verified: 2026-12-10
 ---
 
 # User journeys
@@ -78,7 +78,7 @@ Content names describe what a pane renders; they do not create new pane componen
 - A context-request error returns to the topic stage on retry. A generation error returns to the checklist stage on retry and starts fresh generation. Previously entered choices remain available.
 - The client never exposes a partly generated or partly imported phrasebook.
 - The selected or remembered ability is sent to generation and stored with the phrasebook. Ability is remembered for the language only after a successful commit.
-- The v4 web library starts in a fresh namespace; older databases/preferences are untouched, not migrated ([card schema](card-schema.md#namespace-isolation-and-backup)).
+- The v4 web library starts in a fresh namespace; older databases/preferences are untouched, not migrated ([library lifecycle](library-lifecycle.md#namespace-isolation-and-backup)).
 
 ## Journey 2 — Browsing and prioritizing a phrasebook
 
@@ -113,7 +113,7 @@ Content names describe what a pane renders; they do not create new pane componen
 
 ### Entry
 
-The learner opens the Starred tab, which exists once at least one card is starred, and taps **Review starred cards**. Review receives every starred card in phrasebook order. Removing the final star does not navigate away; the open Starred tab shows its empty state with Review disabled, and the tab disappears once the learner leaves it.
+The learner opens the Starred tab, which exists once at least one card is starred, and taps **Review starred cards**. Review receives every starred card ordered by the phrasebook's saved card order (`default`, `reverse`, or `random`). Removing the final star does not navigate away; the open Starred tab shows its empty state with Review disabled, and the tab disappears once the learner leaves it.
 
 ### Review states
 
@@ -128,5 +128,5 @@ The learner opens the Starred tab, which exists once at least one card is starre
 
 - Review neither scores nor mutates card mastery.
 - Direction is session state and resets when Review is reopened.
-- Card ordering follows the phrasebook's stored order.
+- Card ordering applies the phrasebook's saved `order` setting (`default`, `reverse`, or `random`).
 - Empty phrasebooks and phrasebooks without starred cards never open an unusable review session.

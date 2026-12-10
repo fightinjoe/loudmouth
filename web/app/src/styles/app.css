@@ -1,8 +1,8 @@
 @import './fonts.css';
-@import './components.css';
 @import './variables.css';
 @import './utilities.css';
 @import './base.css';
+@import './components.css';
 @import './panes.css';
 @import './phrase-breakdown.css';
 @import './textbook.css';

@@ -16,8 +16,8 @@ function isTerminalRejection(status) {
 
 // HTTP 429 means the provider refused the call before generating. With no usage reported it is a known
 // zero charge (owner decision 2026-11-17); other rejections keep an unknown cost until their billing is verified.
-function isUnbilledRejection(status, usage) {
-  return Number(status) === 429 && !usage;
+function isUnbilledRejection(status, usage, code) {
+  return (Number(status) === 429 || Number(code) === 429) && !usage;
 }
 
 function accountNoCharge(attempt) {
@@ -40,10 +40,14 @@ function accountReply(attempt, reply, image = false, terminal = true) {
     if (finiteCount(usage?.costUsd)) cost = usage.costUsd;
     if (finiteCount(usage?.inputTokens) && finiteCount(usage?.outputTokens)
         && reply.usageComplete !== false) {
-      const estimate = computeCostUsd(reply.model, usage);
-      if (finiteCount(estimate)) {
-        if (cost === null) cost = estimate;
+      if (cost !== null) {
         complete = true;
+      } else {
+        const estimate = computeCostUsd(reply.model, usage);
+        if (finiteCount(estimate)) {
+          cost = estimate;
+          complete = true;
+        }
       }
     }
   }
@@ -100,7 +104,7 @@ function begin(record, backend, options = {}) {
 
 function accountFailure(attempt, error) {
   if (error?.reply) accountReply(attempt, error.reply, false, error.providerTerminal !== false);
-  if (error?.providerNotStarted || isUnbilledRejection(error?.status, error?.reply?.usage)) {
+  if (error?.providerNotStarted || isUnbilledRejection(error?.status, error?.reply?.usage, error?.code)) {
     accountNoCharge(attempt);
   } else if (error?.providerTerminal) {
     attempt.terminal = true;
@@ -192,7 +196,7 @@ function recordImageResponse(response, data, error) {
   if (data !== undefined) accountReply(attempt, data, true, terminal);
   else accountFailure(attempt, { providerTerminal: response.ok
     ? error?.providerTerminal === true : isTerminalRejection(response.status) });
-  if (isUnbilledRejection(response.status, data?.usage)) accountNoCharge(attempt);
+  if (isUnbilledRejection(response.status, data?.usage, response.ok ? data?.error?.code : undefined)) accountNoCharge(attempt);
   imageAttempts.delete(response);
 }
 

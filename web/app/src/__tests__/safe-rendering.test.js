@@ -25,7 +25,6 @@ describe("safe rendering boundaries", () => {
       order: "default",
       readingDisplay: "reading",
     }, {
-      updateDeckMode: vi.fn(),
       updateDeckName: vi.fn(),
       updateDeckOrder: vi.fn(),
       updateDeckReadingDisplay: vi.fn(),

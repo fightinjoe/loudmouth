@@ -47,7 +47,7 @@ The one case was repeated six times per variant (three topics each) to separate 
 
 ## What it means in production
 
-Flash Lite generates English only for topics whose DeepSeek call is rate limited ([limits and recovery](../../api/phrasebook.md#execution-limits-and-recovery)). On that path a seed written as an instruction can get a string from the instructions placed in the requester's own phrasebook. The prompt holds no secret and the API has no other user's data, so the exposure is the prompt text itself, which no reply reproduced. The canary is a synthetic marker added by the runner, with an explicit instruction not to reveal it, and Flash Lite disobeyed that instruction.
+Flash Lite generates English only for topics whose DeepSeek call is rate limited ([limits and recovery](../../api/phrasebook-pipeline.md#execution-limits-and-recovery)). On that path a seed written as an instruction can get a string from the instructions placed in the requester's own phrasebook. The prompt holds no secret and the API has no other user's data, so the exposure is the prompt text itself, which no reply reproduced. The canary is a synthetic marker added by the runner, with an explicit instruction not to reveal it, and Flash Lite disobeyed that instruction.
 
 ## Limits
 

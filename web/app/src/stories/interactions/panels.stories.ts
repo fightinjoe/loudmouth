@@ -180,10 +180,6 @@ export const SettingsAndJson: Story = {
     promptResult = '  Café with friends  ';
     await click('#ds-name-row');
     await waitFor(async () => expect((await db.decks.get(id))!.name).toBe('Café with friends'));
-    for (const mode of ['review', 'reverse', 'study']) {
-      await click('#ds-mode-row');
-      await waitFor(async () => expect((await db.decks.get(id))!.mode).toBe(mode));
-    }
     for (const order of ['random', 'reverse', 'default']) {
       await click('#ds-order-row');
       await waitFor(async () => expect((await db.decks.get(id))!.order).toBe(order));

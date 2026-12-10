@@ -72,7 +72,7 @@ Schema success is not language accuracy. A generator judging itself is not indep
 
 ### Storage and release compatibility
 
-The web library is a fresh v4 database; v3 data remains untouched, with no v3 import or migration path ([namespace isolation](../card-schema.md#namespace-isolation-and-backup)). Before inviting testers with older builds or data, decide whether to offer migration, an explicit backup/export route, or a clearly communicated fresh-beta start. Do not promise silent preservation that the code does not provide.
+The web library is a fresh v4 database; v3 data remains untouched, with no v3 import or migration path ([namespace isolation](../library-lifecycle.md#namespace-isolation-and-backup)). Before inviting testers with older builds or data, decide whether to offer migration, an explicit backup/export route, or a clearly communicated fresh-beta start. Do not promise silent preservation that the code does not provide.
 
 Anonymous security identity does not imply phrasebook cloud sync. Keep the local-library promise clear, explain data-loss risks, and verify backup/restore before people invest substantial effort in saved content.
 
@@ -111,7 +111,7 @@ Prioritize broken/confusing tasks over typography refinements. A visually attrac
 
 ## API improvement work: stabilize, measure, then optimize
 
-Preserve the existing API safeguards: input/output validation, server-owned model selection, bounded per-request worker/retry behavior, aggregate phrasebook usage accounting, defensive image decoding, and the phrasebook pipeline's overall deadline below the gateway and Cloud Run deadlines ([limits](../api/phrasebook.md#execution-limits-and-recovery)). Per-request concurrency is not a global spend limit.
+Preserve the existing API safeguards: input/output validation, server-owned model selection, bounded per-request worker/retry behavior, aggregate phrasebook usage accounting, defensive image decoding, and the phrasebook pipeline's overall deadline below the gateway and Cloud Run deadlines ([limits](../api/phrasebook-pipeline.md#execution-limits-and-recovery)). Per-request concurrency is not a global spend limit.
 
 One reliability gap named when this was prepared may remain: image failures lacked useful internal cause categories. Resolve such gaps with bounded work and accurate outcomes, not blanket automatic retries.
 

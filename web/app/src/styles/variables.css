@@ -43,7 +43,11 @@
   --bg-primary: hsl(var(--beige-100));
   --bg-secondary: hsl(var(--beige-400));
   --bg-surface: hsl(var(--white));
-
+  --bg-subtle: hsl(var(--gray-100));
+  --bg-canvas-empty: hsl(var(--gray-50));
+  --bg-skeleton: hsl(var(--gray-200-tint) / 0.2);
+  --bg-scrim: hsl(var(--gray-900) / 0.34);
+  --border-emphasis-soft: hsl(var(--blue-300));
   --bg-blue: hsl(var(--blue-500));
   --bg-blue-tint: hsl(var(--blue-100));
   --bg-speaker: hsl(var(--blue-200));

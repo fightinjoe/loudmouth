@@ -21,7 +21,7 @@ function loadProtectionConfig(env = process.env) {
   if (!appIds.length || !origins.length || appIds.some(id => !/^1:\d+:(web|ios):[a-zA-Z0-9]+$/.test(id)) || origins.some(origin => {
     try {
       const url = new URL(origin);
-      return url.origin !== origin || !['https:', 'http:'].includes(url.protocol) || (mode !== 'development' && (url.protocol !== 'https:' || ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)));
+      return url.origin !== origin || !['https:', 'http:'].includes(url.protocol) || (mode !== 'development' && (url.protocol !== 'https:' || url.hostname === 'localhost' || url.hostname.endsWith('.localhost') || url.hostname === '[::1]' || /^127\./.test(url.hostname)));
     } catch { return true; }
   })) throw failure(503, 'ADMISSION_UNAVAILABLE', 'Generation configuration is unavailable.', 30);
   return { mode, projectId, appIds, origins };

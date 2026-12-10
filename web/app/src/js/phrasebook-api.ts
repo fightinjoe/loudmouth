@@ -90,7 +90,7 @@ export async function getContext({seed,language,ability,signal}: {
 export async function generatePhrasebook({seed,language,ability,answers,checklist,signal}: GenerationRequest & {
   signal?:AbortSignal;
 }): Promise<PhrasebookResponse> {
-  const submittedChecklist = [...checklist];
+  const submittedChecklist = checklist.map(item => item.trim());
   const result = validatePhrasebookResponse(await post('/phrasebook', {seed,language,ability,answers,checklist:submittedChecklist}, signal));
   if (result.groups.length !== submittedChecklist.length || result.groups.some((group, index) => group.title !== submittedChecklist[index])) {
     throw new Error('Phrasebook topics do not match the requested checklist');
@@ -98,10 +98,10 @@ export async function generatePhrasebook({seed,language,ability,answers,checklis
   return result;
 }
 /** One stamp sheet for the subjects /context planned; the response carries the cut sprite and its layout. */
-export async function generatePhrasebookImage({stamps,signal}: PhrasebookImageRequest & {
+export async function generatePhrasebookImage({stamps,token,signal}: PhrasebookImageRequest & {
   signal?:AbortSignal;
 }): Promise<PhrasebookImageResponse> {
-  const request = validatePhrasebookImageRequest({stamps});
+  const request = validatePhrasebookImageRequest({stamps, ...(token === undefined ? {} : {token})});
   return validatePhrasebookImageResponse(await post('/phrasebook-image', request, signal));
 }
 export async function getPhrasebookTitle({seed,signal}: {seed:string;signal?:AbortSignal}): Promise<{title:string}> {

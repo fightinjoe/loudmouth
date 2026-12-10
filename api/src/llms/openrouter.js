@@ -48,11 +48,12 @@ const OPENROUTER_GEMINI_ROUTING = Object.freeze({
  */
 async function callOpenRouter(model, routing, reasoning, jsonMode, prompt, { maxOutputTokens, signal, responseJsonSchema }) {
   const key = process.env.OPENROUTER_API_KEY;
-  if (!key) throw new Error('OPENROUTER_API_KEY environment variable is not set');
+  if (!key) throw Object.assign(new Error('OPENROUTER_API_KEY environment variable is not set'), { providerNotStarted: true });
   const timeout = AbortSignal.timeout(OPENROUTER_TIMEOUT_MS);
   const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
   const response = await fetch(OPENROUTER_URL, {
     method: 'POST',
+    redirect: 'error',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     signal: requestSignal,
     body: serializeInput({
@@ -103,7 +104,7 @@ async function callOpenRouter(model, routing, reasoning, jsonMode, prompt, { max
     const error = new Error(!response.ok || upstreamError
       ? 'OpenRouter request failed'
       : 'OpenRouter returned an empty, truncated, or incomplete completion');
-    error.status = response.ok ? 502 : response.status;
+    error.status = response.ok ? (Number(upstreamError?.code) === 429 ? 429 : 502) : response.status;
     if (upstreamError?.code !== undefined) error.code = upstreamError.code;
     // A completed request whose text is unusable (for example cut off at max_tokens) is a bad reply, not a provider failure.
     if (response.ok && !upstreamError) error.incomplete = true;

@@ -9,12 +9,15 @@ const { sheetSeed, readSheet, cutSheet, stampSprite } = require('./stamps');
 const log = require('../log');
 
 const IMAGE_MODEL = 'google/gemini-3.1-flash-lite-image';
-// OpenRouter serves this model from Google Vertex and Google AI Studio at the same price; Vertex is the
-// platform the API's other Gemini calls use. No fallback to another provider.
-const IMAGE_PROVIDER = 'google-vertex';
+// OpenRouter serves this model from Google Vertex and Google AI Studio at the same price; pin Vertex
+// standard global tier with no fallbacks, no data collection, and explicit output/price caps so prompt
+// injection or tier shifts cannot overshoot IMAGE_RESERVE_MICROS.
+const IMAGE_PROVIDER = 'google-vertex/global';
+const IMAGE_MAX_TOKENS = 2048;
+const IMAGE_MAX_PRICE = Object.freeze({ prompt: 0.25, completion: 1.5 });
 const CHAT_URL = 'https://openrouter.ai/api/v1/chat/completions';
-const MAX_FILE_BYTES = 6 * 1024 * 1024;
 const MAX_BASE64_LENGTH = 8 * 1024 * 1024;
+const MAX_FILE_BYTES = 6 * 1024 * 1024;
 const MAX_PIXELS = 4_000_000;
 const TOTAL_TIMEOUT_MS = 120_000;
 const PNG_PREFIX = 'data:image/png;base64,';
@@ -34,7 +37,7 @@ function parsePhrasebookImageRequest(body) {
   } catch (error) {
     throw requestError(error.message);
   }
-  return { stamps: body.stamps };
+  return { stamps: body.stamps, ...(body.token !== undefined ? { token: body.token } : {}) };
 }
 
 // Race cancellation as well as forwarding it: a stalled transport must not hold
@@ -131,7 +134,8 @@ async function performPhrasebookImage(body, { signal, fetchImpl = fetch } = {}) 
         headers: { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ model: IMAGE_MODEL, messages: [{ role: 'user', content: prompt }],
           modalities: ['image', 'text'], image_config: { aspect_ratio: '16:9' },
-          provider: { only: [IMAGE_PROVIDER], allow_fallbacks: false } }),
+          max_tokens: IMAGE_MAX_TOKENS, reasoning: { effort: 'minimal' },
+          provider: { only: [IMAGE_PROVIDER], allow_fallbacks: false, data_collection: 'deny', max_price: IMAGE_MAX_PRICE } }),
       }));
       const stageDurationMs = Math.round(performance.now() - startedAt);
       const costUsd = reportedCost(generated);

@@ -195,12 +195,18 @@ function components(inked, width, box) {
 // Keeps the stamp's large shapes and the small marks inside their bounds; marks outside are stray specks.
 function cutStamp(inks, width, box, index) {
   const { labels, found, boxWidth, boxHeight } = components(inks.inked, width, box);
-  const largest = Math.max(0, ...found.map(component => component.area));
+  let largest = 0;
+  for (const component of found) {
+    if (component.area > largest) largest = component.area;
+  }
   const big = found.filter(component => component.area >= largest * 0.02);
-  const bounds = {
-    x0: Math.min(...big.map(c => c.x0)), y0: Math.min(...big.map(c => c.y0)),
-    x1: Math.max(...big.map(c => c.x1)), y1: Math.max(...big.map(c => c.y1)),
-  };
+  const bounds = { x0: Infinity, y0: Infinity, x1: -1, y1: -1 };
+  for (const component of big) {
+    if (component.x0 < bounds.x0) bounds.x0 = component.x0;
+    if (component.y0 < bounds.y0) bounds.y0 = component.y0;
+    if (component.x1 > bounds.x1) bounds.x1 = component.x1;
+    if (component.y1 > bounds.y1) bounds.y1 = component.y1;
+  }
   const dropped = new Set(found.filter(component => component.area < largest * 0.02 && (
     (component.x0 + component.x1) / 2 < bounds.x0 || (component.x0 + component.x1) / 2 > bounds.x1 ||
     (component.y0 + component.y1) / 2 < bounds.y0 || (component.y0 + component.y1) / 2 > bounds.y1)).map(c => c.label));
@@ -320,6 +326,7 @@ function packSprite(placed) {
   });
   const width = x;
   const height = SPRITE_PADDING + rowHeight + SPRITE_PADDING + (hasAccent ? rowHeight + SPRITE_PADDING : 0);
+  if (width * height > 4_000_000) throw new Error('Sprite exceeds maximum pixel bound');
   const pixels = Buffer.alloc(width * height * 2);
   const place = (mask, slot, stamp) => {
     for (let y = 0; y < stamp.height; y++) {

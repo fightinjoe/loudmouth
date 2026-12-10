@@ -5,7 +5,6 @@ import { openJsonPanel, toImportJson } from "../components/json-panel";
 import { openReviewPanel } from "../components/review-panel";
 import {
   deleteDeck,
-  updateDeckMode,
   updateDeckName,
   updateDeckOrder,
   updateDeckReadingDisplay,
@@ -14,6 +13,7 @@ import { breakdownCache } from "../js/breakdown-cache";
 import type { AppHost, AppTransitions } from "../js/app-types";
 import type { Deck, LibraryEntry } from "../js/library-types";
 import { setAttrSafe } from "../js/uiState";
+import { cancel as cancelSpeech } from "../js/tts";
 
 export type ActionOpen =
   | { kind: "settings"; payload: { deck: Deck; cards: LibraryEntry[] } }
@@ -44,7 +44,6 @@ function openKind(
         hostElement,
         deck,
         {
-          updateDeckMode,
           updateDeckName,
           updateDeckOrder,
           updateDeckReadingDisplay,
@@ -70,6 +69,7 @@ function openKind(
           ui.transition("nav/reload");
           if ("deleted" in change) {
             ui.transition("content/select-deck", { id: null });
+            ui.transition("shell/open");
           } else {
             ui.transition("content/reload-deck");
           }
@@ -137,13 +137,27 @@ const actionPane = {
     });
 
     let currentHandle: ClosableHandle | null = null;
-    let currentKey: string | null = null;
+    let currentAction: ActionSlice = null;
     let disposed = false;
     const handles = new Set<ClosableHandle>();
+    const sameAction = (left: ActionSlice, right: ActionSlice): boolean => {
+      if (left === right) return true;
+      if (!left || !right || left.kind !== right.kind) return false;
+      if (left.kind === "settings" || left.kind === "review") {
+        const other = right as typeof left;
+        return left.payload.deck === other.payload.deck && left.payload.cards === other.payload.cards;
+      }
+      if (left.kind === "creation") {
+        const other = right as typeof left;
+        return left.payload.lang === other.payload.lang && left.payload.seed === other.payload.seed;
+      }
+      const other = right as typeof left;
+      return left.payload.title === other.payload.title && left.payload.jsonString === other.payload.jsonString;
+    };
 
     const unsubscribe = ui.subscribe("action", (next) => {
-      const nextKey = next ? `${next.kind}:${JSON.stringify(next.payload)}` : null;
-      if (nextKey === currentKey && currentHandle) return;
+      if (sameAction(next, currentAction) && currentHandle) return;
+      if (next) cancelSpeech();
 
       if (currentHandle) {
         const closing = currentHandle;
@@ -152,7 +166,7 @@ const actionPane = {
       }
 
       if (!next) {
-        currentKey = null;
+        currentAction = null;
         return;
       }
 
@@ -162,14 +176,14 @@ const actionPane = {
         if (disposed) return;
         if (ui.get("action") && currentHandle === handle) {
           currentHandle = null;
-          currentKey = null;
+          currentAction = null;
           ui.transition("action/close");
         }
       };
       handle = openKind(next, host, rootElement, onDismiss, () => disposed);
       handles.add(handle);
       currentHandle = handle;
-      currentKey = nextKey;
+      currentAction = next;
     });
 
     return () => {
@@ -180,7 +194,7 @@ const actionPane = {
       for (const handle of handles) handle.dispose();
       handles.clear();
       currentHandle = null;
-      currentKey = null;
+      currentAction = null;
       setAttrSafe(stageEl, "actionState", "closed");
     };
   },

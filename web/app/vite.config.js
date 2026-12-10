@@ -85,6 +85,19 @@ export default defineConfig(({ mode, command }) => {
         },
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
+          runtimeCaching: [
+            {
+              urlPattern: /\/assets\/.*\.woff2?$/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'bundled-fonts',
+                expiration: {
+                  maxEntries: 250,
+                  maxAgeSeconds: 60 * 60 * 24 * 365,
+                },
+              },
+            },
+          ],
         },
       }),
     ],

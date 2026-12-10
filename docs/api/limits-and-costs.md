@@ -3,7 +3,7 @@ kind: guide
 status: current
 summary: "The big picture in plain words: the pieces a generation request passes through, every limit and where it applies, who bills for what, staging against production, what a release and staging acceptance involve, and a glossary."
 sources: [api/src/index.js, api/src/protection/body.js, api/src/protection/ledger.js, api/src/protection/policy.js, api/src/pricing.js, api/deploy.sh, api/config/api-gateway.yaml, api/scripts/staging-acceptance.js]
-verified: 2026-12-09
+verified: 2026-12-10
 ---
 
 # Limits, costs and environments: the big picture
@@ -41,11 +41,11 @@ What happens to one generation request, such as "make a phrasebook", in the orde
 | 1 | Browser | The form's own limits: text lengths, at most `PHRASEBOOK_MAX_TOPICS` topics (`api/src/schema/index.ts`) | Nothing is sent |
 | 2 | API Gateway | A valid Firebase sign-in token from this project (`api/config/api-gateway.yaml`) | 401 from the gateway |
 | 3 | API server | The browser's site is an approved origin (`CORS_ALLOWED_ORIGINS`) | 403 |
-| 4 | API server | The **body**: JSON, UTF-8, not compressed, and not over the route's byte limit (`BODY_LIMITS` in `api/src/protection/body.js`) | 413, 415 or 400 |
+| 4 | API server | The **body**: JSON, UTF-8, not compressed, within the route's byte limit (`BODY_LIMITS`) and 10-second read timeout (`BODY_READ_TIMEOUT_MS` in `api/src/protection/body.js`) | 408, 413, 415 or 400 |
 | 5 | API server | **Identity**: the caller's anonymous user ID from the gateway, and an App Check token from our own app (`APP_CHECK_APP_IDS`) | 401 or 403 |
 | 6 | API server | The input is valid for the route | 400 |
 | 7 | Firestore ledger | **Admission**: generation is not paused, and all five limits have room ([limits](#every-limit-and-where-it-applies)). The ledger then holds the request's **reserve** and **weight** | 503 or 429, with a wait time the web app honors |
-| 8 | Model providers | The admitted work runs, within a set number of attempts, input size, output size and time ([provider work bounds](../api-design.md#provider-work-bounds)) | 502 |
+| 8 | Model providers | The admitted work runs, within a set number of attempts, input size, output size and time ([provider work bounds](../api-design.md#provider-work-bounds)) | 502, or 503 `PROVIDER_BUSY` with a wait time when providers rate-limit `/phrasebook` |
 | 9 | Firestore ledger | **Settlement**: the real cost replaces the reserve, or an upper-bound estimate when the provider did not report one, and the slots are freed | The response is still sent; the ledger cleans up after the **lease** |
 
 The body is read before identity is checked (step 4 before step 5), so even a refused request costs a little server memory. The body limit keeps that small.
@@ -59,17 +59,17 @@ Limits come in layers. The outer ones stop strangers; the inner ones stop a sign
 | Form limits | Web app | Honest mistakes; not a protection, because a script can skip the app | `api/src/schema/index.ts` |
 | Sign-in token required | API Gateway | Scripts that never signed in | `api/config/api-gateway.yaml` |
 | App Check token required | API server | Signed-in callers that are not our app | `APP_CHECK_APP_IDS` in the [operator settings](deployment.md#operator-settings) |
-| Body byte limit per route | API server | Oversized requests sent to exhaust server memory | `BODY_LIMITS` in `api/src/protection/body.js` |
+| Body byte limit and read timeout per route | API server | Oversized or slow-trickled requests sent to exhaust server memory or slots | `BODY_LIMITS` and `BODY_READ_TIMEOUT_MS` in `api/src/protection/body.js` |
 | Daily and monthly dollar ceilings, shared by everyone | Ledger | Runaway model spend | `DEFAULT_CONTROL` in `api/src/protection/ledger.js` |
 | Global concurrency: paid requests running at once, everyone together | Ledger | Too much paid work at one time | `DEFAULT_CONTROL` |
 | Caller concurrency and caller daily allowance (weight units, not dollars) | Ledger | One person or script taking everything | `DEFAULT_CONTROL`; route weights in `buildWorkPlan` (`api/src/protection/policy.js`) |
-| Pause | Ledger | Anything: the operator's off switch for all generation | `protection-admin.js pause` ([control and recovery](deployment.md#control-and-recovery)) |
+| Pause | Ledger | Anything: the operator's off switch for all generation | `protection-admin.js pause` ([control and recovery](admission-control.md#control-and-recovery)) |
 | Attempts, input size, output size and time per request | API server | One request fanning out into many provider calls | [Provider work bounds](../api-design.md#provider-work-bounds) |
-| Server memory, requests per server copy, request timeout | Cloud Run | A server copy running out of memory or time | `api/deploy.sh` (`--memory`, `--concurrency`, `--timeout`); the sizing is in the [memory probe](../evals/results/2026-12-09-api-memory-probe-stamps.md) |
+| Server memory, requests per server copy, instance cap, request timeout | Cloud Run | A server copy running out of memory or time, or runaway autoscaling | `api/deploy.sh` (`--memory`, `--concurrency`, `--max-instances` 2 staging / 4 production, `--timeout`); the sizing is in the [memory probe](../evals/results/2026-12-09-api-memory-probe-stamps.md) |
 | Spending caps at the providers | OpenRouter and Google Cloud accounts | The last line, if everything above failed | OpenRouter: a prepaid credit balance shared by every key on the account, and a weekly limit on the staging key; Google Cloud: none yet ([monitoring todo](../todo/antsy-aphid/monitoring.md)) |
 | Admission alerts and the invoice alert | Cloud Monitoring and Cloud Billing | Spend nobody noticed. They notify only; they stop nothing | [Monitoring](environment-setup.md#monitoring-alerts-and-invoice-budget) |
 
-The ceilings, concurrency and allowances are stored per environment in the ledger's **control document**, starting from `DEFAULT_CONTROL`. `protection-admin.js status` shows an environment's live values ([control and recovery](deployment.md#control-and-recovery)). The current pilot values and the assumptions behind them are in [reserve and limit assumptions](../todo/antsy-aphid/api-protection.md#reserve-and-limit-assumptions).
+The ceilings, concurrency and allowances are stored per environment in the ledger's **control document**, starting from `DEFAULT_CONTROL`. `protection-admin.js status` shows an environment's live values ([control and recovery](admission-control.md#control-and-recovery)). The current pilot values and the assumptions behind them are in [reserve and limit assumptions](../todo/antsy-aphid/api-protection.md#reserve-and-limit-assumptions).
 
 Two different "concurrency" settings are easy to mix up:
 
@@ -105,7 +105,7 @@ Current state of each environment is owned by [API deployment](deployment.md#pro
 - **Release** (`api/scripts/release.js`): build the web app, pause generation, deploy the API, **verify** it, resume, publish the web app. Staging always goes first, and production refuses a commit that staging has not accepted ([releasing](deployment.md#releasing)).
 - **Verify** (`verify-deployment.js`, automatic in every release): checks without tokens that the right commit is live, the service is private, and requests without a sign-in are refused ([verifying](deployment.md#verifying-a-deployment)).
 - **Staging acceptance**: proof, before production, that staging protects and serves correctly with real tokens. It has three parts:
-  1. **The scripted run** (`staging-acceptance.js run`, about 30 minutes, a few cents). A script plays both a real learner and an attacker: bad and forged tokens, malformed and oversized bodies, every route working, the pause switch, bursts of simultaneous requests, one caller running out of allowance, and simulated crashes. Then it checks the logs ([staging acceptance run](deployment.md#staging-acceptance-run)).
+  1. **The scripted run** (`staging-acceptance.js run`, about 30 minutes, a few cents). A script plays both a real learner and an attacker: bad and forged tokens, malformed and oversized bodies, every route working, the pause switch, bursts of simultaneous requests, one caller running out of allowance, and simulated crashes. Then it checks the logs ([staging acceptance run](admission-control.md#staging-acceptance-run)).
   2. **The browser check**: the owner creates a phrasebook and opens a phrase breakdown on the staging web app.
   3. **The acceptance window** before the launch: 6 to 8 hours with protection on, spanning 00:00 UTC so the daily reset and token refresh are exercised ([pre-release evidence](../todo/antsy-aphid/api-protection.md#pre-release-evidence)).
 
@@ -130,5 +130,5 @@ Current state of each environment is owned by [API deployment](deployment.md#pro
 - **Reserve.** The most a request could cost, held against the ceilings while it runs. It is an upper bound, so it is larger than the usual cost.
 - **Settlement.** Replacing the reserve with the real cost, or with an estimate from each call's bounds when the provider did not report one, and freeing the slots.
 - **RSS.** The memory a server process holds, as the operating system counts it. Cloud Run stops an instance whose memory passes its limit.
-- **Status codes.** 400 bad input; 401 no valid sign-in; 403 wrong app or site; 413 body too large; 415 wrong format; 429 the caller's own limit; 502 the provider failed; 503 paused, a shared limit is full, or the ledger is unavailable.
+- **Status codes.** 400 bad input; 401 no valid sign-in; 403 wrong app or site; 408 body read timed out; 413 body too large; 415 wrong format; 429 the caller's own limit; 502 the provider failed; 503 paused, a shared limit is full, the ledger is unavailable, or providers are rate-limited (`PROVIDER_BUSY`).
 - **Weight.** Allowance units per route, charged at admission. A caller's daily allowance is counted in weight, not dollars.

@@ -156,7 +156,8 @@ export function wireContentGestures({
   }
 
   rootEl.addEventListener("touchstart", (event) => {
-    if (isEdit()) return;
+    if (isEdit() || event.touches.length > 1) return;
+    if (revealTarget) clearReveal();
     const touch = firstTouch(event.touches);
     const wrapper = closestHTMLElement(event.target, CARD_WRAPPER_SEL);
     // Rows without a membership have no tray to reveal.
@@ -234,7 +235,7 @@ export function wireContentGestures({
   }
 
   reorderHandleEl.addEventListener("touchstart", (event) => {
-    if (!isEdit()) return;
+    if (!isEdit() || event.touches.length > 1 || reorderState) return;
     const touch = firstTouch(event.touches);
     if (!touch) return;
     const regions = [...rootEl.querySelectorAll<HTMLElement>("[data-reorder-region]")];

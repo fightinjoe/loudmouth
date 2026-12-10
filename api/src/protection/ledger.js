@@ -290,13 +290,21 @@ function createLedger({ db, projectId, pricing = () => ({ valid: false }), clock
   // An accepted admission runs it after its decision is logged, before its provider work starts.
   const sweeping = new Set();
   async function sweep(ids, at, limit = SWEEP_LIMIT) {
-    for (const reservationId of ids.slice(0, limit)) {
+    let settled = 0;
+    let failed = 0;
+    const maxFailures = Math.max(limit, 3);
+    for (const reservationId of ids) {
+      if (settled >= limit || failed >= maxFailures) break;
       if (sweeping.has(reservationId)) continue;
       sweeping.add(reservationId);
       try {
         const result = await finishTransaction({ reservationId, mode: 'expire', finishedAt: Math.max(at, timestamp()) });
-        if (result.finished) emit(outcomeEvent(result, 'expired'));
+        if (result.finished) {
+          settled += 1;
+          emit(outcomeEvent(result, 'expired'));
+        }
       } catch (error) {
+        failed += 1;
         emit({ event: 'reservation_outcome', outcome: 'expire_failed', code: 'ADMISSION_UNAVAILABLE', reservationId,
           ...(error.code === 'RESERVATION_RUNNING' ? { reason: 'RESERVATION_RUNNING' } : {}) });
       } finally {

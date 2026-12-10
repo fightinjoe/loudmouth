@@ -73,11 +73,12 @@ export async function snapshotCurrentLibrary(storage: Storage): Promise<LibraryS
 
 async function save(name = "library"): Promise<void> {
   const snapshot = await snapshotCurrentLibrary(window.localStorage);
+  const url = URL.createObjectURL(new Blob([`${JSON.stringify(snapshot, null, 2)}\n`], { type: "application/json" }));
   const link = document.createElement("a");
-  link.href = URL.createObjectURL(new Blob([`${JSON.stringify(snapshot, null, 2)}\n`], { type: "application/json" }));
+  link.href = url;
   link.download = `${name}.json`;
   link.click();
-  URL.revokeObjectURL(link.href);
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
 function load(name: string): void {

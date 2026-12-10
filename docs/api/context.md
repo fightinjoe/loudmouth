@@ -2,8 +2,8 @@
 kind: spec
 status: current
 summary: "POST /context contract: clarifying questions, conversation checklist and seed-based stamp artwork plan from one model call."
-sources: [api/src/context/index.js, api/src/context/prompt.js, api/src/context/prompt.txt, api/src/ability.js, api/src/llms/timeout.js, api/src/schema/index.ts]
-verified: 2026-12-09
+sources: [api/src/context/index.js, api/src/context/prompt.js, api/src/context/prompt.txt, api/src/ability.js, api/src/llms/timeout.js, api/src/schema/index.ts, api/src/llm-config.js, api/src/llms/genai.js]
+verified: 2026-12-10
 ---
 
 # POST /context
@@ -12,7 +12,7 @@ verified: 2026-12-09
 
 Sets up situation preparation: one model call turns a situation, activity, or topic seed and target language into clarifying questions, a conversation checklist, and a seed-based `artwork` plan: a base colour and eight English stamp subjects for the phrasebook's tiled background and emblem. The API retains no setup session or content. The model decides which unknown facts and conversations matter; code owns request limits, ability sanitization, structure, normalization, and usage. Latency is the primary operational metric; under 10 seconds end to end is a target, not a provider-independent guarantee.
 
-The client collects answers, independently requests a title and the artwork (sending `artwork.stamps` to [`/phrasebook-image`](phrasebook-image.md)), and later calls [`/phrasebook`](phrasebook.md). Detailed interaction and cancellation behavior belongs to [guided creation](../design.md#guided-creation); persistence belongs to [the shared card schema](../card-schema.md#atomic-lifecycle). See the [API overview](../api-design.md) for shared routing, trust, backend selection, and outcome conventions.
+The client collects answers, independently requests a title and the artwork (sending `artwork.stamps` and the signed `artwork.token` to [`/phrasebook-image`](phrasebook-image.md)), and later calls [`/phrasebook`](phrasebook.md). Detailed interaction and cancellation behavior belongs to [guided creation](../web/guided-creation.md#guided-creation); persistence belongs to [library storage and lifecycle](../library-lifecycle.md#atomic-lifecycle). See the [API overview](../api-design.md) for shared routing, trust, backend selection, and outcome conventions.
 
 ## Request and response
 

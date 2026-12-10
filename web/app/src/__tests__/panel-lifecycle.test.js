@@ -273,7 +273,6 @@ const deck = {
 
 const settingsCases = [
   ["#ds-name-row", "updateDeckName"],
-  ["#ds-mode-row", "updateDeckMode"],
   ["#ds-order-row", "updateDeckOrder"],
   ["#ds-reading-display-row", "updateDeckReadingDisplay"],
   ["#ds-delete-row", "deleteDeck"],

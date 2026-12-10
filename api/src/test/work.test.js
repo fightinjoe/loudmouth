@@ -313,7 +313,7 @@ function largestRequest(route, char, language) {
     '/phrasebook-title': { seed: text(200) },
     '/context': { seed: text(200), language, ability: 'conversational' },
     '/phrasebook': { seed: text(200), language, ability: 'conversational', answers, checklist: Array.from({ length: 6 }, (_, i) => text(118) + i) },
-    '/phrase-breakdown': { schemaVersion: 2, source: { snapshot: { lang: language, text: text(2000), translation: text(2000) } },
+    '/phrase-breakdown': { schemaVersion: 2, source: { snapshot: { lang: language, text: char === '"' ? text(1999) + 'a' : text(2000), translation: text(2000) } },
       context: { generation: { seed: text(200), ability: 'basics', answers }, groupTitle: text(500), speaker: 'you' } },
   }[route];
 }

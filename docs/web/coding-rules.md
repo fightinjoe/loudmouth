@@ -3,7 +3,7 @@ kind: rules
 status: current
 summary: Coding rules for the web app — architecture constraints, source layout, CSS, rendering, gestures, panes and tests.
 sources: [web/app/src/styles, web/app/src/panes/app.ts, web/app/src/panes/content-pane-actions.ts, web/app/src/components/bottom-sheet.ts, web/app/e2e/action-panes.smoke.spec.js]
-verified: 2026-12-08
+verified: 2026-12-10
 ---
 
 # Web app coding rules
@@ -57,7 +57,7 @@ Display logic belongs in CSS, not JS. Use `data-*` attributes on elements and CS
 #app[data-shell="background"] .content-pane { transform: translateX(100%); }
 ```
 
-**Use attribute toggles for transient state.** When UI state changes (e.g. revealing a hidden answer), update a `data-*` attribute on a stable container — do not swap `innerHTML`. The review panel (`src/components/review-panel.ts`) does this:
+**Use attribute toggles for transient state.** When UI state changes (e.g. peeking at a hidden answer), update a `data-*` attribute on a stable container — do not swap `innerHTML`. The review panel (`src/components/review-panel.ts`) does this for press-and-hold peek (`setRevealAppearance`):
 
 ```ts
 wrap.dataset.revealed = String(revealed);

@@ -578,6 +578,9 @@ function applyTranslationDrops(topic, phraseTargets, phraseDropReasons, words, r
     return line;
   });
   if (topic.thingsToSay.length > 0 && thingsToSay.length === 0) flags.push({ code: 'section-missing', section: 'thingsToSay' });
+  if (thingsToSay.length + likelyExchanges.length + exampleConversation.length === 0) {
+    throw new ConversationLineError('topic has no usable phrases after translation');
+  }
 
   const keptWords = [];
   let wordIndex = 0;
@@ -654,7 +657,7 @@ function buildCard({
   partOfSpeech,
   senseKey,
 }) {
-  const parsed = parseInlineReading(target);
+  const parsed = language === 'ja' || language === 'zh' ? parseInlineReading(target) : { text: target, reading: undefined };
   const card = {
     type,
     lang: language,

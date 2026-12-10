@@ -494,7 +494,8 @@ async function send(ctx, route, { body = REQUESTS[route], raw, idToken, appCheck
     let json = null;
     try { json = JSON.parse(text); } catch { /* Not JSON. */ }
     result = { status: response.status, code: typeof json?.code === 'string' ? json.code : null, retryAfter: response.headers.get('retry-after'),
-      allowOrigin: response.headers.get('access-control-allow-origin'), costUsd: typeof json?.usage?.costUsd === 'number' ? json.usage.costUsd : null, ms: Date.now() - started };
+      allowOrigin: response.headers.get('access-control-allow-origin'), costUsd: typeof json?.usage?.costUsd === 'number' ? json.usage.costUsd : null,
+      artwork: json?.artwork, ms: Date.now() - started };
   } catch (error) {
     result = { status: 0, code: null, error: ['AbortError', 'TimeoutError'].includes(error?.name) ? 'aborted' : 'closed', ms: Date.now() - started };
   }
@@ -656,8 +657,13 @@ async function hostile(ctx, phase) {
 async function routes(ctx, phase) {
   const caller = await identity(ctx, 'primary');
   const app = await appCheck(ctx);
+  let imageBody = REQUESTS['/phrasebook-image'];
   for (const route of ROUTES) {
-    expect(ctx, phase, `${route} succeeds with real tokens`, await send(ctx, route, { phase, idToken: caller.idToken, appCheck: app }), { status: 200, cors: true });
+    const result = await send(ctx, route, { phase, idToken: caller.idToken, appCheck: app, ...(route === '/phrasebook-image' ? { body: imageBody } : {}) });
+    if (route === '/context' && result.status === 200 && result.artwork?.stamps && result.artwork?.token) {
+      imageBody = { stamps: result.artwork.stamps, token: result.artwork.token };
+    }
+    expect(ctx, phase, `${route} succeeds with real tokens`, result, { status: 200, cors: true });
   }
 }
 

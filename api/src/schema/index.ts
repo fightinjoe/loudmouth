@@ -193,9 +193,9 @@ export const MAX_STAMP_ACCENT = 60;
 export type StampSubject = { subject: string; size: StampSize; accent?: string };
 
 /** Seed-based artwork plan from /context: the base colour and the stamps to draw. */
-export type ContextArtwork = { color: ArtworkColor; stamps: StampSubject[] };
+export type ContextArtwork = { color: ArtworkColor; stamps: StampSubject[]; token?: string };
 
-export type PhrasebookImageRequest = { stamps: StampSubject[] };
+export type PhrasebookImageRequest = { stamps: StampSubject[]; token?: string };
 
 export type OklchColor = { l: number; c: number; h: number };
 
@@ -546,9 +546,18 @@ function assertSourceMatches(
   }
 }
 
+function assertHanAnnotated(reading: ReadingToken[], prefix: string, label: string): void {
+  if (reading.some(([base, annotation]) => annotation === null && /\p{Script=Han}/u.test(base))) {
+    throw new Error(`${prefix} must annotate every ${label} Han character`);
+  }
+}
+
 function assertGeneratedWordReading(card: Word, prefix: string): void {
-  if ((card.lang === 'ja' || card.lang === 'zh') && card.reading === undefined) {
-    throw new Error(`${prefix}.reading is required for generated ${card.lang} words`);
+  if (card.lang === 'ja' || card.lang === 'zh') {
+    if (card.reading === undefined) {
+      throw new Error(`${prefix}.reading is required for generated ${card.lang} words`);
+    }
+    assertHanAnnotated(card.reading, `${prefix}.reading`, 'dictionary-form');
   }
 }
 
@@ -739,7 +748,7 @@ function validatePhrasebookGroups(groups: unknown[], prefix: string): Set<string
     responseLang = card.lang;
     if (card.lang === 'ja' && card.romanization !== undefined
       && (!/\p{Script=Latin}/u.test(card.romanization)
-        || !/^[\p{Script=Latin}\p{M}\p{N}\p{P}\p{Zs}]+$/u.test(card.romanization))) {
+        || !/^[\p{Script=Latin}\p{M}\p{N}\p{P}\p{Zs}\p{Sc}°+=×÷±−<>~^]+$/u.test(card.romanization))) {
       throw new Error(`${prefix}.romanization must be Latin romanization`);
     }
   };
@@ -813,10 +822,6 @@ function validatePhrasebookGroups(groups: unknown[], prefix: string): Set<string
       if (candidate.card.type !== 'word') throw new Error(`${prefix}.card.type must be "word"`);
       checkLanguage(candidate.card, `${prefix}.card`);
       assertGeneratedWordReading(candidate.card, `${prefix}.card`);
-      if ((candidate.card.lang === 'ja' || candidate.card.lang === 'zh')
-        && candidate.card.reading?.some(([base, annotation]) => annotation === null && /\p{Script=Han}/u.test(base))) {
-        throw new Error(`${prefix}.card.reading must annotate every dictionary-form Han character`);
-      }
       if (candidate.sources === undefined) missingSourceCandidates.add(`${groupIndex}:${wordIndex}`);
       for (let sourceIndex = 0; sourceIndex < (candidate.sources?.length ?? 0); sourceIndex += 1) {
         const sourcePrefix = `${prefix}.sources[${sourceIndex}]`;
@@ -948,6 +953,9 @@ export function validatePhrasebookResponse(value: unknown): PhrasebookResponse {
     }
   }
   groups.forEach((group, groupIndex) => {
+    if (group.thingsToSay.length === 0 && group.likelyExchanges.length === 0 && group.exampleConversation.length === 0) {
+      throw new Error(`response.groups[${groupIndex}] must contain at least one phrase`);
+    }
     for (const section of ['thingsToSay', 'likelyExchanges', 'exampleConversation'] as const) {
       if (group[section].length === 0 && !seenFlags.has(sectionMissing(groupIndex, section))) {
         throw new Error(`response.groups[${groupIndex}].${section} is empty without a section-missing flag`);
@@ -964,15 +972,20 @@ export function validateContextResult(value: unknown): ContextResponse {
   if (!Array.isArray(response.questions) || response.questions.length < 1 || response.questions.length > 5) {
     throw new Error('response.questions must contain 1 to 5 questions');
   }
+  const seenQuestionLabels = new Set<string>();
   response.questions.forEach((entry, index) => {
     const prefix = `response.questions[${index}]`;
     const question = objectValue(entry, prefix);
     assertExactFields(question, ['label', 'options'], prefix);
-    requiredString(question.label, `${prefix}.label`, MAX_CONTENT_STRING);
+    const label = requiredString(question.label, `${prefix}.label`, 200).trim();
+    if (seenQuestionLabels.has(label)) {
+      throw new Error(`${prefix}.label duplicates an earlier question`);
+    }
+    seenQuestionLabels.add(label);
     if (!Array.isArray(question.options) || question.options.length < 2 || question.options.length > 5) {
       throw new Error(`${prefix}.options must contain 2 to 5 options`);
     }
-    question.options.forEach((option, optionIndex) => requiredString(option, `${prefix}.options[${optionIndex}]`, MAX_CONTENT_STRING));
+    question.options.forEach((option, optionIndex) => requiredString(option, `${prefix}.options[${optionIndex}]`, 500));
   });
   if (!Array.isArray(response.checklist) || response.checklist.length < 1 || response.checklist.length > PHRASEBOOK_MAX_TOPICS) {
     throw new Error(`response.checklist must contain 1 to ${PHRASEBOOK_MAX_TOPICS} topics`);
@@ -1011,16 +1024,18 @@ export function validateStampSubjects(value: unknown, prefix = 'stamps'): StampS
 
 export function validateContextArtwork(value: unknown, prefix = 'artwork'): ContextArtwork {
   const artwork = objectValue(value, prefix);
-  assertExactFields(artwork, ['color', 'stamps'], prefix);
+  assertExactFields(artwork, ['color', 'stamps', 'token'], prefix);
   enumValue(artwork.color, ARTWORK_COLORS, `${prefix}.color`);
   validateStampSubjects(artwork.stamps, `${prefix}.stamps`);
+  optionalString(artwork, 'token', prefix, 128);
   return value as ContextArtwork;
 }
 
 export function validatePhrasebookImageRequest(value: unknown): PhrasebookImageRequest {
   const request = objectValue(value, 'request');
-  assertExactFields(request, ['stamps'], 'request');
+  assertExactFields(request, ['stamps', 'token'], 'request');
   validateStampSubjects(request.stamps, 'request.stamps');
+  optionalString(request, 'token', 'request', 128);
   return value as PhrasebookImageRequest;
 }
 
@@ -1144,7 +1159,8 @@ export function validateBreakdownRequest(value: unknown): BreakdownRequest {
   if (request.schemaVersion !== SCHEMA_VERSION) {
     throw new Error(`request.schemaVersion must be ${SCHEMA_VERSION}`);
   }
-  validatePhraseSource(request.source, 'request.source');
+  const source = validatePhraseSource(request.source, 'request.source');
+  assertMeaningful(source.snapshot.text, 'request.source.snapshot.text');
   if (Object.hasOwn(request, 'context')) {
     const context = objectValue(request.context, 'request.context');
     assertExactFields(context, ['generation', 'groupTitle', 'speaker'], 'request.context');
@@ -1204,6 +1220,9 @@ function validateBreakdownExamples(value: unknown, lang: Lang, prefix: string): 
     requiredString(example.translation, `${examplePrefix}.translation`, MAX_EXAMPLE_TRANSLATION);
     if (Object.hasOwn(example, 'reading') !== (lang === 'ja' || lang === 'zh')) {
       throw new Error(`${examplePrefix}.reading is required for ja and zh and not allowed otherwise`);
+    }
+    if (lang === 'ja' || lang === 'zh') {
+      assertHanAnnotated(example.reading as ReadingToken[], `${examplePrefix}.reading`, 'example');
     }
     if (texts.has(example.text)) throw new Error(`${examplePrefix}.text duplicates an earlier example`);
     texts.add(example.text);

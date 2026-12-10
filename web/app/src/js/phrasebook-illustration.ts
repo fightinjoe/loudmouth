@@ -12,7 +12,7 @@ export interface IllustrationTask {
 
 /** One seed-based stamp sheet request, owned by its context until an atomic text commit binds it. */
 export function createIllustrationTask(
-  { color, stamps }: ContextArtwork,
+  { color, stamps, token }: ContextArtwork,
   onUpdated: (deckId: string, illustration: DeckIllustration) => void,
 ): IllustrationTask {
   const requestId = uuid();
@@ -35,7 +35,7 @@ export function createIllustrationTask(
     } catch { /* Keep the last durable deck state when local storage is unavailable. */ }
   }
 
-  void generatePhrasebookImage({ stamps, signal: controller.signal }).then(
+  void generatePhrasebookImage({ stamps, ...(token ? { token } : {}), signal: controller.signal }).then(
     ({ artwork }) => {
       if (cancelled) return;
       illustration = { ...request, state: 'ready', artwork };

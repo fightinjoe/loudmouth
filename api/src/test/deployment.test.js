@@ -48,7 +48,22 @@ test('an origin policy that approves any origin fails', async () => {
 });
 
 test('a Cloud Run service reachable without invoker IAM fails', async () => {
-  assert.deepEqual(failures(await run({ directStatus: 200 })), ['POST to the Cloud Run URL with a forged gateway identity is refused']);
+  assert.deepEqual(failures(await run({ directStatus: 200 })), [
+    'POST to the Cloud Run URL with a forged gateway identity is refused',
+    'OPTIONS to the Cloud Run URL without invoker IAM is refused',
+  ]);
+  const publicApp = async (url, init) => {
+    if (url.startsWith(CLOUD_RUN)) {
+      return init.method === 'OPTIONS'
+        ? new Response(null, { status: 204, headers: { 'Access-Control-Allow-Origin': ORIGIN } })
+        : new Response(JSON.stringify({ code: 'AUTH_REQUIRED' }), { status: 401, headers: { 'Access-Control-Allow-Origin': ORIGIN } });
+    }
+    return environment()(url, init);
+  };
+  assert.deepEqual(failures(await httpChecks({ gatewayUrl: GATEWAY, cloudRunUrl: CLOUD_RUN, origins: [ORIGIN], fetch: publicApp })), [
+    'POST to the Cloud Run URL with a forged gateway identity is refused',
+    'OPTIONS to the Cloud Run URL without invoker IAM is refused',
+  ]);
 });
 
 test('an unreachable environment fails its checks instead of throwing', async () => {

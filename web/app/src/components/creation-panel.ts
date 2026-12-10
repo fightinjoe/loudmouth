@@ -413,6 +413,7 @@ export function openCreationPanel(
     state.error = null;
     if (topic === state.contextSeed) {
       state.questionIndex = 0;
+      if (state.phrasebookRequest?.outcome.status === "error") invalidatePhrasebook();
       showQuestionsOrChecklist();
       return;
     }
@@ -771,7 +772,7 @@ export function openCreationPanel(
         void initializeLanguage();
         return;
       }
-      state.step = state.questions.length > 0 ? state.resumeStep : "topic";
+      state.step = state.checklist.length > 0 && state.resumeStep !== "topic" ? state.resumeStep : "topic";
       state.error = null;
       state.retryAllowedAt = null;
       if (state.step === "checklist") {

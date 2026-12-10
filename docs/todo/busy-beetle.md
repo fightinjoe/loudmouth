@@ -12,14 +12,15 @@ The launch after Antsy Aphid, which ships the web app to the owner's trusted tes
 
 | Section | Open | In progress | Blocked | Done |
 |---|---|---|---|---|
-| Client › Web | 1 | 0 | 0 | 0 |
+| Client › Web | 2 | 0 | 0 | 0 |
 | Client › iOS | 10 | 7 | 0 | 2 |
 | API + Server | 4 | 0 | 0 | 0 |
 | API + Server › Hardening | 3 | 0 | 0 | 0 |
+| API + Server › Post-launch review | 3 | 0 | 0 | 0 |
 | Product + legal › Business model and positioning | 6 | 0 | 0 | 8 |
 | Product + legal › Store listings | 3 | 0 | 0 | 0 |
 | Product + legal › Sensitive contexts | 1 | 0 | 0 | 0 |
-| **Total** | **28** | **7** | **0** | **10** |
+| **Total** | **32** | **7** | **0** | **10** |
 
 ## Client
 
@@ -27,6 +28,7 @@ The launch after Antsy Aphid, which ships the web app to the owner's trusted tes
 
 | Date | Status | Description | Details |
 |---|---|---|---|
+| 2026-12-10 | open | Create 192x192 and 512x512 PNG app icons and apple-touch-icon for PWA installability and iOS Home Screen | [details](busy-beetle/pwa-png-icons.md) |
 | 2026-12-06 | open | Remove JSON export and import from the web app: the phrasebook Export JSON action, card-batch import and full-library backup and restore | [details](busy-beetle/remove-json-export-import.md) |
 
 ### iOS
@@ -69,6 +71,14 @@ The launch after Antsy Aphid, which ships the web app to the owner's trusted tes
 | 2026-11-12 | open | Dashboards for request outcomes by failure level, latency per route and provider spend | [details](busy-beetle/public-launch-hardening.md) |
 | 2026-11-12 | open | Load and abuse test against staging shows quotas and spend limits holding | [details](busy-beetle/public-launch-hardening.md) |
 | 2026-11-12 | open | Resist abuse of free-text inputs such as image prompts | [details](busy-beetle/public-launch-hardening.md) |
+
+### Post-launch review
+
+| Date | Status | Description | Details |
+|---|---|---|---|
+| 2026-12-10 | open | Review the 45-second credential hang grace-reset window (CREDENTIAL_HANG_RESET_MS in web/app/src/js/api-identity.ts) against observed auth/reCAPTCHA stall rates after public launch | [details](busy-beetle/post-launch-review.md) |
+| 2026-12-10 | open | Review App Check replay protection ({ consume: true }) and Firebase Auth signup quotas against observed abuse after public launch | [details](busy-beetle/post-launch-review.md) |
+| 2026-12-10 | open | Re-evaluate Cloud Run --max-instances (2 staging, 4 production) and the 10s request body read timeout once meaningful public-launch traffic exists | [details](busy-beetle/post-launch-review.md) |
 
 ## Launch
 

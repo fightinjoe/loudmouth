@@ -93,6 +93,7 @@ const navPane = {
     const errorMessage = rootEl.querySelector<HTMLElement>('[data-region="nav-error"]');
     let disposed = false;
     let inflight = 0;
+    let navRequest = 0;
     const showError = (error:unknown):void => {
       if (disposed) return;
       if (errorMessage) errorMessage.textContent = error instanceof Error ? error.message : String(error);
@@ -132,29 +133,32 @@ const navPane = {
     delegate.register('nav/open-deck',async (_event,element)=>{
       const id = element.dataset.deckId;
       if (!id) return;
+      const token = ++navRequest;
       try {
         await updateDeckAccessTime(id);
-        if (disposed) return;
+        if (disposed || token !== navRequest) return;
         ui.transition('content/select-deck',{id});
         ui.transition('shell/close');
-      } catch(error) { showError(error); }
+      } catch(error) { if (token === navRequest) showError(error); }
     });
     delegate.register('nav/browse-lang',async (_event,element)=>{
       const lang = element.dataset.lang;
       if (!isContentLanguage(lang)) return;
+      const token = ++navRequest;
       try {
         const browse = await loadLangBrowse(lang);
-        if (disposed) return;
+        if (disposed || token !== navRequest) return;
         ui.transition('content/browse',browse);
         ui.transition('shell/close');
-      } catch(error) { showError(error); }
+      } catch(error) { if (token === navRequest) showError(error); }
     });
-    delegate.register('nav/open-new-phrasebook',()=>ui.transition('action/open',{kind:'creation',payload:{}}));
+    delegate.register('nav/open-new-phrasebook',()=>{ ++navRequest; ui.transition('action/open',{kind:'creation',payload:{}}); });
     delegate.register('nav/retry',()=>ui.transition('nav/reload'));
     ui.transition('nav/reload');
     return ()=>{
       disposed = true;
       ++inflight;
+      ++navRequest;
       unsubItems();unsubReload();unsubShell();
       rootEl.removeEventListener('keydown',keyboardShelf);
       rootEl.removeEventListener('error',handleBookImageError,true);

@@ -11,6 +11,7 @@ const { parseRouteInput, buildWorkPlan } = require('./protection/policy');
 const { createLedger } = require('./protection/ledger');
 const { runWithWork, wrapRegistry, trackedFetch } = require('./protection/work');
 const { BODY_LIMITS, readJsonBody } = require('./protection/body');
+const { verifyArtworkToken } = require('./phrasebook-image/token');
 const log = require('./log');
 
 getBackendName();
@@ -24,8 +25,7 @@ const HANDLERS = {
 };
 
 // Holds a handler's response until the reservation is settled. With request-based CPU, Cloud Run
-// throttles the CPU once the response is sent, and the Functions Framework exits at once on SIGTERM,
-// so settlement after the response could stall or be lost.
+// throttles the CPU once the response is sent, so settlement after the response could stall or be lost.
 // The first response wins, as on a real response; headers still go straight to `res`.
 function holdResponse(res) {
   const original = { json: res.json, send: res.send };
@@ -52,7 +52,8 @@ function createTranslate(dependencies = {}) {
   // Cloud Run's trace ID ties these events to the platform request log; local requests get a fresh UUID.
   // `X-Request-Id` gives the caller the same ID, so a reported failure leads to its events.
   return (req, res) => {
-    const requestId = header(req, 'X-Cloud-Trace-Context').split('/')[0] || randomUUID();
+    const traceId = header(req, 'X-Cloud-Trace-Context').split('/')[0];
+    const requestId = /^[0-9a-f]{32}$/i.test(traceId) ? traceId : randomUUID();
     res.setHeader('X-Request-Id', requestId);
     return log.withRequest({ requestId }, () => translate(req, res));
   };
@@ -85,9 +86,14 @@ function createTranslate(dependencies = {}) {
       const parsed = parseRouteInput(path, req.body);
       // The parser's message can quote the input, so it travels only as the cause, which only the development sink reads.
       if (parsed.error) throw Object.assign(failure(400, 'INVALID_REQUEST', 'Invalid request input.'), { cause: new Error(parsed.error) });
+      if (path === '/phrasebook-image'
+        && (config.mode === 'staging' || config.mode === 'production' || parsed.value.token !== undefined)
+        && !verifyArtworkToken(parsed.value.token, parsed.value.stamps)) {
+        throw failure(400, 'INVALID_REQUEST', 'Invalid or expired artwork plan.');
+      }
       const workPlan = (dependencies.buildWorkPlan || buildWorkPlan)(path, parsed.value);
       if (controller.signal.aborted) return;
-      activeLedger = dependencies.ledger || (ledger ||= createLedger({ db: getFirestore(firebaseApp(config)), projectId: config.projectId }));
+      activeLedger = dependencies.ledger || (ledger ||= createLedger({ db: getFirestore(firebaseApp(config)), projectId: config.projectId, logger: entry => log.info(entry) }));
       reservation = await activeLedger.reserve({ uid: identity.uid, path, workPlan, now: Date.now() });
       response = holdResponse(res);
       emit({ event: 'admission_outcome', route, outcome: 'accepted', platform: identity.platform, durationMs: Date.now() - startedAt });
@@ -114,7 +120,7 @@ function createTranslate(dependencies = {}) {
         // Close rather than drain a body that was refused before it was fully received.
         if (req.complete === false) res.setHeader('Connection', 'close');
         if (retryAfterSeconds) res.setHeader('Retry-After', String(retryAfterSeconds));
-        const messages = { 400: 'Invalid request input.', 401: 'A verified session is required.', 403: 'App or origin verification failed.', 413: 'Request body is too large.', 415: 'UTF-8 JSON without content encoding is required.', 429: 'Generation allowance is temporarily unavailable.', 502: 'Generation could not complete.', 503: 'Generation is paused or temporarily unavailable.' };
+        const messages = { 400: 'Invalid request input.', 401: 'A verified session is required.', 403: 'App or origin verification failed.', 408: 'Request body timed out.', 413: 'Request body is too large.', 415: 'UTF-8 JSON without content encoding is required.', 429: 'Generation allowance is temporarily unavailable.', 502: 'Generation could not complete.', 503: 'Generation is paused or temporarily unavailable.' };
         res.status(status).json({ error: messages[status] || 'Generation could not complete.', code, ...(retryAfterSeconds ? { retryAfterSeconds } : {}) });
       }
     } finally {

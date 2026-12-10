@@ -6,7 +6,7 @@ import { LONG_TITLE } from '../support/fixtures';
 
 const meta = {
   title: 'Components/Settings', tags: ['autodocs'], argTypes: {},
-  parameters: { docs: { description: { component: 'src/components/deck-settings.ts · openDeckSettings, mounted through the real action owner. All operations use the sandbox Dexie database. Current labels, mode/order/reading cycles, native rename/confirmation, export replacement and deletion are unchanged. The default uses real native dialogs; named scripted variants replace browser APIs only in this iframe and restore descriptors on teardown. Existing persistence errors have no inline error UI; action sheets lack details-style Escape/focus trapping.' } } },
+  parameters: { docs: { description: { component: 'src/components/deck-settings.ts · openDeckSettings, mounted through the real action owner. All operations use the sandbox Dexie database. Current labels, order/reading cycles, native rename/confirmation, export replacement and deletion are tested here. The default uses real native dialogs; named scripted variants replace browser APIs only in this iframe and restore descriptors on teardown.' } } },
 } satisfies Meta;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -36,12 +36,8 @@ function unchangedRename(answer: string | null): Story {
 }
 export const RenameCancelled: Story = unchangedRename(null);
 export const RenameBlank: Story = unchangedRename('   ');
-export const ModeOrderReadingCycles: Story = { ...settings(), play: async () => {
+export const OrderReadingCycles: Story = { ...settings(), play: async () => {
   const { root, data } = getScenario();
-  for (const mode of ['review', 'reverse', 'study']) {
-    await userEvent.click(root.querySelector('#ds-mode-row')!);
-    await waitFor(async () => expect((await db.decks.get(data.deck!.id))!.mode).toBe(mode));
-  }
   for (const order of ['random', 'reverse', 'default']) {
     await userEvent.click(root.querySelector('#ds-order-row')!);
     await waitFor(async () => expect((await db.decks.get(data.deck!.id))!.order).toBe(order));

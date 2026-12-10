@@ -208,7 +208,7 @@ export function setAttrSafe(
 
 /** Rebuilds a list region unless a gesture currently owns that region. */
 export function setListHTMLSafe(element: HTMLElement, html: string): boolean {
-  if (element.dataset.dragging !== undefined) return false;
+  if (element.dataset.dragging !== undefined || element.querySelector("[data-dragging]")) return false;
   element.innerHTML = html;
   return true;
 }

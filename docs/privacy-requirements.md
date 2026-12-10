@@ -3,7 +3,7 @@ kind: rules
 status: current
 summary: "US privacy requirements for HatchPhrase: federal law, state laws (health data, comprehensive privacy, wiretap, app store age laws), Apple and Google rules, which identifiers reach which parties, what applies now and the questions for counsel. Researched 2026-12-08; not legal advice."
 sources: [api/src/llms/openrouter.js, api/src/llms/genai.js, api/src/phrasebook-image/index.js, api/src/protection/ledger.js, web/app/src/js/api-identity.ts]
-verified: 2026-12-09
+verified: 2026-12-10
 ---
 
 # US privacy requirements
@@ -22,7 +22,7 @@ Checked against the code on 2026-12-08. The AI providers receive prompt text onl
 
 | Party | Receives | Kept |
 |---|---|---|
-| Google (Firebase Auth, reCAPTCHA Enterprise), from the browser | Anonymous sign-in, reCAPTCHA device and behavior signals, the user's IP address | Firebase keeps each anonymous user record until HatchPhrase deletes it; a daily deletion after 30 days unused is built, not yet provisioned ([anonymous user cleanup](api/environment-setup.md#anonymous-user-cleanup)) |
+| Google (Firebase Hosting, Firebase Auth, reCAPTCHA Enterprise), from the browser | Page requests (IP address), anonymous sign-in, reCAPTCHA device and behavior signals and `_GRECAPTCHA` cookie, the user's IP address | Firebase Hosting keeps IP addresses a few months; Firebase Auth keeps IP addresses a few weeks and each anonymous user record until HatchPhrase deletes it (a daily deletion after 30 days unused is built, not yet provisioned, [anonymous user cleanup](api/environment-setup.md#anonymous-user-cleanup)); reCAPTCHA processes data under the Cloud Data Processing Addendum ([provider data terms](provider-data-terms.md)) |
 | HatchPhrase API (API Gateway, Cloud Run) | The learner's text, the Firebase ID token, the App Check token, the user's IP address | The admission ledger keeps `sha256(projectId, uid)` and cost state for about 35 days after each window; logs keep no text. Cloud Run request logs keep the IP address for 30 days ([privacy record](todo/antsy-aphid/privacy.md#facts-behind-the-policy), fact 10) |
 | OpenRouter (DeepSeek hosts, cover artwork on Vertex AI) and Vertex AI | Prompt text only, sent from Cloud Run with the server's key (`callDeepSeek`, `performPhrasebookImage`, `callGenAIModel`) | DeepSeek hosts keep nothing (`zdr: true`); Vertex AI, directly and for covers, may keep prompts it flags for up to 90 days; no training ([provider data terms](provider-data-terms.md)) |
 | The learner's device | The library, including the seed, answers and every generated phrasebook, and the breakdown cache | Until the learner deletes it or the browser evicts it |
@@ -121,7 +121,7 @@ None is known to fit an app that calls third-party models to make phrasebooks (u
 - **Apple App Privacy details** (primary): "collect" means sending data off the device and keeping it readable longer than needed to serve the request in real time. A token or an IP address sent on a request and not kept need not be declared. Data kept by third-party partners counts, so provider retention decides what HatchPhrase declares. Data kept only on the device is not collected.
 - **Apple privacy manifests** (unchecked): the app and its SDKs need `PrivacyInfo.xcprivacy` files.
 - **Google Play** (unchecked): a privacy policy for every app, the Data safety form including SDK data, an in-app way to report offensive AI-generated content, and account deletion with a web link for apps with accounts.
-- **Google service terms** (unchecked): reCAPTCHA terms require telling users that reCAPTCHA is used, usually with links to Google's privacy policy and terms; Firebase and Google API terms require an accurate privacy policy.
+- **Google service terms** (primary for reCAPTCHA; unchecked for Firebase/Google API): since 2026-04-02 Google removed its Privacy Policy and Terms references from the reCAPTCHA badge and recommends customers remove them from their sites; hiding the badge still requires saying "This site is protected by reCAPTCHA" ([provider data terms](provider-data-terms.md#recaptcha-enterprise)). Firebase and Google API terms require an accurate privacy policy.
 
 ## Storing generated content on a server
 

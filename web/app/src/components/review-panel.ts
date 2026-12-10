@@ -1,7 +1,7 @@
 import type { Lang, Phrase, Word } from "@catchphrase/card-schema";
 import { openBottomSheet } from "./bottom-sheet";
 import type { BottomSheetClose, BottomSheetHandle } from "./bottom-sheet";
-import { speak, ttsText } from "../js/tts";
+import { cancel as cancelSpeech, speak, ttsText } from "../js/tts";
 import { applyCardOrder } from "../js/db";
 import type { Deck, LibraryEntry } from "../js/library-types";
 import { renderRuby } from "./card";
@@ -63,6 +63,7 @@ export function openReviewPanel(
     onClose: onDismiss,
     onDispose: () => {
       disposed = true;
+      cancelSpeech();
       stopBinding();
     },
     onMount: (panel, _scrim, close) => {
@@ -112,6 +113,7 @@ export function openReviewPanel(
     panel
       .querySelector<HTMLElement>('[data-action="review/toggle-direction"]')
       ?.addEventListener("click", () => {
+        cancelSpeech();
         state.reversed = !state.reversed;
         state.revealed = false;
         rerender();
@@ -142,6 +144,7 @@ export function openReviewPanel(
       (direction) => {
         const next = state.index + (direction === "left" ? 1 : -1);
         if (next < 0 || next >= ordered.length) return;
+        cancelSpeech();
         state.index = next;
         state.revealed = false;
         rerender(direction);

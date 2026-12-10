@@ -22,7 +22,7 @@ import {
   type TabKey,
 } from "../js/phrasebook-tabs";
 import { setAttrSafe, setListHTMLSafe } from "../js/uiState";
-import { speakAll, ttsText } from "../js/tts";
+import { cancel as cancelSpeech, speakAll, ttsText } from "../js/tts";
 import { icon } from "../components/icon";
 import { registerCardActions } from "./content-pane-actions";
 import { wireContentGestures } from "./content-pane-gestures";
@@ -449,6 +449,7 @@ const contentPane = {
         const hero = region("deck-hero");
         if (hero) hero.innerHTML = renderIllustration(next.deck.illustration);
       } else if (browseChanged || (deckChanged && !samePhrasebook)) {
+        cancelSpeech();
         const top = next.deckId === previous.deckId ? region("textbook-reader")?.scrollTop ?? 0 : 0;
         meatEl.innerHTML = next.browse
           ? renderBrowseBody(next.browse)
@@ -490,8 +491,6 @@ const contentPane = {
       setAttrSafe(rootEl, "editMode", next.editMode ? "" : null);
       setAttrSafe(handleEl, "reading", region("textbook-reader") ? "" : null);
       setAttrSafe(rootEl, "empty", next.browse || next.deck ? null : "");
-      if (next.deck?.mode) stageEl.dataset.deckMode = next.deck.mode;
-      else delete stageEl.dataset.deckMode;
     });
 
     let inflight = 0;
@@ -499,7 +498,9 @@ const contentPane = {
       if (next.deckId === previous.deckId && next.reload === previous.reload) return;
       const stamp = ++inflight;
       void loadDeckData(next.deckId).then((data) => {
-        if (stamp === inflight) ui.transition("content/loaded", data);
+        if (stamp !== inflight) return;
+        ui.transition("content/loaded", data);
+        if (!data.deck && next.deckId) ui.transition("content/select-deck", { id: null });
       }).catch((error: unknown) => {
         if (stamp === inflight) showInlineError(errorMessage(error));
       });
@@ -642,13 +643,16 @@ const contentPane = {
       });
     });
 
-    delegate.register("content/browse-back", () => ui.transition("content/browse-back"));
+    delegate.register("content/browse-back", () => {
+      ui.transition("content/browse-back");
+      ui.transition("shell/open");
+    });
 
     delegate.register("content/browse-select", (_event, element) => {
       const id = element.dataset.deckId;
       if (!id) return;
       // Language collections are virtual and have no persisted deck to timestamp.
-      if (!id.startsWith("lang:")) void updateDeckAccessTime(id);
+      if (!id.startsWith("lang:")) void updateDeckAccessTime(id).catch(() => {});
       ui.transition("content/select-deck", { id });
     });
 

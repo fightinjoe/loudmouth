@@ -8,6 +8,7 @@ import contentPane from './content-pane';
 import actionPane from './action-pane';
 import detailsPane from './details-pane';
 import * as db from '../js/db';
+import { cancel as cancelSpeech } from '../js/tts';
 
 export interface ShellSlice { exposed: 'foreground' | 'background' }
 const shellTransitions: AppTransitions = {
@@ -54,7 +55,10 @@ export function mountApp(appEl: HTMLElement, params: Record<string,string> = {})
   ui.registerTransitions(detailsPane.transitions);
   const unsubscribeShell = ui.subscribe('shell', next => setAttrSafe(appEl, 'shell', next.exposed));
   const unsubscribeContent = ui.subscribe('content', (next,prev) => {
-    if (next.deckId && next.deckId !== prev.deckId) setLastDeckId(next.deckId);
+    if (next.deckId !== prev.deckId) setLastDeckId(next.deckId);
+    if (!next.deckId && prev.deckId && !next.browse && ui.get('shell').exposed !== 'background') {
+      ui.transition('shell/open');
+    }
   });
   const navEl = appEl.querySelector<HTMLElement>('#nav-pane');
   const contentEl = appEl.querySelector<HTMLElement>('#content-pane');
@@ -76,6 +80,7 @@ export function mountApp(appEl: HTMLElement, params: Record<string,string> = {})
     dispose() {
       if (disposed) return;
       disposed = true;
+      cancelSpeech();
       for (const cleanup of cleanups) cleanup();
       unsubscribeShell();
       unsubscribeContent();
@@ -89,7 +94,6 @@ export function mountApp(appEl: HTMLElement, params: Record<string,string> = {})
         mounts.delete(appEl);
         delete appEl.dataset.shell;
         delete appEl.dataset.actionState;
-        delete appEl.dataset.deckMode;
       }
     },
   };

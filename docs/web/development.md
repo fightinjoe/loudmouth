@@ -3,7 +3,7 @@ kind: guide
 status: current
 summary: Web app development — setup, local API, build, library test data, Storybook, deployment, and the module map.
 sources: [.nvmrc, web/app/package.json, web/app/vite.config.js, web/app/firebase.json, web/app/.env.local.example, web/app/src/js/api-config.ts, web/app/src/panes, web/app/src/components, web/app/src/stories/support]
-verified: 2026-12-09
+verified: 2026-12-10
 ---
 
 # Web app development
@@ -123,7 +123,7 @@ Storybook uses `.storybook/vite.config.ts`, not the app's PWA build configuratio
 
 ## Deployment
 
-- **Web:** each environment's web is served by Firebase Hosting in that environment's project: `https://daw-loudmouth-staging.web.app` and `https://daw-loudmouth-production.web.app`. The [release script](../api/deployment.md#releasing) builds it with the environment's five Firebase inputs from its operator settings file and the gateway as `VITE_API_URL`, publishes `web/app/dist` with `web/app/firebase.json` (hashed `assets/` cached for a year; `index.html`, the service worker, the manifest and `release.json` revalidated on every load), and checks that `release.json` reports the released commit. `releaseMarker` in `web/app/vite.config.js` writes that file from `RELEASE_COMMIT`, or `git` for other builds. A local build is `npm ci` and `npm run build` in `web/app/`; supply the six registered [online generation inputs](#online-generation-configuration) to its environment first, since Vite embeds these public values at build time. Production still runs the earlier Vercel build at `https://loudmouth-gilt.vercel.app` until its first release to Firebase Hosting ([production state](../api/deployment.md#production)).
+- **Web:** each environment's web is served by Firebase Hosting in that environment's project: `https://daw-loudmouth-staging.web.app` and `https://daw-loudmouth-production.web.app` ([production state](../api/deployment.md#production)). The [release script](../api/deployment.md#releasing) builds it with the environment's five Firebase inputs from its operator settings file and the gateway as `VITE_API_URL`, publishes `web/app/dist` with `web/app/firebase.json` (hashed `assets/` cached for a year; `index.html`, the service worker, the manifest and `release.json` revalidated on every load), and checks that `release.json` reports the released commit. `releaseMarker` in `web/app/vite.config.js` writes that file from `RELEASE_COMMIT`, or `git` for other builds. A local build is `npm ci` and `npm run build` in `web/app/`; supply the six registered [online generation inputs](#online-generation-configuration) to its environment first, since Vite embeds these public values at build time.
 - **API via `api/deploy.sh`:** the release script runs it from `api/`. No manual local compilation is required. Google's Node buildpack runs the `gcp-build` hook in `api/src/package.json`, compiling `schema/dist/` before pruning development dependencies. Do not disable this hook with an empty `GOOGLE_NODE_RUN_SCRIPTS`. See [API deployment](../api/deployment.md) for credentials and configuration.
 - **Custom API deployment:** run `npm ci && npm run schema:build` in `api/src/` during the build stage and include `schema/dist/` in the deployed artifact. Compile before pruning development dependencies. `npm start` or any other direct Node startup bypasses `predev` and requires this compiled output; production startup deliberately does not require the TypeScript compiler.
 
@@ -154,7 +154,7 @@ To test PWA installability ("Add to Home Screen"):
 | File | Responsibility |
 |------|---------------|
 | `app.ts` | Shell markup, state registration, pane mounting, last-opened phrasebook |
-| `nav-pane.ts` | Illustrated welcome, seeded creation ideas, complete library shelves, language browsing |
+| `nav-pane.ts` | Illustrated welcome, complete library shelves, language browsing |
 | `content-pane.ts` | Phrasebook page/browse state, active tab, header collapse, tab-pinned scroll, section collapse, In context, keyed reconciliation of tabs/pages/sections, reorder mode, pane coordination |
 | `content-pane-load.ts` | Load stored and language-wide content |
 | `content-pane-render.ts` | Phrasebook page markup (title layer, illustration, tab bar, category pages and sections, Starred page with Review) and language-browse lists |

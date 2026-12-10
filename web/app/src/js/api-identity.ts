@@ -8,11 +8,15 @@ type Identity = {
   appCheckToken: (forceRefresh: boolean) => Promise<string>;
 };
 type Credentials = { identityToken: string; appCheckToken: string };
+/** Grace window before resetting an unsettled credential/init promise that never settled. */
+export const CREDENTIAL_HANG_RESET_MS = 45_000;
 let initialization: Promise<Identity> | undefined;
+let initializationStartedAt = 0;
+let initializationResolved = false;
 let acquisition: Promise<Credentials> | undefined;
+let acquisitionStartedAt = 0;
 let refreshNext = false;
 let appCheckInstance: AppCheck | undefined;
-
 async function initializeIdentity(): Promise<Identity> {
   const { identity } = getApiConfiguration(import.meta.env, import.meta.env.PROD);
   if (!identity) throw new Error('This configuration sends no credentials.');
@@ -59,12 +63,25 @@ async function identityToken({ auth, signIn }: Identity, forceRefresh: boolean):
 }
 
 function credentials(): Promise<Credentials> {
+  const now = Date.now();
+  if (acquisition && now - acquisitionStartedAt >= CREDENTIAL_HANG_RESET_MS) {
+    acquisition = undefined;
+    if (initialization && !initializationResolved && now - initializationStartedAt >= CREDENTIAL_HANG_RESET_MS) {
+      initialization = undefined;
+    }
+  }
   if (acquisition) return acquisition;
   if (!initialization) {
-    initialization = initializeIdentity().catch(error => {
-      initialization = undefined;
+    initializationStartedAt = now;
+    initializationResolved = false;
+    const init = initializeIdentity().then(identity => {
+      if (initialization === init) initializationResolved = true;
+      return identity;
+    }, error => {
+      if (initialization === init) initialization = undefined;
       throw error;
     });
+    initialization = init;
   }
   const forceRefresh = refreshNext;
   refreshNext = false;
@@ -75,6 +92,7 @@ function credentials(): Promise<Credentials> {
     return { identityToken: token, appCheckToken: appCheck };
   });
   acquisition = pending;
+  acquisitionStartedAt = now;
   // Clearing only our own promise prevents late completion from overwriting newer state.
   void pending.then(() => {
     if (acquisition === pending) acquisition = undefined;
@@ -83,7 +101,6 @@ function credentials(): Promise<Credentials> {
   });
   return pending;
 }
-
 export function invalidateApiCredentials(): void {
   // SDK-persisted anonymous identity is never replaced to evade a quota or rejection;
   // only Firebase removing the user leads to a new one (identityToken).

@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const sharp = require('sharp');
 const { performPhrasebookImage, handlePhrasebookImage, parsePhrasebookImageRequest } = require('../phrasebook-image');
+const { signArtworkToken, verifyArtworkToken } = require('../phrasebook-image/token');
 const { validatePhrasebookImageResponse } = require('../schema');
 
 const stamps = [
@@ -107,11 +108,23 @@ test('asks the pinned image model for one 16:9 sheet drawn from the planned stam
   assert.equal(body.model, 'google/gemini-3.1-flash-lite-image');
   assert.deepEqual(body.modalities, ['image', 'text']);
   assert.deepEqual(body.image_config, { aspect_ratio: '16:9' });
-  assert.deepEqual(body.provider, { only: ['google-vertex'], allow_fallbacks: false });
+  assert.equal(body.max_tokens, 2048);
+  assert.deepEqual(body.reasoning, { effort: 'minimal' });
+  assert.deepEqual(body.provider, { only: ['google-vertex/global'], allow_fallbacks: false, data_collection: 'deny', max_price: { prompt: 0.25, completion: 1.5 } });
   const prompt = body.messages[0].content;
   assert.match(prompt, /1\. large: a surfboard\n/);
   assert.match(prompt, /2\. large: a scarlet macaw \(ACCENT: the macaw's feathers\)/);
   assert.match(prompt, /Bottom row, left to right:\n5\. large: a sloth on a branch/);
+});
+
+test('artwork HMAC tokens verify matching stamps and reject tampering or expiry', () => {
+  const now = Date.UTC(2026, 11, 10, 12, 0, 0);
+  const token = signArtworkToken(stamps, { now });
+  assert.equal(verifyArtworkToken(token, stamps, { now: now + 60_000 }), true);
+  assert.equal(verifyArtworkToken(token, stamps, { now: now + 16 * 60_000 }), false);
+  const tampered = stamps.map((s, i) => (i === 0 ? { ...s, subject: 'a different stamp' } : s));
+  assert.equal(verifyArtworkToken(token, tampered, { now: now + 1000 }), false);
+  assert.equal(verifyArtworkToken('invalid', stamps, { now }), false);
 });
 
 test('cuts the sheet into a sprite of eight stamps with a valid, seeded layout', async () => {

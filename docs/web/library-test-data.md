@@ -3,7 +3,7 @@ kind: guide
 status: current
 summary: "Library test data for the web app: the library compatibility test and its frozen fixtures, and the development-only test libraries loaded with ?devLibrary=<name>, both in the library snapshot format."
 sources: [web/app/src/js/library-snapshot.ts, web/app/src/js/dev-library.ts, web/app/src/js/main.ts, web/app/src/__tests__/library-compat.test.js, web/app/src/__tests__/library-compat/fixture.js, web/app/src/__tests__/library-compat/capture.fixture.js, web/app/vitest.library-fixture.config.js, web/app/package.json]
-verified: 2026-12-09
+verified: 2026-12-10
 ---
 
 # Library test data
@@ -12,7 +12,7 @@ Two tools recreate a learner's browser storage from a file: the library compatib
 
 ## Library compatibility test
 
-A library that a learner saved must open in every later build, because the library lives only in the browser and has no server copy ([card schema](../card-schema.md#namespace-isolation-and-backup)). `src/__tests__/library-compat.test.js`, part of `npm test`, guards it. Each fixture in `src/__tests__/library-compat/fixtures/` holds the raw IndexedDB rows (the library and the breakdown cache, with their Dexie schema and version) and the `loudmouth-topic-v4.*` preferences that one frozen build wrote, plus what that build read back from them. The test recreates that storage, opens it with the current code and checks that every phrasebook, card, star, cover and preference reads back the same, that a backup of it validates and restores, that new stars, phrasebooks and deletions work, and that cached breakdowns are still served.
+A library that a learner saved must open in every later build, because the library lives only in the browser and has no server copy ([library storage and lifecycle](../library-lifecycle.md#namespace-isolation-and-backup)). `src/__tests__/library-compat.test.js`, part of `npm test`, guards it. Each fixture in `src/__tests__/library-compat/fixtures/` holds the raw IndexedDB rows (the library and the breakdown cache, with their Dexie schema and version) and the `loudmouth-topic-v4.*` preferences that one frozen build wrote, plus what that build read back from them. The test recreates that storage, opens it with the current code and checks that every phrasebook, card, star, cover and preference reads back the same, that a backup of it validates and restores, that new stars, phrasebooks and deletions work, and that cached breakdowns are still served.
 
 - **Capture a fixture** for a build whose libraries must keep opening: `npm run library-fixture:capture` at that commit. It runs `src/__tests__/library-compat/capture.fixture.js` (config `vitest.library-fixture.config.js`), which builds a representative library with the build's own storage code: Spanish and Japanese phrasebooks with every section, readings, stars, a starred Chunk, standalone and deckless imports, a reorder, a removed card, a deleted phrasebook, watercolor covers (ready and left pending) and stamp-sheet covers (ready and failed), a cached breakdown and preferences. IDs and the clock are seeded, so the same build always writes the same file. `LIBRARY_FIXTURE_LABEL` names it (default `2026-12-13`).
 - **Check a fixture** against the current build: `npm run library-fixture:check` fails when the build writes anything different from the committed fixture. Use it at the release commit of a frozen build to confirm the fixture is what that build writes.

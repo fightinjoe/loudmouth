@@ -86,6 +86,18 @@ describe('lazy protected identity', () => {
     expect(sdk.initializeApp).toHaveBeenCalledOnce();
     expect(sdk.signInAnonymously).toHaveBeenCalledOnce();
   });
+  it('resets a wedged verification promise after the 45-second grace window so retries recover', async () => {
+    vi.useFakeTimers();
+    sdk.authStateReady.mockReturnValueOnce(new Promise(() => {}));
+    const {getApiCredentials, CREDENTIAL_HANG_RESET_MS} = await import('../js/api-identity');
+    const first = expect(getApiCredentials()).rejects.toThrow(/timed out/);
+    await vi.advanceTimersByTimeAsync(15_000);
+    await first;
+    await vi.advanceTimersByTimeAsync(CREDENTIAL_HANG_RESET_MS - 15_000);
+    sdk.authStateReady.mockResolvedValueOnce(undefined);
+    await expect(getApiCredentials()).resolves.toEqual({identityToken:'id-token',appCheckToken:'check-token'});
+    expect(sdk.signInAnonymously).toHaveBeenCalledOnce();
+  });
   it('allows an explicit later action to retry failed initialization', async () => {
     sdk.signInAnonymously.mockRejectedValueOnce(new Error('private SDK error'));
     const {getApiCredentials} = await import('../js/api-identity');

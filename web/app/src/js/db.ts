@@ -661,16 +661,23 @@ async function getProvenanceByCard(
 }
 
 export async function getCards(deckId: string, store: LibraryDb = db): Promise<LibraryEntry[]> {
-  const [memberships, occurrences, groups, topicWords] = await Promise.all([
-    store.memberships.where("deckId").equals(deckId).toArray(),
-    store.occurrences.where("deckId").equals(deckId).toArray(),
-    store.groups.where("deckId").equals(deckId).toArray(),
-    store.topicWords.where("deckId").equals(deckId).toArray(),
-  ]);
-  const cardIds = [...new Set(memberships.map((membership) => membership.cardId))];
-  const records = (await store.cards.bulkGet(cardIds))
-    .filter((record): record is CardRecord => record !== undefined);
-  const sourcesByCard = await getProvenanceByCard(cardIds, store);
+  const { memberships, occurrences, groups, topicWords, records, sourcesByCard } = await store.transaction(
+    "r",
+    [store.memberships, store.occurrences, store.groups, store.topicWords, store.cards, store.provenance],
+    async () => {
+      const [memberships, occurrences, groups, topicWords] = await Promise.all([
+        store.memberships.where("deckId").equals(deckId).toArray(),
+        store.occurrences.where("deckId").equals(deckId).toArray(),
+        store.groups.where("deckId").equals(deckId).toArray(),
+        store.topicWords.where("deckId").equals(deckId).toArray(),
+      ]);
+      const cardIds = [...new Set(memberships.map((membership) => membership.cardId))];
+      const records = (await store.cards.bulkGet(cardIds))
+        .filter((record): record is CardRecord => record !== undefined);
+      const sourcesByCard = await getProvenanceByCard(cardIds, store);
+      return { memberships, occurrences, groups, topicWords, records, sourcesByCard };
+    },
+  );
   const membershipByCard = new Map(memberships.map((membership) => [membership.cardId, membership]));
   const cardById = new Map(records.map((record) => [record.id, record]));
   const groupById = new Map(groups.map((group) => [group.id, group]));

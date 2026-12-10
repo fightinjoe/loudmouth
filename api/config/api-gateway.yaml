@@ -116,7 +116,7 @@ paths:
     post:
       security:
         - firebase: []
-      summary: Generate clarifying questions, a conversation checklist, and a seed-based illustration prompt
+      summary: Generate clarifying questions, a conversation checklist, and a seed-based stamp artwork plan
       operationId: context
       consumes: [application/json]
       produces: [application/json]
@@ -140,7 +140,7 @@ paths:
                 enum: [none, basics, conversational]
       responses:
         200:
-          description: Clarifying questions, checklist, watercolor image prompt, and model usage
+          description: Clarifying questions, checklist, stamp artwork plan, and model usage
           schema:
             $ref: '#/definitions/ContextResponse'
         400:
@@ -197,7 +197,7 @@ paths:
                   maxLength: 120
       responses:
         200:
-          description: Versioned independent topic essentials, vocabulary, dialogue, and mixed-model usage
+          description: Versioned independent four-section topics and mixed-model usage
           schema:
             $ref: '#/definitions/PhrasebookResponse'
         400:
@@ -216,7 +216,7 @@ paths:
     post:
       security:
         - firebase: []
-      summary: Generate a contextual watercolor PNG
+      summary: Generate a two-ink stamp sprite and tiling layout from a /context artwork plan
       operationId: phrasebookImage
       consumes: [application/json]
       produces: [application/json]
@@ -226,30 +226,67 @@ paths:
           required: true
           schema:
             type: object
-            required: [prompt, output_format]
+            required: [stamps]
             additionalProperties: false
             properties:
-              prompt:
+              stamps:
+                type: array
+                minItems: 8
+                maxItems: 8
+                items:
+                  $ref: '#/definitions/StampSubject'
+              token:
                 type: string
                 minLength: 1
-                maxLength: 2000
-              output_format:
-                type: string
-                enum: [png]
+                maxLength: 128
       responses:
         200:
-          description: Validated PNG produced by FLUX.2 Klein 4B
+          description: Validated stamp sprite PNG and tiling layout
           schema:
             $ref: '#/definitions/PhrasebookImageResponse'
         400:
-          description: Invalid prompt, format, or extra request fields
+          description: Invalid stamp subjects or extra request fields
         502:
-          description: Missing credentials, provider failure, timeout, or unsafe image output
-
+          description: Missing credentials, provider failure, timeout, or unusable sheet output
 definitions:
+  StampSubject:
+    type: object
+    required: [subject, size]
+    additionalProperties: false
+    properties:
+      subject:
+        type: string
+        minLength: 1
+        maxLength: 120
+      size:
+        type: string
+        enum: [large, medium, small]
+      accent:
+        type: string
+        minLength: 1
+        maxLength: 60
+
+  ContextArtwork:
+    type: object
+    required: [color, stamps]
+    additionalProperties: false
+    properties:
+      color:
+        type: string
+        enum: [red, orange, yellow, green, blue, purple]
+      stamps:
+        type: array
+        minItems: 8
+        maxItems: 8
+        items:
+          $ref: '#/definitions/StampSubject'
+      token:
+        type: string
+        minLength: 1
+        maxLength: 128
   ContextResponse:
     type: object
-    required: [questions, checklist, imagePrompt, usage]
+    required: [questions, checklist, artwork, usage]
     additionalProperties: false
     properties:
       questions:
@@ -264,6 +301,7 @@ definitions:
             label:
               type: string
               minLength: 1
+              maxLength: 200
             options:
               type: array
               minItems: 2
@@ -271,6 +309,7 @@ definitions:
               items:
                 type: string
                 minLength: 1
+                maxLength: 500
       checklist:
         type: array
         minItems: 1
@@ -283,12 +322,11 @@ definitions:
             label:
               type: string
               minLength: 1
+              maxLength: 120
             checked:
               type: boolean
-      imagePrompt:
-        type: string
-        minLength: 1
-        maxLength: 2000
+      artwork:
+        $ref: '#/definitions/ContextArtwork'
       usage:
         $ref: '#/definitions/Usage'
 
@@ -312,7 +350,90 @@ definitions:
         type: integer
         minimum: 1
         maximum: 4000000
-    description: Server verifies decoded PNG pixels, at most 4 megapixels and 6 MiB, visible content, and 16:9 ratio within 0.03. Transparency is not required.
+    description: Validated PNG image, at most 4 megapixels and 6 MiB.
+
+  SpriteSlot:
+    type: object
+    required: [x, y]
+    additionalProperties: false
+    properties:
+      x:
+        type: integer
+        minimum: 0
+      y:
+        type: integer
+        minimum: 0
+
+  StampPlacement:
+    type: object
+    required: [width, height, rotation, base, accent, tint]
+    additionalProperties: false
+    properties:
+      width:
+        type: integer
+        minimum: 1
+      height:
+        type: integer
+        minimum: 1
+      rotation:
+        type: number
+      base:
+        $ref: '#/definitions/SpriteSlot'
+      accent:
+        $ref: '#/definitions/SpriteSlot'
+        x-nullable: true
+      tint:
+        type: object
+        required: [hue, lightness]
+        additionalProperties: false
+        properties:
+          hue:
+            type: number
+          lightness:
+            type: number
+
+  StampLayout:
+    type: object
+    required: [version, emblem, lattice, stamps]
+    additionalProperties: false
+    properties:
+      version:
+        type: integer
+        enum: [1]
+      emblem:
+        type: integer
+        minimum: 0
+        maximum: 7
+      lattice:
+        type: object
+        required: [kind, cellWidth, cellHeight]
+        additionalProperties: false
+        properties:
+          kind:
+            type: string
+            enum: [staggered-rows]
+          cellWidth:
+            type: integer
+            minimum: 1
+          cellHeight:
+            type: integer
+            minimum: 1
+      stamps:
+        type: array
+        minItems: 8
+        maxItems: 8
+        items:
+          $ref: '#/definitions/StampPlacement'
+
+  StampArtwork:
+    type: object
+    required: [sprite, layout]
+    additionalProperties: false
+    properties:
+      sprite:
+        $ref: '#/definitions/PhrasebookImage'
+      layout:
+        $ref: '#/definitions/StampLayout'
 
   ImageStageUsage:
     type: object
@@ -335,11 +456,11 @@ definitions:
 
   PhrasebookImageResponse:
     type: object
-    required: [image, usage]
+    required: [artwork, usage]
     additionalProperties: false
     properties:
-      image:
-        $ref: '#/definitions/PhrasebookImage'
+      artwork:
+        $ref: '#/definitions/StampArtwork'
       usage:
         type: object
         required: [model, costUsd, durationMs, stages]
@@ -347,7 +468,7 @@ definitions:
         properties:
           model:
             type: string
-            enum: ['black-forest-labs/flux.2-klein-4b']
+            enum: ['google/gemini-3.1-flash-lite-image']
           costUsd:
             type: number
             minimum: 0
@@ -361,7 +482,6 @@ definitions:
             maxItems: 1
             items:
               $ref: '#/definitions/ImageStageUsage'
-
   Usage:
     type: object
     required: [model, inputTokens, outputTokens, totalTokens, costUsd, durationMs]
@@ -728,7 +848,7 @@ definitions:
       groupIndex:
         type: integer
         minimum: 0
-        maximum: 7
+        maximum: 5
       section:
         type: string
         enum: [thingsToSay, likelyExchanges, exchangeTurns, responses, words, exampleConversation]
@@ -880,7 +1000,45 @@ definitions:
           $ref: '#/definitions/Candidate'
       target:
         $ref: '#/definitions/BreakdownTarget'
-
+      grammar:
+        type: object
+        required: [name, note]
+        additionalProperties: false
+        properties:
+          name:
+            type: string
+            minLength: 1
+            maxLength: 80
+          note:
+            type: string
+            minLength: 1
+            maxLength: 1000
+      examples:
+        type: array
+        minItems: 1
+        maxItems: 4
+        items:
+          type: object
+          required: [text, translation]
+          additionalProperties: false
+          properties:
+            text:
+              type: string
+              minLength: 1
+              maxLength: 500
+            translation:
+              type: string
+              minLength: 1
+              maxLength: 500
+            reading:
+              type: array
+              minItems: 1
+              items:
+                $ref: '#/definitions/ReadingToken'
+            romanization:
+              type: string
+              minLength: 1
+              maxLength: 500
   BreakdownFlag:
     type: object
     required: [code, chunkIndex, wordIndex, reason]

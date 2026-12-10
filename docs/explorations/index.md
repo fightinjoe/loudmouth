@@ -3,7 +3,7 @@ kind: ledger
 status: current
 summary: Status of every HTML study in explorations/ — open, adopted into the app, or superseded.
 sources: [explorations]
-verified: 2026-12-04
+verified: 2026-12-10
 statuses: [open, adopted, superseded]
 ---
 

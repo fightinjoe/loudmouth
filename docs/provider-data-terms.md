@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: "What each outside service keeps of HatchPhrase's requests and whether it trains on them: OpenRouter, the DeepSeek hosts, cover artwork on Vertex AI through OpenRouter, Vertex AI, Firebase Auth, Hosting and App Check, and reCAPTCHA (Google Cloud Fraud Defense), with HatchPhrase's routing settings. Checked 2026-12-08."
 sources: [api/src/llms/openrouter.js, api/src/phrasebook-image/index.js, api/src/llms/genai.js, api/src/llm-config.js, web/app/src/js/api-identity.ts]
-verified: 2026-12-09
+verified: 2026-12-10
 ---
 
 # Provider data terms

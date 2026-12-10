@@ -14,7 +14,7 @@ FILE="$(cd "$(dirname "$0")/.." && pwd)/.env.$ENV_NAME"
 [[ -f "$FILE" ]] || { echo "Missing $FILE: copy api/.env.deploy.example and fill it in" >&2; exit 1; }
 
 PASS=()
-for KEY in HOME PATH USER LOGNAME SHELL TERM TMPDIR LANG LC_ALL SSH_AUTH_SOCK $(compgen -e | grep '^CLOUDSDK_' || true); do
+for KEY in HOME PATH USER LOGNAME SHELL TERM TMPDIR LANG LC_ALL SSH_AUTH_SOCK $(compgen -e | grep -E '^CLOUDSDK_PYTHON' || true); do
   if [[ -n "${!KEY:-}" ]]; then PASS+=("$KEY=${!KEY}"); fi
 done
 # shellcheck disable=SC2016 # Expanded by the inner shell.

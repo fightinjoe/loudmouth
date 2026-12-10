@@ -115,7 +115,7 @@ function parseModelResponse(raw) {
   try {
     data = JSON.parse(raw);
   } catch (error) {
-    throw new Error(`Model output is not valid JSON: ${error.message}`);
+    throw Object.assign(new Error(`Model output is not valid JSON: ${error.message}`), { errorKind: 'invalid_json' });
   }
   if (!isPlainObject(data)) throw new Error('Model output must be a JSON object');
   assertExactFields(data, ['chunks'], 'response');
@@ -154,9 +154,11 @@ function usesReadings(lang) {
 }
 
 function deriveRomanization(lang, reading, supplied) {
-  return lang === 'ja' && reading !== undefined
-    ? japanesePronunciation(reading, supplied)
-    : latinRomanization(supplied);
+  const bounded = typeof supplied === 'string' && supplied.length <= 2000 ? supplied : undefined;
+  const result = lang === 'ja' && reading !== undefined
+    ? japanesePronunciation(reading, bounded)
+    : latinRomanization(bounded);
+  return result && result.length <= 2000 ? result : undefined;
 }
 
 function buildWordCandidate(item, itemIndex, chunk, request) {
@@ -191,6 +193,9 @@ function buildWordCandidate(item, itemIndex, chunk, request) {
       throw new Error(`${prefix}.reading is required for generated ${card.lang} words`);
     }
     card.reading = validateReadingTokens(item.reading, text, `${prefix}.reading`);
+    if (card.reading.some(([base, annotation]) => annotation === null && /\p{Script=Han}/u.test(base))) {
+      throw new Error(`${prefix}.reading must annotate every dictionary-form Han character`);
+    }
   }
 
   const romanization = deriveRomanization(card.lang, card.reading, item.romanization);
@@ -279,6 +284,9 @@ function buildExample(item, itemPrefix, lang) {
       throw new Error(`${itemPrefix}.reading is required for generated ${lang} examples`);
     }
     example.reading = validateReadingTokens(item.reading, text, `${itemPrefix}.reading`);
+    if (example.reading.some(([base, annotation]) => annotation === null && /\p{Script=Han}/u.test(base))) {
+      throw new Error(`${itemPrefix}.reading must annotate every example Han character`);
+    }
   }
   const romanization = deriveRomanization(lang, example.reading, item.romanization);
   if (romanization !== undefined) {
@@ -465,12 +473,13 @@ async function performPhraseBreakdown(
       PhraseBreakdownTimeoutError,
     );
   } catch (error) {
-    const event = error instanceof PhraseBreakdownTimeoutError ? 'llm_timeout' : 'llm_error';
+    const isTimeout = error instanceof PhraseBreakdownTimeoutError;
     log.error({
-      event,
+      event: isTimeout ? 'llm_timeout' : 'llm_error',
       failureLevel: 2,
       route: 'phrase-breakdown',
       llm: backendName,
+      ...log.errorFields(error, isTimeout ? 'timeout' : 'provider_error'),
     });
     const wrapped = new Error('LLM request failed');
     wrapped.status = 502;
@@ -496,6 +505,8 @@ async function performPhraseBreakdown(
       failureLevel: 2,
       route: 'phrase-breakdown',
       llm: backendName,
+      rawBytes: log.byteLength(reply?.text),
+      ...log.errorFields(error, 'schema'),
     }, { raw: reply?.text, error });
     const wrapped = new Error('Invalid response from LLM');
     wrapped.status = 502;

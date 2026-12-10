@@ -2,8 +2,8 @@
 kind: spec
 status: current
 summary: "POST /phrasebook-title contract: independent single-call English UI naming from the seed."
-sources: [api/src/phrasebook-title/index.js, api/src/phrasebook-title/prompt.js, api/src/phrasebook-title/prompt.txt, api/src/llms/timeout.js]
-verified: 2026-12-09
+sources: [api/src/phrasebook-title/index.js, api/src/phrasebook-title/prompt.js, api/src/phrasebook-title/prompt.txt, api/src/llms/timeout.js, api/src/llm-config.js, api/src/llms/genai.js]
+verified: 2026-12-10
 ---
 
 # POST /phrasebook-title
