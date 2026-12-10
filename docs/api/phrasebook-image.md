@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: "POST /phrasebook-image contract: one two-ink stamp sheet from the /context artwork plan via OpenRouter, cut on the server into a sprite PNG and a tiling layout."
 sources: [api/src/phrasebook-image/index.js, api/src/phrasebook-image/prompt.js, api/src/phrasebook-image/stamps.js, api/src/protection/work.js, api/src/schema/index.ts]
-verified: 2026-12-08
+verified: 2026-12-09
 ---
 
 # POST /phrasebook-image
@@ -22,7 +22,7 @@ The server owns the model, provider, prompt, aspect ratio and output. Only serve
 {"stamps":[{"subject":"a surfboard standing upright","size":"large"},{"subject":"a scarlet macaw","size":"large","accent":"the macaw's feathers"}, "…six more"]}
 ```
 
-The body must be exactly `{stamps}`, the `PhrasebookImageRequest` type in `api/src/schema/index.ts`, checked by `validatePhrasebookImageRequest`: 8 stamps, each with a trimmed nonblank `subject` (at most `MAX_STAMP_SUBJECT` characters), a `size` from `STAMP_SIZES` and an optional trimmed `accent` (at most `MAX_STAMP_ACCENT`), with at most `MAX_STAMP_ACCENTS` accents. Any other field, including a free-text prompt, model, provider or URL, is rejected with 400. Clients send the `stamps` that `/context` returned, in order; the request carries no colour, because colour is applied when rendering.
+The body must be exactly `{stamps}`, the `PhrasebookImageRequest` type in `api/src/schema/index.ts`, checked by `validatePhrasebookImageRequest`: 8 stamps, each with a trimmed nonblank `subject` (at most `MAX_STAMP_SUBJECT` UTF-16 units), a `size` from `STAMP_SIZES` and an optional trimmed `accent` (at most `MAX_STAMP_ACCENT`), with at most `MAX_STAMP_ACCENTS` accents. Any other field, including a free-text prompt, model, provider or URL, is rejected with 400. Clients send the `stamps` that `/context` returned, in order; the request carries no colour, because colour is applied when rendering.
 
 The server builds the sheet prompt from the stamps (`buildStampSheetPrompt` in `api/src/phrasebook-image/prompt.js`, version v2 of the [stamp-sheet evaluation](../evals/index.md)): two rows of four separate prints in sheet order, black ink with the named accent part in pure red, on white paper. It is generation guidance; the cut below is what the endpoint enforces.
 
@@ -52,9 +52,9 @@ The server builds the sheet prompt from the stamps (`buildStampSheetPrompt` in `
 
 `StampArtwork` and `StampLayout` in `api/src/schema/index.ts` own the field meanings; every response passes `validatePhrasebookImageResponse` before it is sent, and one that does not is a 502. All positions and sizes are sprite pixels:
 
-- **Sprite:** a PNG whose alpha is ink coverage and whose colour channels are 0. The first row holds each stamp's base mask, already rotated; a second row, present when any stamp has an accent, holds accent masks directly below their base.
-- **Stamps:** 8 placements in request order. `rotation` (clockwise degrees, within ±8) is baked into the sprite. `tint` shifts that stamp's base colour by up to ±18° of hue and ±0.05 OKLCH lightness. `accent` is null when the stamp has no red ink (less than 0.5% of its ink), whatever the request said.
-- **Emblem:** always 0, the first stamp.
+- **Sprite:** a grey-and-alpha PNG whose grey is 0 and whose alpha is ink coverage. The first row holds each stamp's base mask, already rotated; a second row, present when any stamp has an accent, holds accent masks directly below their base.
+- **Stamps:** 8 placements in sheet order, top row left to right and then the bottom row, which is request order when the model draws the prints where the prompt numbers them; nothing checks which subject each print shows. `rotation` (clockwise degrees, within ±8) is baked into the sprite. `tint` shifts that stamp's base colour by up to ±18° of hue and ±0.05 OKLCH lightness. `accent` is null when the stamp has no red ink (less than 0.5% of its ink), whatever the request said.
+- **Emblem:** always 0, the first stamp, the sheet's top-left print.
 - **Lattice:** the cell size of the staggered tile, from the mean and largest stamp sizes.
 
 Rotation and tint are seeded from a hash of the generated image file (`sheetSeed` in `api/src/phrasebook-image/stamps.js`), so the same sheet always gives the same artwork.
@@ -63,7 +63,7 @@ Usage has exactly one stage with `provider: 'openrouter'` and the fixed model. A
 
 ## Generated sheet acceptance
 
-The provider reply must be JSON with exactly one choice whose message holds exactly one image, `choices[0].message.images[0].image_url.url`, a `data:image/png` or `data:image/jpeg` base64 URL; the model returns JPEG today. Remote URLs and redirects are rejected and nothing is fetched. The bounded HTTP body is at most 8 MiB + 64 KiB; the base64 text at most 8 MiB, length divisible by four, valid characters with at most two padding characters; the decoded file at most 6 MiB with the PNG or JPEG signature its media type names.
+The provider reply must be JSON with exactly one choice whose message holds exactly one image whose `choices[0].message.images[0].image_url.url` is a string. Decoding then requires a `data:image/png` or `data:image/jpeg` base64 URL; the model returns JPEG today. Any other URL, a remote one included, fails decoding, redirects are rejected and nothing is fetched. The bounded HTTP body is at most 8 MiB + 64 KiB; the base64 text at most 8 MiB, length divisible by four, valid characters with at most two padding characters; the decoded file at most 6 MiB with the PNG or JPEG signature its media type names.
 
 Sharp reads the metadata within 4,000,000 pixels, requires a single-page image of the declared format, and then decodes it fully with `failOn: 'warning'`, so corrupt data fails. The sheet is flattened onto white and fitted inside 1,600 pixels (`readSheet`), which keeps the sprite inside the 4-megapixel artwork bound. Aspect ratio is not enforced.
 
@@ -76,7 +76,7 @@ Sharp reads the metadata within 4,000,000 pixels, requires a single-page image o
 3. **Stamps.** In each cell, connected ink shapes under 2% of the largest shape and outside the large shapes' bounds are specks and removed; the stamp is cropped to the remaining shapes with a 4-pixel margin.
 4. **Sprite.** Each stamp's masks are rotated by its seeded angle and packed with 8 pixels of padding.
 
-A sheet that does not cut into exactly two rows of four stamps (too few prints, prints that touch, a blank sheet) is a controlled 502. Cutting runs synchronously, about 0.3 seconds for a 1376 × 768 sheet.
+A sheet that does not cut into exactly two rows of four stamps (too few prints, prints that touch, a blank sheet) is a controlled 502. Cutting and packing run synchronously on the event loop, about 0.4 seconds together for a 1376 × 768 sheet on a development machine.
 
 ## Pipeline and step outcomes
 
@@ -87,8 +87,8 @@ These IDs are logical documentation checkpoints, not extra calls. Apply the shar
 | `image.request` | Validate the exact eight-stamp request. | No extra controls, prompts or URLs. | Invalid or extra fields: 400 before provider work. |
 | `image.prompt` | Build the fixed sheet prompt and provider request from the stamps. | No language-model call or model/provider fallback. | Missing credentials: 502 before dispatch. |
 | `image.call` | One bounded chat-completions call and read. | No retry, redirect or fallback. | HTTP, oversized body, deadline or transport failure: 502. |
-| `image.envelope.decode` | Extract exactly one inline image data URL. | No remote fetch, alternate selection or envelope repair. | Missing choice or image, several images, remote URL: 502. |
-| `image.decode` | Decode bounded base64, check the signature and fully decode the PNG or JPEG. | No encoding repair. | Wrong format, oversized, corrupt or over the pixel bound: 502. |
+| `image.envelope.decode` | Extract exactly one image URL string. | No alternate selection or envelope repair. | Not exactly one choice or one image, or no URL string: 502. |
+| `image.decode` | Require an inline PNG or JPEG data URL, decode bounded base64, check the signature and fully decode the image. | No remote fetch or encoding repair. | Remote or other non-data URL, wrong format, oversized, corrupt or over the pixel bound: 502. |
 | `image.cut` | Separate inks and cut two rows of four stamps, dropping stray specks. | Specks are removed silently; a stamp without red ink gets no accent mask. | Any other stamp count: 502. |
 | `image.assemble` | Seed rotation and tint, pack the sprite, build the layout and one-stage usage, and validate the response. | Unknown cost stays null; success logs level 0. | A response outside the shared contract: 502. |
 | `image.respond` | Return HTTP 200 artwork and usage. | Loss of the artwork can be nonblocking at client-creation scope. | Invalid input: 400; controlled failure: 502. No response to a disconnected client. |

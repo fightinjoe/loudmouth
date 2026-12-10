@@ -19,6 +19,7 @@ const {
   unusableSections,
   combineGenerationAttempts,
   validateTranslationResponse,
+  ConversationLineError,
   assemblePhrasebook,
   flattenTopic,
   translationKeys,
@@ -185,7 +186,7 @@ async function callLlm({
         outputTokensPerSecond: durationMs > 0 ? Math.round(outputTokens * 1000 / durationMs) : null,
       } : {}),
       ...(error ? log.errorFields(error) : {}),
-    });
+    }, error ? { raw: reply?.text, error } : undefined);
   };
 
   try {
@@ -373,6 +374,7 @@ async function generateTopic({
     let llm = backendName;
     let reply;
     let problem;
+    let attemptError;
     let unusable = [];
     try {
       try {
@@ -392,6 +394,7 @@ async function generateTopic({
       // A completed but unusable reply (for example cut off at max_tokens) spends the retry like invalid content.
       if (reply === undefined && !error.incomplete) throw error;
       lastError = error;
+      attemptError = error;
       problem = log.errorFields(error, 'schema');
     }
     const retrying = attempt < GENERATION_VALIDATION_RETRIES && budget.calls < TOPIC_STAGE_MAX_CALLS;
@@ -406,7 +409,7 @@ async function generateTopic({
       ...problem,
       ...(unusable.length > 0 ? { sections: unusable } : {}),
       ...(reply === undefined ? {} : { rawBytes: log.byteLength(reply.text) }),
-    });
+    }, { raw: reply?.text, error: attemptError });
     if (retrying) {
       log.warn({ event: 'phrasebook_generation_retry', failureLevel: 1, llm, topicIndex, attempt: attempt + 1, errorKind: problem.errorKind });
     }
@@ -537,8 +540,9 @@ async function translateTopic({
         topicIndex,
         attempt: attempt + 1,
         ...log.errorFields(error, 'schema'),
+        ...(error instanceof ConversationLineError ? error.position : {}),
         rawBytes: log.byteLength(reply.text),
-      });
+      }, { raw: reply.text, error });
       if (!retrying) {
         throw new PhrasebookValidationError('Invalid response from LLM', { cause: error });
       }
@@ -752,7 +756,7 @@ async function handlePhrasebook(req, res, registry, opts = {}) {
     });
     return res.status(200).json(response);
   } catch (error) {
-    log.error({ event: 'request_failed', route: 'phrasebook', failureLevel: 2, status: error.status || 500 });
+    log.error({ event: 'request_failed', route: 'phrasebook', failureLevel: 2, status: error.status || 500 }, { error });
     if (!error.retryAfterSeconds) return res.status(error.status || 500).json({ error: error.message });
     res.setHeader('Retry-After', String(error.retryAfterSeconds));
     return res.status(error.status).json({ error: error.message, code: error.code, retryAfterSeconds: error.retryAfterSeconds });

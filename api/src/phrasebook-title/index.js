@@ -77,7 +77,7 @@ async function performPhrasebookTitle(
   try {
     result = validatePhrasebookTitleResponse(reply.text);
   } catch (err) {
-    log.error({ event: 'validation_error', route: 'phrasebook-title', llm: backendName, rawBytes: log.byteLength(reply.text), ...log.errorFields(err, 'schema'), failureLevel: 2 });
+    log.error({ event: 'validation_error', route: 'phrasebook-title', llm: backendName, rawBytes: log.byteLength(reply.text), ...log.errorFields(err, 'schema'), failureLevel: 2 }, { raw: reply.text, error: err });
     const wrapped = new Error('Invalid response from LLM');
     wrapped.status = 502;
     throw wrapped;
@@ -104,7 +104,7 @@ async function handlePhrasebookTitle(req, res, registry, opts = {}) {
     return res.status(200).json(response);
   } catch (err) {
     const status = err.status || 500;
-    log.error({ event: 'request_failed', route: 'phrasebook-title', failureLevel: 2, status });
+    log.error({ event: 'request_failed', route: 'phrasebook-title', failureLevel: 2, status }, { error: err });
     return res.status(status).json({ error: err.message });
   }
 }

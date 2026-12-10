@@ -496,7 +496,7 @@ async function performPhraseBreakdown(
       failureLevel: 2,
       route: 'phrase-breakdown',
       llm: backendName,
-    });
+    }, { raw: reply?.text, error });
     const wrapped = new Error('Invalid response from LLM');
     wrapped.status = 502;
     throw wrapped;
@@ -514,7 +514,7 @@ async function handlePhraseBreakdown(req, res, registry, opts = {}) {
     const response = await performPhraseBreakdown(parsed.value, registry, opts);
     return res.status(200).json(response);
   } catch (error) {
-    log.error({ event: 'request_failed', route: 'phrase-breakdown', failureLevel: 2, status: error.status || 500 });
+    log.error({ event: 'request_failed', route: 'phrase-breakdown', failureLevel: 2, status: error.status || 500 }, { error });
     return res.status(error.status || 500).json({ error: error.message });
   }
 }

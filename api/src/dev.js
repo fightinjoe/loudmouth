@@ -1,48 +1,9 @@
 const { spawn } = require('node:child_process');
-const { existsSync, mkdirSync, writeFileSync } = require('node:fs');
+const { existsSync } = require('node:fs');
 const { join, resolve } = require('node:path');
 
 const ENV_LOADED_FLAG = '--loudmouth-env-loaded';
-const RESPONSE_DIRECTORY = join(__dirname, '..', 'tmp');
-let lastCaptureTime = 0;
-
-function captureResponse(req, res) {
-  if (req.method !== 'POST') return;
-
-  let captured = false;
-  // Express json() delegates to send(); capture the original body only once.
-  for (const method of ['json', 'send']) {
-    const original = res[method];
-    res[method] = function (body) {
-      if (!captured) {
-        captured = true;
-        try {
-          const timestamp = new Date().toISOString();
-          // Keep filenames distinct even when concurrent responses share a millisecond.
-          lastCaptureTime = Math.max(Date.now(), lastCaptureTime + 1);
-          const filenameTime = new Date(lastCaptureTime).toISOString().replace(/:/g, '-');
-          const endpoint = (req.path || '/').replace(/^\/+|\/+$/g, '')
-            .replace(/[^a-zA-Z0-9_-]/g, '-') || 'root';
-          mkdirSync(RESPONSE_DIRECTORY, { recursive: true, mode: 0o700 });
-          writeFileSync(
-            join(RESPONSE_DIRECTORY, `${filenameTime}-${endpoint}.json`),
-            JSON.stringify({
-              timestamp,
-              method: req.method,
-              path: req.path || '/',
-              status: res.statusCode,
-              body,
-            }, null, 2) + '\n',
-            { flag: 'wx', mode: 0o600 },
-          );
-        } catch (error) {
-          console.error('Unable to save API response:', error.message);
-        }
-      }
-      return original.call(this, body);
-    };
-  }
-}
+const CAPTURE_DIRECTORY = join(__dirname, '..', 'tmp');
 
 function readCliPort(args) {
   let value;
@@ -99,19 +60,31 @@ function selectTranslate(api) {
 if (process.argv[2] === ENV_LOADED_FLAG) {
   process.argv.splice(2, 1);
 
-  const cliPort = readCliPort(process.argv.slice(2));
+  const args = process.argv.slice(2);
+  const cliPort = readCliPort(args);
   if (cliPort !== undefined) {
     validatePort(cliPort, '--port');
   } else if (process.env.PORT !== undefined) {
     validatePort(process.env.PORT, 'PORT');
   }
 
+  // Kept outside api/src so that no deployed artifact contains it.
+  const { createRequestLog, pruneCaptures } = require('../dev/request-log');
+  try {
+    pruneCaptures(CAPTURE_DIRECTORY);
+  } catch (error) {
+    console.error(`Unable to prune old captures in api/tmp: ${error.message}`);
+  }
+  const raw = args.includes('--raw');
+  const requestLog = createRequestLog({ directory: CAPTURE_DIRECTORY, raw, color: Boolean(process.stdout.isTTY) && !process.env.NO_COLOR });
+  require('./log').setDevelopmentSink(requestLog.sink);
+
   const api = require('./index');
   const translate = selectTranslate(api);
-  require('./server').start((req, res) => {
-    captureResponse(req, res);
-    return translate(req, res);
-  }, cliPort ?? process.env.PORT ?? 8080);
+  require('./server').start(requestLog.wrap(translate), cliPort ?? process.env.PORT ?? 8080);
+  console.log(raw
+    ? 'Log events print as JSON (--raw) and are appended to api/tmp/api.log.'
+    : 'Each request prints a summary here. Log events: api/tmp/api.log; requests and failure details: api/tmp/. Start with --raw for JSON events.');
 } else {
   const apiDirectory = resolve(__dirname, '..');
   const envFiles = ['.env', '.env.local']

@@ -2,8 +2,8 @@
 kind: skill
 status: current
 summary: Start the local API dev server for the current checkout or a worktree in a placed tmux pane, verify it is listening and report its URLs.
-sources: [scripts/dev-server.py, scripts/tmux-server.sh, api/src/dev.js]
-verified: 2026-12-01
+sources: [scripts/dev-server.py, scripts/tmux-server.sh, api/src/dev.js, api/dev/request-log.js]
+verified: 2026-12-09
 ---
 
 # Start the API server
@@ -32,3 +32,4 @@ Exit 0 means ready. Exit 1 prints the pane's last lines: fix the cause and rerun
 - Startup validates the protection configuration, but listening does not prove a provider call works. `curl -i -X OPTIONS http://localhost:<port>/context` returning 204 checks the request path for free. Do not make paid model calls to check it unless the user authorizes them.
 - The API does not watch files: after changing API source, prompts or the shared schema, stop it with Ctrl-C in its pane and run this skill again.
 - Report the URLs and that Ctrl-C in the pane stops the server. `/finalize_worktree` stops worktree servers.
+- The pane prints one summary block per request ([request view](../api/request-view.md)). To diagnose a request, do not scrape the pane: read `api/tmp/api.log` for events, and for a failure the folder its `details:` line names (`summary.txt` first). A web failure message ends with `Reference: <id>`; the failure's folder name ends with the same eight characters.

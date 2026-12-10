@@ -504,12 +504,22 @@ test('a conversation line whose only problem is a missing reading is kept withou
   ]);
 });
 
-test('a broken conversation line still rejects the attempt', () => {
-  for (const index of [2, 3, 7]) {
+test('a broken conversation line still rejects the attempt, naming the line and why', () => {
+  const cases = [
+    [2, { section: 'likelyExchanges', exchangeIndex: 0, lineIndex: 0, phraseKey: 'x0.0.0', dropReason: 'invalid' }],
+    [3, { section: 'likelyExchanges', exchangeIndex: 0, lineIndex: 1, phraseKey: 'x0.1.0', dropReason: 'invalid' }],
+    [7, { section: 'exampleConversation', lineIndex: 0, phraseKey: 'c0', dropReason: 'invalid' }],
+  ];
+  for (const [index, position] of cases) {
     const broken = structuredClone(firstTranslation);
     broken.phrases[index] = '';
-    assert.throws(() => validateTranslationResponse(JSON.stringify(toKeyed(translationKeys(first), broken)), first, 'es'), /no usable translation/);
+    assert.throws(() => validateTranslationResponse(JSON.stringify(toKeyed(translationKeys(first), broken)), first, 'es'),
+      error => /no usable translation/.test(error.message) && assert.deepEqual(error.position, position) === undefined);
   }
+  const keyed = toKeyed(translationKeys(first), firstTranslation);
+  keyed.phrases = keyed.phrases.filter(entry => !entry.startsWith('c1|'));
+  assert.throws(() => validateTranslationResponse(JSON.stringify(keyed), first, 'es'),
+    error => assert.deepEqual(error.position, { section: 'exampleConversation', lineIndex: 1, phraseKey: 'c1', dropReason: 'missing' }) === undefined);
 });
 
 test('one bad card no longer fails the request: the endpoint returns a flagged phrasebook without a retry', async () => {

@@ -9,7 +9,9 @@ export interface GenerationRequest {
 }
 export class ApiError extends Error {
   constructor(message: string, public readonly status: number,
-    public readonly code?: string, public readonly retryAfterSeconds?: number) { super(message); }
+    public readonly code?: string, public readonly retryAfterSeconds?: number,
+    /** The API's `X-Request-Id`, which names the request in its logs. */
+    public readonly requestId?: string) { super(message); }
 }
 function record(value: unknown): value is Record<string,unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -68,7 +70,10 @@ async function post(path: string, body: unknown, signal?: AbortSignal): Promise<
     if (res.status === 429) message = `Your generation allowance or active-request limit has been reached. ${retryGuidance}`;
     if (res.status === 503) message = `${code === 'GENERATION_PAUSED' ? 'Online generation is paused.' : 'Online generation is temporarily unavailable.'} ${retryGuidance} Saved content is still available.`;
     else if (res.status >= 500) message = `${/[.!?]$/.test(message) ? message : `${message}.`} Generation may already have consumed your allowance. Check your library before choosing to try again.`;
-    throw new ApiError(message, res.status, code, retryAfterSeconds);
+    // The short reference lets a reported failure be found in the API logs and the local request view.
+    const requestId = res.headers?.get('X-Request-Id') || undefined;
+    if (requestId) message = `${message} Reference: ${requestId.slice(0, 8)}.`;
+    throw new ApiError(message, res.status, code, retryAfterSeconds, requestId);
   }
   try {
     return await res.json();

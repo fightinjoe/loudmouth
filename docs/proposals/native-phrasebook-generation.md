@@ -1,9 +1,9 @@
 ---
 kind: proposal
 status: proposal
-summary: Proposed native-first /phrasebook pipeline that writes each topic in the target language and then glosses it into English, as a parallel pipeline beside the current English-first one; pipeline shape, gloss pass, readings from the writer, card gloss, model per language, checks, cost, the results of tests 1 and 2 and the next steps. Not approved.
+summary: Proposed native-first /phrasebook pipeline that writes each topic in the target language and then glosses it into English, as a parallel pipeline beside the current English-first one; pipeline shape, gloss pass, readings from the writer, card gloss, model per language, checks, cost, the results of tests 1 to 9 and the next steps. Not approved.
 sources: [api/src/phrasebook/index.js, api/src/phrasebook/parse.js, api/src/phrasebook/prompt.txt, api/src/phrasebook/translate-prompt.txt, api/src/llm-config.js, api/src/protection/policy.js, api/src/pricing.js, api/evals/scripts/eval-native-phrasebook.js]
-verified: 2026-12-04
+verified: 2026-12-09
 ---
 
 # Native-first phrasebook generation
@@ -59,7 +59,7 @@ Each topic keeps its own generation call and its own gloss call, as today.
 
 | Shape | Result | Reason |
 |---|---|---|
-| One generation call per topic, then one gloss call per topic | **Proposed** | Topics run in parallel, so latency is about 1 generation plus 1 gloss. A failure or retry affects 1 topic. It fits the current recovery rules, `topicWorkLimits` and admission. Test 1: about 2 s more than today with DeepSeek. |
+| One generation call per topic, then one gloss call per topic | **Proposed** | Topics run in parallel, so latency is about 1 generation plus 1 gloss; generation runs at most four topics at a time, so a fifth or sixth topic waits for a free worker, as today. A failure or retry affects 1 topic. It fits the current recovery rules, `topicWorkLimits` and admission. Test 1: about 2 s more than today with DeepSeek. |
 | One generation call for all topics | Rejected | A model writes output one token at a time, so 6 topics in one call take about 6 times as long. The 6,000-token output cap does not fit 6 topics in `ja`. One bad reply fails the whole phrasebook. |
 | One bulk gloss or translation call for all topics | Rejected | Same latency, cap and failure problems. Long flat arrays also make index alignment less reliable. The only gain, consistent glosses and sense keys across topics, is small. |
 | Conversation call, then an expand call that adds Things to say and Words, then gloss | Not now | A third serial stage, about 3 to 5 s. Conversation-first field order in one call (next section) is the cheaper form and showed no measurable change. |
@@ -71,7 +71,7 @@ The model writes JSON fields in schema order, so the generation schema asks for 
 
 ### Changed: no wait for all topics
 
-Today translation starts only when every English topic is accepted. In the native pipeline, each topic's gloss call starts when its own generation is accepted, so latency is the slowest single topic (generation plus gloss). When a topic fails, sibling work is still cancelled; gloss calls that already ran are lost cost, at most 1 call for each topic.
+Today translation starts only when every English topic is accepted. In the native pipeline, each topic's gloss call starts when its own generation is accepted, so latency is the slowest single topic (generation plus gloss), plus the wait for a generation worker when there are more than four topics. When a topic fails, sibling work is still cancelled; gloss calls that already ran are lost cost, at most 1 call for each topic.
 
 ## Stage contracts (sketch)
 
@@ -138,7 +138,7 @@ A new folder `api/src/phrasebook-native/` for the orchestrator, the prompts and 
 
 ## Checks
 
-Every content check is soft (owner decision 2026-12-03): a failing reply earns at most one more call; after that, code repairs at the card level (drops the card, or keeps it without readings) and reports a response flag at failure level 1. Only a topic left with no usable content fails, as today's "no phrases" rule does. No check fails a whole phrasebook because of one card. Since 2026-12-04 today's endpoint also repairs or drops single bad translation items with flags ([POST /phrasebook](../api/phrasebook.md#model-tasks-and-raw-authoring-output)); a broken conversation line or a count mismatch still rejects the attempt until the [Translation unavailable](../todo/backlog/translation-unavailable.md) form exists. The native test runner repairs or drops single Words the same way.
+Every content check is soft (owner decision 2026-12-03): a failing reply earns at most one more call; after that, code repairs at the card level (drops the card, or keeps it without readings) and reports a response flag at failure level 1. Only a topic left with no usable content fails, as today's "no phrases" rule does. No check fails a whole phrasebook because of one card. Since 2026-12-04 today's endpoint also repairs or drops single bad translation items with flags ([POST /phrasebook](../api/phrasebook.md#model-tasks-and-raw-authoring-output)); an unreadable reply rejects the attempt, and so does a conversation line without a usable translation until the [Translation unavailable](../todo/backlog/translation-unavailable.md) form exists. The native test runner repairs or drops single Words the same way.
 
 The script checks are general rules for the current 5 languages and must be extended per language as languages are added.
 

@@ -50,10 +50,12 @@ function createTranslate(dependencies = {}) {
   const handlers = dependencies.handlers || HANDLERS;
   const emit = dependencies.log || log.info;
   // Cloud Run's trace ID ties these events to the platform request log; local requests get a fresh UUID.
-  return (req, res) => log.withRequest(
-    { requestId: header(req, 'X-Cloud-Trace-Context').split('/')[0] || randomUUID() },
-    () => translate(req, res),
-  );
+  // `X-Request-Id` gives the caller the same ID, so a reported failure leads to its events.
+  return (req, res) => {
+    const requestId = header(req, 'X-Cloud-Trace-Context').split('/')[0] || randomUUID();
+    res.setHeader('X-Request-Id', requestId);
+    return log.withRequest({ requestId }, () => translate(req, res));
+  };
   async function translate(req, res) {
     const startedAt = Date.now();
     const path = req.path || '/';
@@ -72,7 +74,7 @@ function createTranslate(dependencies = {}) {
       if (origin) res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
       res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Firebase-AppCheck');
-      res.setHeader('Access-Control-Expose-Headers', 'Retry-After');
+      res.setHeader('Access-Control-Expose-Headers', 'Retry-After, X-Request-Id');
       if (!Object.hasOwn(HANDLERS, path)) return res.status(404).json({ error: 'Unknown path', code: 'NOT_FOUND' });
       if (req.method === 'OPTIONS') return res.status(204).send('');
       if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed', code: 'METHOD_NOT_ALLOWED' });
@@ -81,7 +83,8 @@ function createTranslate(dependencies = {}) {
       if (!req.body || typeof req.body !== 'object' || Array.isArray(req.body) || Buffer.isBuffer(req.body)) throw failure(400, 'INVALID_REQUEST', 'A JSON object is required.');
       const identity = await (dependencies.verifyIdentity || verifyIdentity)(req, config);
       const parsed = parseRouteInput(path, req.body);
-      if (parsed.error) throw failure(400, 'INVALID_REQUEST', 'Invalid request input.');
+      // The parser's message can quote the input, so it travels only as the cause, which only the development sink reads.
+      if (parsed.error) throw Object.assign(failure(400, 'INVALID_REQUEST', 'Invalid request input.'), { cause: new Error(parsed.error) });
       const workPlan = (dependencies.buildWorkPlan || buildWorkPlan)(path, parsed.value);
       if (controller.signal.aborted) return;
       activeLedger = dependencies.ledger || (ledger ||= createLedger({ db: getFirestore(firebaseApp(config)), projectId: config.projectId }));
@@ -106,7 +109,7 @@ function createTranslate(dependencies = {}) {
       const status = Number.isInteger(error.status) && error.status >= 400 && error.status <= 599 ? error.status : 503;
       const code = error.code && /^[A-Z_]+$/.test(error.code) ? error.code : 'ADMISSION_UNAVAILABLE';
       const retryAfterSeconds = Number.isFinite(error.retryAfterSeconds) ? Math.max(1, Math.ceil(error.retryAfterSeconds)) : status === 503 ? 30 : undefined;
-      if (![401, 403].includes(status) || Math.random() < 0.01) emit({ event: 'admission_outcome', route, outcome: 'rejected', code, status, sampled: [401, 403].includes(status), durationMs: Date.now() - startedAt });
+      if (![401, 403].includes(status) || Math.random() < 0.01) emit({ event: 'admission_outcome', route, outcome: 'rejected', code, status, sampled: [401, 403].includes(status), durationMs: Date.now() - startedAt }, { error });
       if (!res.headersSent && !res.destroyed && !response?.held) {
         // Close rather than drain a body that was refused before it was fully received.
         if (req.complete === false) res.setHeader('Connection', 'close');

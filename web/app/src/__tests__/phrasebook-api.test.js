@@ -211,6 +211,16 @@ describe('protected request behavior', () => {
     });
     expect(invalidateApiCredentials).not.toHaveBeenCalled();
   });
+  it('names the failed request by its API request ID', async () => {
+    vi.stubGlobal('fetch',vi.fn(async () => ({
+      ok:false,status:502,headers:new Headers({'X-Request-Id':'a4c399dc-f87c-44c5-a7f3-590a299dd547'}),
+      json:async () => ({error:'Invalid response from LLM'}),
+    })));
+    await expect(getContext({seed:'dinner',language:'es'})).rejects.toMatchObject({
+      requestId:'a4c399dc-f87c-44c5-a7f3-590a299dd547',
+      message:expect.stringMatching(/allowance\. Check your library before choosing to try again\. Reference: a4c399dc\.$/),
+    });
+  });
   it('warns about allowance if the successful response stream fails without replay', async () => {
     vi.stubGlobal('fetch',vi.fn(async () => ({
       ok:true,status:200,json:async () => { throw new TypeError('Stream interrupted'); },

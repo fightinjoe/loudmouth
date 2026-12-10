@@ -233,7 +233,7 @@ async function performContext(
   try {
     result = validateContextResponse(reply.text);
   } catch (err) {
-    log.error({ event: 'validation_error', route: 'context', llm: backendName, rawBytes: log.byteLength(reply.text), ...log.errorFields(err, 'schema'), failureLevel: 2 });
+    log.error({ event: 'validation_error', route: 'context', llm: backendName, rawBytes: log.byteLength(reply.text), ...log.errorFields(err, 'schema'), failureLevel: 2 }, { raw: reply.text, error: err });
     const wrapped = new Error('Invalid response from LLM');
     wrapped.status = 502;
     throw wrapped;
@@ -273,7 +273,7 @@ async function handleContext(req, res, registry, opts = {}) {
     return res.status(200).json(response);
   } catch (err) {
     const status = err.status || 500;
-    log.error({ event: 'request_failed', route: 'context', failureLevel: 2, status });
+    log.error({ event: 'request_failed', route: 'context', failureLevel: 2, status }, { error: err });
     return res.status(status).json({ error: err.message });
   }
 }

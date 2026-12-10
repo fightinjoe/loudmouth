@@ -41,9 +41,9 @@ class ApiResponse extends http.ServerResponse {
 
 function createServer(handler) {
   return http.createServer({ IncomingMessage: ApiRequest, ServerResponse: ApiResponse }, (req, res) => {
-    Promise.resolve().then(() => handler(req, res)).catch(() => {
+    Promise.resolve().then(() => handler(req, res)).catch((error) => {
       // The router answers its own failures; this covers a programming error that escapes it.
-      log.error({ event: 'unhandled_error' });
+      log.error({ event: 'unhandled_error' }, { error });
       if (!res.headersSent && !res.destroyed) {
         res.setHeader('Connection', 'close');
         res.status(500).json({ error: 'Generation could not complete.', code: 'INTERNAL' });

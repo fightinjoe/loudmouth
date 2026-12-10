@@ -189,10 +189,10 @@ async function handlePhrasebookImage(req, res, opts = {}) {
   } catch (error) {
     const status = error.status || 502;
     if (status === 400) {
-      log.warn({ event: 'request_invalid', route: 'phrasebook-image', failureLevel: 2, status });
+      log.warn({ event: 'request_invalid', route: 'phrasebook-image', failureLevel: 2, status }, { error });
     } else {
       log.error({ event: 'request_failed', route: 'phrasebook-image', failureLevel: 2, status,
-        ...(error.failureStep ? { failureStep: error.failureStep } : {}) });
+        ...(error.failureStep ? { failureStep: error.failureStep } : {}) }, { error });
     }
     if (!disconnected && !res.destroyed) return res.status(status).json({ error: error.message });
   } finally {

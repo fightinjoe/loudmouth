@@ -415,8 +415,14 @@ function entriesByKey(list, keys, section, repairs) {
 
 // A conversation line (an exchange turn's main line or an example line) cannot be dropped without breaking the
 // conversation, so a broken one still rejects the attempt (owner decision 2026-12-03: a "translation unavailable"
-// display is planned instead).
-class ConversationLineError extends Error {}
+// display is planned instead). `position` names the line by section, indexes and key, and says whether its
+// translation was missing or invalid; it carries no content, so it is logged with the rejection.
+class ConversationLineError extends Error {
+  constructor(message, position) {
+    super(message);
+    this.position = position;
+  }
+}
 
 const SENSE_KEY_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/u;
 
@@ -465,9 +471,10 @@ function validateTranslationResponse(raw, topic, language) {
   const phraseEntries = entriesByKey(parsed.phrases.map(value => phraseEntry(value, language)), keys.phrases, 'phrases', repairs);
   const wordEntries = entriesByKey(parsed.words, keys.words, 'words', repairs);
   const phraseRomanizations = [];
+  const phraseDropReasons = [];
   const phraseTargets = keys.phrases.map((key, index) => {
+    const entry = phraseEntries.get(key);
     try {
-      const entry = phraseEntries.get(key);
       if (entry === undefined) throw new Error('no translation');
       assertExactFields(entry, ['key', 'text', ...romanizationField], `phrases.${key}`);
       const target = translatedString(entry.text, `phrases.${key}`);
@@ -482,6 +489,7 @@ function validateTranslationResponse(raw, topic, language) {
       return target;
     } catch (error) {
       repairs.push(`phrases.${key} dropped`); // no error text: logs carry no provider content
+      phraseDropReasons[index] = entry === undefined ? 'missing' : 'invalid';
       return null;
     }
   });
@@ -513,16 +521,21 @@ function validateTranslationResponse(raw, topic, language) {
     }
   });
 
-  const result = applyTranslationDrops(topic, phraseTargets, words, { phraseRomanizations, wordRomanizations }, language, keys);
-  if (repairs.length) {
-    result.failureLevel = 1;
-    log.warn({ event: 'phrasebook_translation_repair', failureLevel: 1, repairs: repairs.slice(0, 20), count: repairs.length });
+  // Repairs are logged before a rejected conversation line propagates, so a rejected attempt shows them too.
+  let result;
+  try {
+    result = applyTranslationDrops(topic, phraseTargets, phraseDropReasons, words, { phraseRomanizations, wordRomanizations }, language, keys);
+  } finally {
+    if (repairs.length) {
+      log.warn({ event: 'phrasebook_translation_repair', failureLevel: 1, repairs: repairs.slice(0, 20), count: repairs.length, ...(result ? {} : { rejected: true }) });
+    }
   }
+  if (repairs.length) result.failureLevel = 1;
   return result;
 }
 
 /** Removes dropped entries from the English topic and the translation together, keeping indexes aligned. */
-function applyTranslationDrops(topic, phraseTargets, words, romanizations, language, keys) {
+function applyTranslationDrops(topic, phraseTargets, phraseDropReasons, words, romanizations, language, keys) {
   const flags = [];
   const dropped = section => ({ code: 'content-dropped', section, reason: 'invalid-entry' });
   const phraseMap = new Map(); // original flat phrase index -> kept index
@@ -544,7 +557,9 @@ function applyTranslationDrops(topic, phraseTargets, words, romanizations, langu
       const text = line.text.filter((_, option) => {
         const ok = phraseTargets[index] !== null;
         if (!ok && option === 0) {
-          throw new ConversationLineError(`likelyExchanges[${exchangeIndex}].lines[${lineIndex}] has no usable translation`);
+          throw new ConversationLineError(`likelyExchanges[${exchangeIndex}].lines[${lineIndex}] has no usable translation`, {
+            section: 'likelyExchanges', exchangeIndex, lineIndex, phraseKey: keys.phrases[index], dropReason: phraseDropReasons[index],
+          });
         }
         if (ok) keepPhrase(index); else flags.push(dropped('likelyExchanges'));
         index++;
@@ -555,7 +570,9 @@ function applyTranslationDrops(topic, phraseTargets, words, romanizations, langu
   }));
   const exampleConversation = topic.exampleConversation.map((line, lineIndex) => {
     if (phraseTargets[index] === null) {
-      throw new ConversationLineError(`exampleConversation[${lineIndex}] has no usable translation`);
+      throw new ConversationLineError(`exampleConversation[${lineIndex}] has no usable translation`, {
+        section: 'exampleConversation', lineIndex, phraseKey: keys.phrases[index], dropReason: phraseDropReasons[index],
+      });
     }
     keepPhrase(index++);
     return line;
@@ -759,6 +776,7 @@ module.exports = {
   combineGenerationAttempts,
   validateGenerationResponse,
   validateTranslationResponse,
+  ConversationLineError,
   translationKeys,
   keyedTranslationTopic,
   assemblePhrasebook,

@@ -12,11 +12,21 @@ const { AsyncLocalStorage } = require('node:async_hooks');
  * Events never carry content: no learner text (seeds, answers, phrases), no
  * provider output, no error messages or stacks (they can quote either), no
  * tokens. Log lengths and the fixed fields from `errorFields` instead.
+ *
+ * An event may come with `detail`, the content it cannot carry: `raw` (a
+ * provider reply) and `error` (with its message, stack and cause). Detail
+ * reaches only a development sink, which only the development launcher
+ * (`api/src/dev.js`) installs; no environment variable, header or request
+ * can install one. Without a sink, detail is dropped and events go to the
+ * console as JSON lines.
  */
 const requestContext = new AsyncLocalStorage();
+let developmentSink = null;
 
-function write(method, severity, fields) {
-  console[method](JSON.stringify({ severity, ...requestContext.getStore(), ...fields }));
+function write(method, severity, fields, detail) {
+  const event = { severity, ...requestContext.getStore(), ...fields };
+  if (developmentSink) developmentSink(event, detail);
+  else console[method](JSON.stringify(event));
 }
 
 const ERROR_KINDS = new Set([
@@ -51,10 +61,12 @@ function errorFields(error, fallbackKind = 'provider_error') {
 const byteLength = text => (typeof text === 'string' ? Buffer.byteLength(text) : undefined);
 
 module.exports = {
-  info: fields => write('log', 'INFO', fields),
-  warn: fields => write('warn', 'WARNING', fields),
-  error: fields => write('error', 'ERROR', fields),
+  info: (fields, detail) => write('log', 'INFO', fields, detail),
+  warn: (fields, detail) => write('warn', 'WARNING', fields, detail),
+  error: (fields, detail) => write('error', 'ERROR', fields, detail),
   withRequest: (fields, callback) => requestContext.run(fields, callback),
+  /** Development launcher only: receives every event with its detail instead of the console. */
+  setDevelopmentSink: sink => { developmentSink = sink; },
   errorFields,
   byteLength,
 };

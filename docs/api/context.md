@@ -3,14 +3,14 @@ kind: spec
 status: current
 summary: "POST /context contract: clarifying questions, conversation checklist and seed-based stamp artwork plan from one model call."
 sources: [api/src/context/index.js, api/src/context/prompt.js, api/src/context/prompt.txt, api/src/ability.js, api/src/llms/timeout.js, api/src/schema/index.ts]
-verified: 2026-12-08
+verified: 2026-12-09
 ---
 
 # POST /context
 
 ## Purpose and boundaries
 
-Sets up situation preparation: one model call turns a situation, activity, or topic seed and target language into clarifying questions, a conversation checklist, and a seed-based `artwork` plan: a base colour and eight English stamp subjects for the phrasebook's background. The API retains no setup session or content. The model decides which unknown facts and conversations matter; code owns request limits, ability sanitization, structure, normalization, and usage. Latency is the primary operational metric; under 10 seconds end to end is a target, not a provider-independent guarantee.
+Sets up situation preparation: one model call turns a situation, activity, or topic seed and target language into clarifying questions, a conversation checklist, and a seed-based `artwork` plan: a base colour and eight English stamp subjects for the phrasebook's tiled background and emblem. The API retains no setup session or content. The model decides which unknown facts and conversations matter; code owns request limits, ability sanitization, structure, normalization, and usage. Latency is the primary operational metric; under 10 seconds end to end is a target, not a provider-independent guarantee.
 
 The client collects answers, independently requests a title and the artwork (sending `artwork.stamps` to [`/phrasebook-image`](phrasebook-image.md)), and later calls [`/phrasebook`](phrasebook.md). Detailed interaction and cancellation behavior belongs to [guided creation](../design.md#guided-creation); persistence belongs to [the shared card schema](../card-schema.md#atomic-lifecycle). See the [API overview](../api-design.md) for shared routing, trust, backend selection, and outcome conventions.
 
@@ -47,13 +47,13 @@ The body must be a JSON object, not an array. Client-supplied `llm` is rejected;
 }
 ```
 
-Runtime validation accepts one or more questions and one or more checklist items. Each question requires a nonblank string label and at least two nonblank string options; each checklist item requires a nonblank string label and boolean `checked`. Strings are trimmed and objects projected to these fields. Every entry is validated before overflow is discarded, including malformed entries in excess tails. Valid overflow is clamped to five questions, five options per question, and six checklist items (`PHRASEBOOK_MAX_TOPICS` in `api/src/schema/index.ts`). A question has no `default` field.
+Runtime validation accepts one or more questions and one or more checklist items. Each question requires a nonblank string label and at least two nonblank string options; each checklist item requires a nonblank string label and boolean `checked`. Strings are trimmed and objects projected to these fields. Every entry is validated before overflow is discarded, including malformed entries in excess tails. Valid overflow is clamped to five questions, five options per question, and six checklist items (`PHRASEBOOK_MAX_TOPICS` in `api/src/schema/index.ts`). A question has no `default` field. The handler does not bound label or option length, but the web client checks the response with `validateContextResult` in `api/src/schema/index.ts`, which limits checklist labels to `MAX_GROUP_TITLE` and question strings to `MAX_CONTENT_STRING` characters, so a longer string succeeds here and fails at the client.
 
 `artwork` is required; its fields are the `ContextArtwork` type in `api/src/schema/index.ts`, and the normalized plan must pass `validateContextArtwork` (`normalizeArtwork` in `api/src/context/index.js`). Artwork is decorative, so style choices never fail setup; content defects do:
 
 - **Repaired with a warning:** a missing or unknown `color` becomes `green`; a missing or unknown stamp `size` becomes `medium`; more than `STAMP_COUNT` (8) stamps keeps the first eight, and stamps beyond the eighth are discarded unexamined; more than `MAX_STAMP_ACCENTS` (2) accents keeps the first two and drops the rest.
 - **Repaired silently:** strings are trimmed, each stamp is projected to `subject`, `size` and `accent`, and a null or blank `accent` is omitted.
-- **Failure (502):** a missing `artwork` or `stamps`, fewer than eight stamps, a stamp that is not an object, a missing or blank `subject`, a subject longer than `MAX_STAMP_SUBJECT` (120) characters, or an accent longer than `MAX_STAMP_ACCENT` (60).
+- **Failure (502):** a missing `artwork` or a `stamps` value that is not an array, fewer than eight stamps, a stamp that is not an object, a `subject` that is missing, blank or not a string, a subject longer than `MAX_STAMP_SUBJECT` (120) characters, or a kept accent that is not a string or is longer than `MAX_STAMP_ACCENT` (60).
 
 Stamps keep the model's order: they are drawn in that order in two rows of four, and the first is the phrasebook's emblem.
 
@@ -63,7 +63,7 @@ Usage reports the actual reply model and token metadata. Costs prefer finite non
 
 [`prompt.txt`](../../api/src/context/prompt.txt) owns the semantic rules. It asks for 2–5 questions with 2–5 options each and 4–6 checklist items ([decision](../decisions.md), 2026-11-26); the runtime minima above are deliberately less strict. Questions gather unknown facts about the learner or situation that change which phrases to prepare; they never ask about proficiency, because the client owns ability. The checklist owns **conversations to prepare**, and `checked` is the model's suggested default.
 
-`artwork` is based on the seed before answers are collected. The prompt asks for the colour most associated with the situation, eight clearly different concrete subjects (no people, text, flags, logos or religious symbols), about three large, three medium and two small, and an accent part on one or two stamps. These are generation instructions, not validated relevance or drawability; see [`/phrasebook-image`](phrasebook-image.md) for how the stamps are drawn and cut.
+`artwork` is based only on the seed, target language and known ability, before answers are collected. The prompt asks for the one colour most associated with the situation and place, eight clearly different concrete subjects (no people, body parts, text, letters, numbers, flags, logos, brands or religious symbols) with the most recognisable symbol first because it also serves alone as the icon, about three large, three medium and two small, and an accent part on one or two stamps. These are generation instructions, not validated relevance or drawability; see [`/phrasebook-image`](phrasebook-image.md) for how the stamps are drawn and cut.
 
 ## Pipeline and step outcomes
 
@@ -82,7 +82,7 @@ These eight IDs are logical documentation/reporting checkpoints, not extra calls
 
 ## Execution limits and recovery
 
-One single-turn model call runs per request, with a 2,000-token output ceiling and JSON output (`responseMimeType: application/json` on Vertex). The timeout is 15 seconds, or the adapter's timeout: 60 seconds on `g-flash`. There is no application-level or SDK transport retry. The handler accepts an optional cancellation signal, which the router connects to client disconnect and the admission deadline ([API protection](../api-design.md#api-protection)). Cancellation aborts outstanding work and prevents new attempts, but does not prove remote billing stopped. Provider input and reply sizes follow the [shared provider bounds](../api-design.md#provider-work-bounds); oversize fails with 502 without truncation or another provider call. Client cancellation/stale-response suppression is a separate boundary, described in [guided creation](../design.md#guided-creation).
+One single-turn model call runs per request, with a 2,000-token output ceiling and JSON output (`responseMimeType: application/json` on Vertex, JSON mode through OpenRouter). The timeout is 15 seconds, or the adapter's timeout: 60 seconds on `g-flash`. There is no application-level or SDK transport retry. The handler accepts an optional cancellation signal, which the router connects to client disconnect and the admission deadline ([API protection](../api-design.md#api-protection)). Cancellation aborts outstanding work and prevents new attempts, but does not prove remote billing stopped. Provider input and reply sizes follow the [shared provider bounds](../api-design.md#provider-work-bounds); oversize fails with 502 without truncation or another provider call. Client cancellation/stale-response suppression is a separate boundary, described in [guided creation](../design.md#guided-creation).
 
 ## Implementation references
 
