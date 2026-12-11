@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
 const { performPhrasebook, handlePhrasebook, buildGenerationResponseJsonSchema } = require('../phrasebook');
 const { parsePhrasebookRequest, validateGenerationResponse, validateTranslationResponse, assemblePhrasebook, flattenTopic, translationKeys } = require('../phrasebook/parse');
-const { cardIdentity } = require('../schema');
+const { cardIdentity, validatePhrasebookResponse } = require('../schema');
 const { computeCostUsd } = require('../pricing');
 
 const backendName = 'gemini-3.5-flash-lite';
@@ -485,6 +485,38 @@ test('a Japanese or Chinese phrase without readings is dropped, and an emptied s
     { code: 'section-missing', section: 'thingsToSay', groupIndex: 0 },
   ]);
   assert.equal(result.groups[0].likelyExchanges[0].lines[0].responses[0].card.romanization, 'Hai.', 'romanizations stay aligned after a drop');
+});
+
+test('Chinese cards whose readings miss or add syllables are kept and flagged where they sit', () => {
+  const topic = { ...second, thingsToSay: ['I am glad.'], words: [{ title: 'Feelings and food', items: ['fish', 'happy'] }] };
+  // Things to say, the second exchange turn, the second example line and the second Word are wrong.
+  const chinese = {
+    phrases: ['很高[hěn]兴[xìng]。', '这[zhè]是[shì]鱼[yú]吗[ma]？', '是[shìshì]。', '是[shì]给[gěi]你[nǐ]的[de]吗[ma]？', '谢[xièxie]谢[xièxie]。'],
+    words: [
+      { target: '鱼[yú]', partOfSpeech: 'noun', senseKey: 'fish' },
+      { target: '高兴[gāo]', partOfSpeech: 'adjective', senseKey: 'happy' },
+    ],
+  };
+  const result = assemble(topic, chinese, 'zh');
+  assert.deepEqual(result.groups[0].thingsToSay[0].card.reading[0], ['很高', 'hěn'], 'the card keeps its reading');
+  assert.deepEqual(result.flags, [
+    { code: 'reading-mismatch', groupIndex: 0, section: 'thingsToSay', index: 0 },
+    { code: 'reading-mismatch', groupIndex: 0, section: 'likelyExchanges', exchangeIndex: 0, lineIndex: 1, responseIndex: 0 },
+    { code: 'reading-mismatch', groupIndex: 0, section: 'words', wordIndex: 1 },
+    { code: 'reading-mismatch', groupIndex: 0, section: 'exampleConversation', lineIndex: 1 },
+  ]);
+  const usage = { model: 'm', inputTokens: 1, outputTokens: 1, totalTokens: 2, costUsd: null, durationMs: 1 };
+  assert.doesNotThrow(() => validatePhrasebookResponse({ ...result, usage }));
+  // Fewer flags are accepted (an older API); a flag on a correct card or a duplicate is not.
+  assert.doesNotThrow(() => validatePhrasebookResponse({ ...result, flags: [], usage }));
+  for (const flags of [
+    [{ code: 'reading-mismatch', groupIndex: 0, section: 'exampleConversation', lineIndex: 0 }],
+    [{ code: 'reading-mismatch', groupIndex: 0, section: 'words', wordIndex: 0 }],
+    [{ code: 'reading-mismatch', groupIndex: 0, section: 'thingsToSay', index: 0, lineIndex: 0 }],
+    [result.flags[0], result.flags[0]],
+  ]) {
+    assert.throws(() => validatePhrasebookResponse({ ...result, flags, usage }), /response\.flags\[[01]\]/);
+  }
 });
 
 test('a conversation line whose only problem is a missing reading is kept without it (interim)', () => {

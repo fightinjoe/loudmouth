@@ -4,6 +4,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 
 const { handleContext } = require('../context');
+const { handleTopics } = require('../topics');
 const { handlePhrasebook } = require('../phrasebook');
 
 const BACKEND = 'gemini-3.5-flash-lite';
@@ -37,11 +38,39 @@ const validPhrasebook = {
   checklist: ['Ask for a place'],
 };
 
+const validTopics = {
+  seed: 'asking directions',
+  language: 'cs',
+  ability: 'basics',
+  answers: { 'Who are you asking?': 'A passerby' },
+  draftTopics: [{ label: 'Ask for a place', checked: true }],
+};
+
 const cases = [
   {
     name: '/context rejects an over-limit adversarial seed',
     handler: handleContext,
     body: { seed: maliciousText(201), language: 'es' },
+  },
+  {
+    name: '/topics rejects an over-limit adversarial seed',
+    handler: handleTopics,
+    body: { ...validTopics, seed: maliciousText(201) },
+  },
+  {
+    name: '/topics rejects an over-limit adversarial answer label',
+    handler: handleTopics,
+    body: { ...validTopics, answers: { [maliciousText(201)]: 'A passerby' } },
+  },
+  {
+    name: '/topics rejects an over-limit adversarial answer value',
+    handler: handleTopics,
+    body: { ...validTopics, answers: { 'Who are you asking?': maliciousText(501) } },
+  },
+  {
+    name: '/topics rejects an over-limit adversarial draft topic label',
+    handler: handleTopics,
+    body: { ...validTopics, draftTopics: [{ label: maliciousText(121), checked: true }] },
   },
   {
     name: '/phrasebook rejects an over-limit adversarial seed',

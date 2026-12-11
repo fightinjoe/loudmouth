@@ -2,10 +2,12 @@
    sheets and JS-positioned menus keep the same viewport coordinate system. */
 catchphrase-workbench-mount {
   display: block;
+  height: 100dvh;
   min-height: 100dvh;
 }
 
 catchphrase-workbench-mount > #app {
+  height: 100dvh;
   min-height: 100dvh;
 }
 

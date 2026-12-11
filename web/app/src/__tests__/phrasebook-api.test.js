@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { generatePhrasebook, generatePhrasebookImage, getPhraseBreakdown, getContext, ApiError } from '../js/phrasebook-api';
+import { generatePhrasebook, generatePhrasebookImage, getPhraseBreakdown, getContext, getTopics, ApiError } from '../js/phrasebook-api';
 import { getApiCredentials, invalidateApiCredentials } from '../js/api-identity';
 import { getApiConfiguration } from '../js/api-config';
 import { STAMP_ARTWORK, STAMP_PLAN } from '../stories/support/stamp-artwork';
@@ -77,6 +77,58 @@ describe('content response trust boundary',()=>{
     }
     serve({...context,artwork:undefined,imagePrompt:'A watercolor still life.'});
     await expect(getContext({seed:'dinner',language:'es'})).rejects.toThrow(/imagePrompt/);
+  });
+  it('posts validated topic revision requests to /topics and validates the revised checklist',async()=>{
+    const topicsRequest = {
+      seed:'dinner',
+      language:'es',
+      ability:'basics',
+      answers:{'Dietary needs':'Peanut allergy'},
+      draftTopics:[{label:'Order food',checked:true},{label:'Pay the bill',checked:false}],
+    };
+    const revised = {checklist:[{label:'Explain peanut allergy',checked:true},{label:'Order safely',checked:true}],usage};
+    serve(revised);
+    expect(await getTopics(topicsRequest)).toEqual(revised);
+    const [url,init] = fetch.mock.calls[0];
+    expect(url).toBe('https://api.example.test/topics');
+    expect(JSON.parse(init.body)).toEqual(topicsRequest);
+    for (const badResponse of [
+      {checklist:[],usage},
+      {checklist:[{label:'Dup',checked:true},{label:'Dup',checked:false}],usage},
+      {checklist:[{label:'Valid',checked:'yes'}],usage},
+      {checklist:[{label:'Valid',checked:true}]},
+    ]) {
+      serve(badResponse);
+      await expect(getTopics(topicsRequest)).rejects.toThrow();
+    }
+  });
+  it('refuses an invalid /topics request before any network call and honors AbortSignal and Retry-After',async()=>{
+    const valid = {
+      seed:'dinner',
+      language:'es',
+      ability:'basics',
+      answers:{},
+      draftTopics:[{label:'Order food',checked:true}],
+    };
+    serve({checklist:[{label:'Order food',checked:true}],usage});
+    await expect(getTopics({...valid,draftTopics:[]})).rejects.toThrow(/draftTopics/);
+    await expect(getTopics({...valid,ability:'fluent'})).rejects.toThrow(/ability/);
+    expect(fetch).not.toHaveBeenCalled();
+
+    const controller = new AbortController();
+    vi.stubGlobal('fetch',vi.fn((_url,{signal})=>new Promise((_resolve,reject)=>{
+      signal.addEventListener('abort',()=>reject(new DOMException('Aborted','AbortError')),{once:true});
+    })));
+    const aborted = getTopics({...valid,signal:controller.signal});
+    controller.abort();
+    await expect(aborted).rejects.toMatchObject({name:'AbortError'});
+
+    vi.stubGlobal('fetch',vi.fn(async () => ({
+      ok:false,status:429,headers:new Headers({'Retry-After':'45'}),
+      json:async () => ({error:'quota',code:'CALLER_QUOTA'}),
+    })));
+    await expect(getTopics(valid)).rejects.toBeInstanceOf(ApiError);
+    await expect(getTopics(valid)).rejects.toMatchObject({status:429,code:'CALLER_QUOTA',retryAfterSeconds:45});
   });
   const imageUsage = {model:'fixture',costUsd:null,durationMs:1,stages:[{provider:'openrouter',model:'fixture',costUsd:null,durationMs:1}]};
   it('posts only the planned stamps and returns the validated sprite and layout',async()=>{

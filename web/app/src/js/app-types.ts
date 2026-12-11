@@ -1,5 +1,5 @@
 import type { ShellSlice } from '../panes/app';
-import type { NavSlice } from '../panes/nav-pane';
+import type { NavSlice, NavTab } from '../panes/nav-pane';
 import type { ContentSlice } from '../panes/content-pane';
 import type { ActionSlice, ActionOpen } from '../panes/action-pane';
 import type { DetailsSlice, DetailsOpen, TargetState } from '../panes/details-pane';
@@ -22,6 +22,7 @@ export interface AppPayloads {
   'shell/close': undefined;
   'nav/reload': undefined;
   'nav/refresh': {items: NavSlice['items']};
+  'nav/set-tab': {tab: NavTab};
   'action/open': ActionOpen;
   'action/close': undefined;
   'content/select-deck': {id: string | null};
@@ -29,6 +30,7 @@ export interface AppPayloads {
   'content/loaded': {deck: ContentSlice['deck']; cards: LibraryEntry[]; groups?: Group[]};
   'content/cards-changed': {cards: LibraryEntry[]; groups?: Group[]; deckId?: string};
   'content/card-star-changed': {deckId: string; cardId: string; starredAt: string | null};
+  'content/group-star-changed': {deckId: string; groupId: string; exchangeId?: string; starredAt: string | null};
   'content/illustration-updated': {deckId: string; illustration: DeckIllustration};
   'content/set-tab': {tab: TabKey};
   'content/enter-edit': undefined;
@@ -40,11 +42,9 @@ export interface AppPayloads {
   'details/open': DetailsOpen;
   'details/close': undefined;
   'details/retry': undefined;
-  'details/regenerate': undefined;
   'details/loaded': {requestId: number; breakdown: BreakdownResponse};
   'details/failed': {requestId: number; error: string; retryAllowedAt?: number | null};
   'details/select-part': {index: number};
-  'details/toggle-all': undefined;
   'details/targets-resolved': {requestId: number; targets: Record<string, TargetState>};
   'details/target-pending': {identity: string; pending: boolean};
   'details/target-failed': {identity: string; error: string};

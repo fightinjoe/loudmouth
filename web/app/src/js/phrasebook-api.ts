@@ -1,5 +1,5 @@
-import { SCHEMA_VERSION, validatePhrasebookResponse, validateBreakdownRequest, validateBreakdownResponse, validateContextResult, validatePhrasebookImageRequest, validatePhrasebookImageResponse } from '@catchphrase/card-schema';
-import type { Lang, BreakdownRequest, BreakdownGenerationContext, BreakdownResponse, PhrasebookResponse, ContextResponse, PhrasebookImageRequest, PhrasebookImageResponse } from '@catchphrase/card-schema';
+import { SCHEMA_VERSION, validatePhrasebookResponse, validateBreakdownRequest, validateBreakdownResponse, validateContextResult, validateTopicsRequest, validateTopicsResponse, validatePhrasebookImageRequest, validatePhrasebookImageResponse } from '@catchphrase/card-schema';
+import type { Lang, BreakdownRequest, BreakdownGenerationContext, BreakdownResponse, PhrasebookResponse, ContextResponse, TopicsRequest, TopicsResponse, PhrasebookImageRequest, PhrasebookImageResponse } from '@catchphrase/card-schema';
 
 import { getApiConfiguration } from './api-config';
 import { getApiCredentials, invalidateApiCredentials } from './api-identity';
@@ -86,6 +86,12 @@ export async function getContext({seed,language,ability,signal}: {
   seed:string; language:Lang; ability?:Ability; signal?:AbortSignal;
 }): Promise<ContextResponse> {
   return validateContextResult(await post('/context', {seed,language,ability}, signal));
+}
+export async function getTopics({seed,language,ability,answers,draftTopics,signal}: TopicsRequest & {
+  signal?:AbortSignal;
+}): Promise<TopicsResponse> {
+  const request = validateTopicsRequest({seed,language,ability,answers,draftTopics});
+  return validateTopicsResponse(await post('/topics', request, signal));
 }
 export async function generatePhrasebook({seed,language,ability,answers,checklist,signal}: GenerationRequest & {
   signal?:AbortSignal;

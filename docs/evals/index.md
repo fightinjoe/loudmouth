@@ -3,12 +3,12 @@ kind: guide
 status: current
 summary: "Evaluation section entry: offline Bun lanes in evals/ versus paid Node runners in api/evals/, how to run them, outcome criteria and data boundaries."
 sources: [evals/pipelines/cli.mjs, evals/pipelines/runner.mjs, evals/rubric.json]
-verified: 2026-12-08
+verified: 2026-12-10
 ---
 
 # Content-quality evaluation
 
-**Goal: fast, reliable, trustworthy initial content.** [Rubric](rubric.md) · [Results](results.md) · [Baseline inputs](baseline.md) · [Subjective-review skill](../skills/ajw_content_quality_evaluation.md) · [Future quality plan (proposal)](../proposals/phrasebook-quality-plan.md)
+**Goal: fast, reliable, trustworthy initial content.** [Rubric](rubric.md) · [Results](results.md) · [Baseline inputs](baseline.md) · [Defect collection](defects.md) · [Subjective-review skill](../skills/ajw_content_quality_evaluation.md) · [Future quality plan (proposal)](../proposals/phrasebook-quality-plan.md)
 
 ## Where evaluations live
 
@@ -59,6 +59,7 @@ No credentials, network or default output files. Markdown goes to stdout; `--jso
 - [`fixtures/captures/baseline-context.json`](../../evals/fixtures/captures/baseline-context.json): three real local HTTP `/context` captures, retained separately from model inputs. The existing CLI still uses the registry below; see [baseline inputs](baseline.md) for selection policy and review scope.
 - [`fixtures/contexts.json`](../../evals/fixtures/contexts.json): canonical request registry for `shoes-zh`, `allergy-ja`, `tea-cs`, `lost-bag-uk` and `pottery-es`. Each contains the exact singleton-topic `/phrasebook` request and ordinary/challenge label; all lanes use these IDs.
 - [`fixtures/pipeline-cases.json`](../../evals/fixtures/pipeline-cases.json): authored v4 English replies stored in the production raw reply shape, keyed translations, C controls/defects/unresolved cases, mock replies and expected checks. B freezes this English as the production parser normalizes it; C derives its bilingual input from the same normalized topic. The structural migration uses the first two authored example turns as one exchange and groups existing Words under `Topic vocabulary`. Provenance is `authored-structural-v4-migration`; `historicalReplay`, `modelGenerated` and `linguisticCertification` are false. This is not newly generated content or a fresh review of family quality.
+- [`fixtures/defects/`](defects.md): real API responses with reviewed content defects, one file per captured request holding the request and only the defective values, added with `scripts/defects.mjs` (owner request, 2026-12-10).
 - [`fixtures/regressions.json`](../../evals/fixtures/regressions.json): six distilled regression lessons, including inflected evidence, wrong occurrence selection, ambiguous intent and output-contract errors. Selected examples retain provenance/caveats without retaining complete historical runs.
 
 All subjective expectations are assistant-proposed. Exposed development cases are not unseen holdouts; deliberate challenge frequencies cannot estimate production error prevalence. Meaning, pronunciation and evidence defects can survive schema validation. Broad topic-bucket families and paraphrase-like response options remain possible; continuation after every alternative is unvalidated.
@@ -143,4 +144,4 @@ C remains evaluation-only. `pipelines/review-contract.mjs` owns allowlisted inpu
 
 `pipelines/production.mjs` and `topic-conversion.mjs` adapt current production contracts. Phrase order is Things to say, exchange/turn/option, then example; Words flatten in family/item order. Saved translation fixtures use the keyed production reply (`"key|text"` phrases, keyed Words, `phraseKey` source hints). Review conversion retains exchange titles, turn/response indexes, speaker and family title so nested topics can be reconstructed.
 
-Keep reusable source/contracts/tests, small authored fixtures, rubrics and selected regression lessons. Historical raw responses, run reports, approvals, receipts and experiment snapshots are deleted, not archived or replayable. Old execution approvals cannot authorize reruns. Future payloads stay ephemeral in ignored `.prompt-romp/` or `evals/.runs/`; adapters do not default to raw capture. Do not commit whole runs or append experiment diaries; summarize a run as a [results ledger](results.md) row and record. A selected reviewed regression is a fixture, not a copied run.
+Keep reusable source/contracts/tests, small authored fixtures, rubrics and selected regression lessons. Historical raw responses, run reports, approvals, receipts and experiment snapshots are deleted, not archived or replayable. Old execution approvals cannot authorize reruns. Future payloads stay ephemeral in ignored `.prompt-romp/` or `evals/.runs/`; adapters do not default to raw capture. Do not commit whole runs or append experiment diaries; summarize a run as a [results ledger](results.md) row and record. A selected reviewed regression is a fixture, not a copied run. The [defect collection](defects.md) is such a selection: the request and the defective values of a local capture, never a whole response or a production log.

@@ -4,7 +4,7 @@ import type { BottomSheetClose, BottomSheetHandle } from "./bottom-sheet";
 import { cancel as cancelSpeech, speak, ttsText } from "../js/tts";
 import { applyCardOrder } from "../js/db";
 import type { Deck, LibraryEntry } from "../js/library-types";
-import { renderRuby } from "./card";
+import { hasReadingMismatch, renderReadingWarning, renderRuby } from "./card";
 import { LANG_FLAGS, LANG_NAMES } from "../js/lang";
 import { icon } from "./icon";
 import { renderPaneHeader, headerIconButton, headerTitle } from "./pane-header";
@@ -278,8 +278,8 @@ function reviewTranslation(entry: LibraryEntry): string {
 }
 
 function renderTarget(card: Phrase | Word): string {
-  const target = card.reading ? renderRuby(card.reading) : escapeHTML(card.text);
-  return `<span lang="${escapeHTML(card.lang)}">${target}</span>`;
+  const target = card.reading ? renderRuby(card.reading, card.lang) : escapeHTML(card.text);
+  return `<span lang="${escapeHTML(card.lang)}">${target}</span>${renderReadingWarning(hasReadingMismatch(card.lang, card.reading))}`;
 }
 
 function renderSourceExamples(entry: LibraryEntry): string {

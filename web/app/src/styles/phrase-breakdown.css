@@ -1,8 +1,6 @@
 /* Phrase breakdown: the fixed details layer between content and action. The
-   tapped card grows into a sheet whose cards share the phrasebook's styling. */
-.card-row[data-details-origin] {
-  visibility: hidden;
-}
+   sheet slides up from the bottom of the screen and shares the phrasebook's
+   card styling. */
 #details-layer {
   position: fixed;
   inset: 0;
@@ -11,6 +9,10 @@
   pointer-events: none;
   font-family: var(--font-family-manrope);
   color: var(--fg-body);
+}
+
+#app > #details-layer {
+  position: absolute;
 }
 
 #details-layer:not([data-details-state="closed"]) {
@@ -46,8 +48,15 @@
   box-shadow: 0 -4px 14px rgb(0 0 0 / 0.25);
 }
 
+#details-layer[data-details-state="closed"] .details-surface,
+#details-layer[data-details-state="closing"] .details-surface {
+  transform: translateY(100%);
+}
+
 /* A released drag that does not dismiss eases back into place. */
-#details-layer .details-surface:not([data-dragging]) { transition: transform 200ms ease; }
+#details-layer[data-details-state="open"] .details-surface:not([data-dragging]) {
+  transition: transform 200ms ease;
+}
 
 #details-layer .details-scroll {
   display: flex;
@@ -293,60 +302,8 @@
   line-height: 18px;
 }
 
-#details-layer .details-tool-actions {
-  display: flex;
-  align-items: center;
-}
-
-#details-layer .details-regenerate-error {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 0 10px 16px;
-  color: var(--danger, #b42318);
-  font-size: 12px;
-  line-height: 18px;
-}
-
-#details-layer .details-regenerate-error[hidden] {
-  display: none;
-}
-
-#details-layer .details-regenerate-error button {
-  min-height: 36px;
-  padding: 6px 12px;
-  border: 1px solid currentColor;
-  border-radius: var(--radius-pill);
-  color: inherit;
-  font: 600 12px/18px var(--font-family-manrope);
-  cursor: pointer;
-}
-
-#details-layer .details-tools {
-  display: flex;
-  min-height: 44px;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin: 12px 10px 0;
-  color: var(--fg-secondary);
-  font-size: 12px;
-  line-height: 16px;
-}
-
-#details-layer .details-tools button {
-  min-height: 44px;
-  padding-left: 12px;
-  border: 0;
-  color: var(--accent);
-  font: 500 11px/16px var(--font-family-manrope);
-  letter-spacing: 0.05em;
-  cursor: pointer;
-}
-
 @media (prefers-reduced-motion: reduce) {
-  #details-layer .details-surface:not([data-dragging]),
+  #details-layer[data-details-state="open"] .details-surface:not([data-dragging]),
   #details-layer .details-scrim,
   #details-layer .details-reveal,
   #details-layer .details-grammar summary .icon {

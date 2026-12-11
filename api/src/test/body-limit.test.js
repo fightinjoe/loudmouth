@@ -43,13 +43,14 @@ function largestValid(path, char) {
   return {
     '/phrasebook-title': { seed: text(200) },
     '/context': { seed: text(200), language: 'ja', ability: 'conversational' },
+    '/topics': { seed: text(200), language: 'ja', ability: 'conversational', answers, draftTopics: Array.from({ length: 6 }, () => ({ label: text(120), checked: true })) },
     '/phrasebook': { seed: text(200), language: 'ja', ability: 'conversational', answers, checklist: Array.from({ length: 6 }, () => text(120)) },
     '/phrasebook-image': { stamps: Array.from({ length: 8 }, (_, i) => ({ subject: text(120), size: 'medium', ...(i < 2 ? { accent: text(60) } : {}) })) },
   }[path];
 }
 
 test('every bounded route accepts its largest field-valid body, even with every character escaped', () => {
-  for (const path of ['/phrasebook-title', '/context', '/phrasebook', '/phrasebook-image']) {
+  for (const path of ['/phrasebook-title', '/context', '/topics', '/phrasebook', '/phrasebook-image']) {
     for (const char of ['語', '\u0001']) {
       const body = largestValid(path, char);
       assert.equal(parseRouteInput(path, body).error, undefined, `${path} fixture is field-valid`);

@@ -1,7 +1,8 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
+import { ARTWORK_COLORS, type ArtworkColor } from '@catchphrase/card-schema';
 import { icon } from '../../components/icon';
 import { headerIconButton } from '../../components/pane-header';
-import { renderPhrasebookTitle } from '../../components/phrasebook-title';
+import { renderPhrasebookBubble, renderPhrasebookTitle } from '../../components/phrasebook-title';
 import { renderIllustration } from '../../panes/content-pane-render';
 import { escapeHTML } from '../../js/utils';
 import { fixtureIllustration, FIXTURE_TITLE, HOSTILE_TEXT, LONG_TITLE } from '../support/fixtures';
@@ -9,7 +10,7 @@ import { mountedStory } from '../support/mounted-story';
 
 type Controls = 'stored' | 'none';
 type Artwork = 'paper' | 'ready' | 'watercolor';
-type Args = { title: string; collapsed: boolean; controls: Controls; artwork?: Artwork };
+type Args = { title: string; collapsed: boolean; controls: Controls; artwork?: Artwork; color?: ArtworkColor };
 
 /** The pane-owned controls renderDeckBody passes in: Library left; Settings right for stored phrasebooks. */
 function controls(kind: Controls): { leading: string; trailing: string } {
@@ -20,14 +21,24 @@ function controls(kind: Controls): { leading: string; trailing: string } {
   };
 }
 
-/** The title layer is absolutely positioned over the cover inside the content body, whose class collapses it.
+const THREE_LINE_TITLE = 'Medical Emergencies & Health';
+
+let specimenCount = 0;
+
+/** The fixed titlebar sits over the scrolling lead (artwork, speech bubble, and language pill), whose ancestor class collapses it.
  * Title styles are class-based, so repeated specimens need no #content-pane ancestor. */
 function frame(args: Args, caption = ''): string {
+  const color = args.color ?? 'green';
+  const idPrefix = `storybook-phrasebook-bubble-${++specimenCount}`;
   return `<section class="workbench-specimen">${caption ? `<p class="workbench-caption">${escapeHTML(caption)}</p>` : ''}
-    <div data-region="content-body" class="${args.collapsed ? 'phrasebook--collapsed' : ''}" style="position:relative;width:100%;max-width:480px;height:280px;overflow:hidden;background:var(--bg-surface)">
-      <div class="phrasebook-art" aria-hidden="true">${renderIllustration(args.artwork && args.artwork !== 'paper'
-        ? fixtureIllustration(args.artwork, 'storybook-title-art') : undefined)}</div>
-      ${renderPhrasebookTitle(args.title, controls(args.controls))}
+    <div data-region="content-body" data-phrasebook-color="${color}" class="${args.collapsed ? 'phrasebook--collapsed' : ''}" style="position:relative;width:100%;max-width:480px;height:412px;overflow:hidden;background:var(--bg-surface)">
+      <div class="phrasebook-lead">
+        <div class="phrasebook-art" aria-hidden="true">${renderIllustration(args.artwork && args.artwork !== 'paper'
+          ? fixtureIllustration(args.artwork, `storybook-title-art-${specimenCount}`) : undefined)}</div>
+        ${renderPhrasebookBubble(args.title, idPrefix)}
+        <span class="phrasebook-language">Japanese 🇯🇵</span>
+      </div>
+      ${renderPhrasebookTitle(args.title, { ...controls(args.controls), includeBubble: false })}
     </div></section>`;
 }
 
@@ -46,14 +57,15 @@ function mount(html: string): HTMLElement {
 
 const meta = {
   title: 'Components/PhrasebookTitle', tags: ['autodocs'],
-  args: { title: FIXTURE_TITLE, collapsed: false, controls: 'stored', artwork: 'paper' },
+  args: { title: FIXTURE_TITLE, collapsed: false, controls: 'stored', artwork: 'paper', color: 'green' },
   argTypes: {
-    title: { control: 'text', description: 'Phrasebook name; escaped, two lines in the bubble and one in the slim bar.' },
+    title: { control: 'text', description: 'Phrasebook name; escaped, up to three lines in the bubble and one in the slim bar.' },
     collapsed: { control: 'boolean', description: 'Ancestor .phrasebook--collapsed on [data-region="content-body"], which the content owner toggles past 150px of landing scroll (and removes below 110px).' },
     controls: { control: 'radio', options: ['stored', 'none'], description: 'Controls supplied by renderDeckBody: Settings for stored phrasebooks, none for language collections.' },
     artwork: { control: 'radio', options: ['paper', 'ready', 'watercolor'], description: 'Header artwork from renderIllustration: the frog paper (missing, pending or failed), the ready stamp lattice, or a watercolor cover saved before stamps.' },
+    color: { control: 'select', options: [...ARTWORK_COLORS], description: 'Phrasebook base color from ARTWORK_PALETTE.' },
   },
-  parameters: { docs: { description: { component: 'src/components/phrasebook-title.ts: renderPhrasebookTitle(name, { leading, trailing }) — the fixed title layer with the speech-bubble title and the slim bar that replaces it when collapsed. Styles in src/styles/textbook-content.css; the bubble gradient follows --phrasebook-accent. Collapse is a CSS class on an ancestor; the scroll thresholds are exercised in Interactions/Phrasebook.' } } },
+  parameters: { docs: { description: { component: 'src/components/phrasebook-title.ts: renderPhrasebookTitle(name, { leading, trailing, includeBubble }) and renderPhrasebookBubble(name) — the fixed slim titlebar and the scrolling speech-bubble title that sits in .phrasebook-lead over the artwork and above the language pill. Styles in src/styles/textbook-content.css; the bubble gradient follows --phrasebook-accent. Collapse is driven continuously by --phrasebook-progress and .phrasebook--collapsed; the scroll thresholds are exercised in Interactions/Phrasebook.' } } },
   render: (args: Args) => mount(frame(args)),
 } satisfies Meta<Args>;
 export default meta;
@@ -61,14 +73,19 @@ type Story = StoryObj<Args>;
 
 export const Expanded: Story = {};
 export const Collapsed: Story = { args: { collapsed: true } };
+export const ThreeLineTitle: Story = {
+  args: { title: THREE_LINE_TITLE, artwork: 'ready' },
+  parameters: { docs: { description: { story: 'Longer phrasebook title ("Medical Emergencies & Health") fits up to three lines inside the tilted speech bubble without truncation or overlapping the language pill.' } } },
+};
 export const StampArtwork: Story = {
   args: { artwork: 'ready' },
   parameters: { docs: { description: { story: 'Ready stamp artwork from the committed local fixture behind the expanded title: one repeating SVG pattern, tallest stamp 100 CSS px, odd rows offset half a cell.' } } },
 };
 export const WatercolorArtwork: Story = { args: { artwork: 'watercolor' } };
 export const LongAndHostileTitle: Story = {
-  parameters: { docs: { description: { story: 'Long and literal hostile names, expanded and collapsed: escaped, clamped to two lines in the bubble and one in the bar.' } } },
+  parameters: { docs: { description: { story: 'Long and literal hostile names, expanded and collapsed: escaped, clamped to three lines in the bubble and one in the bar.' } } },
   render: () => mount([
+    frame({ title: THREE_LINE_TITLE, collapsed: false, controls: 'stored' }, 'Three-line title · expanded'),
     frame({ title: LONG_TITLE, collapsed: false, controls: 'stored' }, 'Long title · expanded'),
     frame({ title: LONG_TITLE, collapsed: true, controls: 'stored' }, 'Long title · collapsed'),
     frame({ title: HOSTILE_TEXT, collapsed: false, controls: 'stored' }, 'Hostile literal title · expanded'),

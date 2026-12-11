@@ -1,0 +1,237 @@
+{
+  "version": 1,
+  "id": "2026-12-10-phrasebook-zh-visiting-inlaws-readings",
+  "endpoint": "/phrasebook",
+  "capture": "2026-12-11T00-07-37.073Z-phrasebook.json",
+  "capturedAt": "2026-12-11T00:07:37.073Z",
+  "recordedAt": "2026-12-10",
+  "model": "deepseek/deepseek-v4.1-flash + google/gemini-3.5-flash-lite",
+  "reportedBy": "owner",
+  "summary": "Chinese translation merged two hanzi under one pinyin syllable in three phrases (很高 hěn, 美味 měi, 还得 děi), dropping a syllable each.",
+  "prompts": {
+    "api/src/phrasebook/prompt.txt": "82aaddfaa954f4f9d28a29d33ecf275ae03654d8ca72a67a42865ff9794b5520",
+    "api/src/phrasebook/translate-prompt.txt": "7cfc02db521b6ca1c1a0f14dbe9e4ab9e0ca5eec114a735b4a90d93892f25f60",
+    "api/src/phrasebook/reading-rules-zh.txt": "6a4ed53b7a3ca232924f215c1a2f186ab6683e4f9b754bdb4340988ad4c0b3d4",
+    "api/src/phrasebook/reading-rules-ja.txt": "f83bfc43497fbfdd13bf900ff42e99ad568b25ba4e04b1a2292deea5032d6b2c"
+  },
+  "request": {
+    "seed": "Visiting the inlaws",
+    "language": "zh",
+    "ability": "none",
+    "answers": {
+      "Where are you meeting them?": "At their family home",
+      "What is the primary occasion?": "A casual weekend visit"
+    },
+    "checklist": [
+      "Greet with respect",
+      "Present gifts politely",
+      "Accept food and drink",
+      "Make polite conversation",
+      "Decline seconds politely",
+      "Say a warm goodbye"
+    ]
+  },
+  "defects": [
+    {
+      "category": "reading-mismatch",
+      "location": "response",
+      "pointer": "/groups/0/thingsToSay/1/card",
+      "received": {
+        "type": "phrase",
+        "lang": "zh",
+        "text": "很高兴再次见到你们。",
+        "translation": "It's good to see you again.",
+        "reading": [
+          [
+            "很高",
+            "hěn"
+          ],
+          [
+            "兴",
+            "xìng"
+          ],
+          [
+            "再",
+            "zài"
+          ],
+          [
+            "次",
+            "cì"
+          ],
+          [
+            "见",
+            "jiàn"
+          ],
+          [
+            "到",
+            "dào"
+          ],
+          [
+            "你",
+            "nǐ"
+          ],
+          [
+            "们",
+            "men"
+          ],
+          [
+            "。",
+            null
+          ]
+        ]
+      },
+      "detector": "readingSyllableMismatches",
+      "note": "Found by readingSyllableMismatches (api/src/schema/index.ts): a Chinese reading token without one pinyin syllable per Han character."
+    },
+    {
+      "category": "reading-mismatch",
+      "location": "response",
+      "pointer": "/groups/2/exampleConversation/7/card",
+      "received": {
+        "type": "phrase",
+        "lang": "zh",
+        "text": "我不用了，谢谢。全都很美味。",
+        "translation": "I'm fine, thank you. Everything was wonderful.",
+        "reading": [
+          [
+            "我",
+            "wǒ"
+          ],
+          [
+            "不",
+            "bù"
+          ],
+          [
+            "用",
+            "yòng"
+          ],
+          [
+            "了",
+            "le"
+          ],
+          [
+            "，",
+            null
+          ],
+          [
+            "谢",
+            "xiè"
+          ],
+          [
+            "谢",
+            "xiè"
+          ],
+          [
+            "。",
+            null
+          ],
+          [
+            "全",
+            "quán"
+          ],
+          [
+            "都",
+            "dōu"
+          ],
+          [
+            "很",
+            "hěn"
+          ],
+          [
+            "美味",
+            "měi"
+          ],
+          [
+            "。",
+            null
+          ]
+        ]
+      },
+      "detector": "readingSyllableMismatches",
+      "note": "Found by readingSyllableMismatches (api/src/schema/index.ts): a Chinese reading token without one pinyin syllable per Han character."
+    },
+    {
+      "category": "reading-mismatch",
+      "location": "response",
+      "pointer": "/groups/5/exampleConversation/2/card",
+      "received": {
+        "type": "phrase",
+        "lang": "zh",
+        "text": "时间不早了，而且我们还得开很久的车。",
+        "translation": "It's getting late, and we have a long drive.",
+        "reading": [
+          [
+            "时",
+            "shí"
+          ],
+          [
+            "间",
+            "jiān"
+          ],
+          [
+            "不",
+            "bù"
+          ],
+          [
+            "早",
+            "zǎo"
+          ],
+          [
+            "了",
+            "le"
+          ],
+          [
+            "，",
+            null
+          ],
+          [
+            "而",
+            "ér"
+          ],
+          [
+            "且",
+            "qiě"
+          ],
+          [
+            "我",
+            "wǒ"
+          ],
+          [
+            "们",
+            "men"
+          ],
+          [
+            "还得",
+            "děi"
+          ],
+          [
+            "开",
+            "kāi"
+          ],
+          [
+            "很",
+            "hěn"
+          ],
+          [
+            "久",
+            "jiǔ"
+          ],
+          [
+            "的",
+            "de"
+          ],
+          [
+            "车",
+            "chē"
+          ],
+          [
+            "。",
+            null
+          ]
+        ]
+      },
+      "detector": "readingSyllableMismatches",
+      "note": "Found by readingSyllableMismatches (api/src/schema/index.ts): a Chinese reading token without one pinyin syllable per Han character."
+    }
+  ]
+}

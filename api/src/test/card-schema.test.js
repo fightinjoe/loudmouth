@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const {
   validateCard, validateCandidate, validateCardBatch, validateEvidence,
   cardIdentity, evidenceIdentity, validateBreakdownRequest, validateBreakdownResponse, validatePhrasebookResponse,
-  validateContextResult, validatePhrasebookImage, validatePhrasebookImageResponse,
+  validateContextResult, validateTopicsRequest, validateTopicsResponse, validatePhrasebookImage, validatePhrasebookImageResponse, readingSyllableMismatches,
 } = require('../schema');
 const word = {type:'word', lang:'ja', text:'食べる', translation:'eat', partOfSpeech:'verb', senseKey:'consume-food', reading:[['食','た'],['べる',null]]};
 const source = {snapshot:{lang:'ja',text:'肉も魚も食べません。',translation:'I do not eat meat or fish.',reading:[['肉','にく'],['も',null],['魚','さかな'],['も',null],['食','た'],['べません。',null]]},span:{start:0,end:2}};
@@ -304,6 +304,65 @@ test('normalized context requires a bounded stamp artwork plan without changing 
   assert.throws(() => validateCardBatch({schemaVersion:3,cards:[{card:word}]}));
 });
 
+test('topics request and response enforce bounded answers, draft topics and unique revised checklist', () => {
+  const topicsRequest = {
+    seed: 'dinner at a friend\'s house',
+    language: 'es',
+    ability: 'basics',
+    answers: { 'Dietary needs': 'Peanut allergy' },
+    draftTopics: [
+      { label: 'Greet the host', checked: true },
+      { label: 'Explain my allergy', checked: true },
+    ],
+  };
+  assert.deepEqual(validateTopicsRequest(topicsRequest), topicsRequest);
+  assert.deepEqual(validateTopicsRequest({ ...topicsRequest, answers: {} }).answers, {});
+  for (const mutate of [
+    value => { value.seed = ' '; },
+    value => { value.seed = 'x'.repeat(201); },
+    value => { value.language = 'fr'; },
+    value => { value.ability = 'fluent'; },
+    value => { value.answers = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`q${i}`, 'a'])); },
+    value => { value.answers = { ' ': 'a' }; },
+    value => { value.answers = { ['k'.repeat(201)]: 'a' }; },
+    value => { value.answers = { q: ' ' }; },
+    value => { value.answers = { q: 'v'.repeat(501) }; },
+    value => { value.answers = { Key: 'a', ' Key ': 'b' }; },
+    value => { value.draftTopics = []; },
+    value => { value.draftTopics = Array.from({ length: 7 }, (_, i) => ({ label: `Topic ${i}`, checked: true })); },
+    value => { value.draftTopics[0].label = 'x'.repeat(121); },
+    value => { value.draftTopics[0].checked = 'yes'; },
+    value => { value.draftTopics[0].extra = true; },
+    value => { value.extra = true; },
+  ]) {
+    const invalid = structuredClone(topicsRequest); mutate(invalid);
+    assert.throws(() => validateTopicsRequest(invalid));
+  }
+
+  const topicsResponse = {
+    checklist: [
+      { label: 'Explain my peanut allergy', checked: true },
+      { label: 'Ask about ingredients', checked: true },
+    ],
+    usage,
+  };
+  assert.deepEqual(validateTopicsResponse(topicsResponse), topicsResponse);
+  for (const mutate of [
+    value => { value.checklist = []; },
+    value => { value.checklist = Array.from({ length: 7 }, (_, i) => ({ label: `Topic ${i}`, checked: true })); },
+    value => { value.checklist = [{ label: 'Dup', checked: true }, { label: '  Dup  ', checked: false }]; },
+    value => { value.checklist[0].label = ''; },
+    value => { value.checklist[0].label = 'x'.repeat(121); },
+    value => { value.checklist[0].checked = 1; },
+    value => { value.checklist[0].extra = true; },
+    value => { delete value.usage; },
+    value => { value.extra = true; },
+  ]) {
+    const invalid = structuredClone(topicsResponse); mutate(invalid);
+    assert.throws(() => validateTopicsResponse(invalid));
+  }
+});
+
 test('image responses enforce a local PNG sprite, an in-bounds stamp layout and conservative stage costs', async () => {
   const png = await require('sharp')({create:{width:200,height:90,channels:4,background:{r:0,g:0,b:0,alpha:0.5}}}).png().toBuffer();
   const sprite = {dataUrl:`data:image/png;base64,${png.toString('base64')}`,mediaType:'image/png',width:200,height:90};
@@ -344,4 +403,22 @@ test('image responses enforce a local PNG sprite, an in-bounds stamp layout and 
     const invalid = structuredClone(response); mutate(invalid);
     assert.throws(() => validatePhrasebookImageResponse(invalid));
   }
+});
+
+test('Chinese readings need one pinyin syllable per Han character; other readings are not judged', () => {
+  const judged = (base, annotation, lang = 'zh') => readingSyllableMismatches(lang, [[base, annotation]]).length > 0;
+  // Missing or extra syllables, from real /phrasebook replies.
+  for (const [base, annotation] of [['很高', 'hěn'], ['美味', 'měi'], ['还得', 'děi'], ['一', 'yībàn'], ['谢', 'xièxie'], ['高兴', 'gāo'], ['谢谢', 'xiè']]) {
+    assert.equal(judged(base, annotation), true, `${base} [${annotation}]`);
+  }
+  // Merged tokens with every syllable, erhua, apostrophes, neutral tones and spaced or numbered pinyin.
+  for (const [base, annotation] of [['很高', 'hěn gāo'], ['谢谢', 'xièxie'], ['中国', 'zhōngguó'], ['花儿', 'huār'], ['一点儿', 'yìdiǎnr'], ['女儿', "nǚ'ér"], ['天安门', "tiān'ānmén"], ['东西', 'dōngxi'], ['很好', 'hen3hao3'], ['饿', 'è'], ['绿', 'lǜ']]) {
+    assert.equal(judged(base, annotation), false, `${base} [${annotation}]`);
+  }
+  // Not pinyin, no Han, no annotation, or not Chinese.
+  assert.equal(judged('今日', 'きょう'), false);
+  assert.equal(judged('今日', 'kyou', 'ja'), false);
+  assert.equal(judged('OK', 'ok'), false);
+  assert.deepEqual(readingSyllableMismatches('zh', [['很高', 'hěn'], ['兴', 'xìng'], ['。', null], ['美味', 'měi']]), [0, 3]);
+  assert.deepEqual(readingSyllableMismatches('zh', undefined), []);
 });

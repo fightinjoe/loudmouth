@@ -8,6 +8,7 @@ const {
   validatePhraseBreakdownResponse,
 } = require('../phrase-breakdown');
 const { buildPhraseBreakdownPrompt } = require('../phrase-breakdown/prompt');
+const { validateBreakdownResponse } = require('../schema');
 
 const BACKEND = 'gemini-3.5-flash-lite';
 process.env.LLM_BACKEND_DEFAULT = BACKEND;
@@ -224,6 +225,35 @@ test('assembles a Word target only for explicit same-form lexical equivalence', 
   assert.equal(distinct.words[0].card.text, 'calor');
 });
 
+test('a null claim still selects a Word that is exactly the chunk, so the same item is not shown twice', () => {
+  const body = request('zh', '见到你们。', 'See you.');
+  const result = validatePhraseBreakdownResponse(JSON.stringify({
+    chunks: [
+      // Real reply shape (2026-12-10): equivalentWordIndex null, though each chunk is exactly its Word.
+      chunk('见到', [word('见到', '见到', 'to see', { reading: [['见', 'jiàn'], ['到', 'dào']], senseKey: 'see' })], null),
+      chunk('你们。', [
+        word('你', '你', 'you', { reading: [['你', 'nǐ']], senseKey: 'you-singular' }),
+        word('你们', '你们', 'you', { reading: [['你', 'nǐ'], ['们', 'men']], senseKey: 'you-plural' }),
+      ], null),
+    ],
+  }), body);
+  assert.deepEqual(result.chunks.map((item) => item.target), [{ kind: 'word', index: 0 }, { kind: 'word', index: 1 }]);
+
+  // Partial coverage, inflection and missing evidence keep the contextual Chunk.
+  const japanese = request('ja', '肉も食べません', 'I eat neither meat');
+  const chunks = validatePhraseBreakdownResponse(JSON.stringify({
+    chunks: [
+      chunk('肉も', [word('肉', '肉', 'meat', { reading: [['肉', 'にく']] })], null),
+      chunk('食べません', [word('食べ', '食べる', 'to eat', { reading: [['食', 'た'], ['べる', null]] })], null),
+    ],
+  }), japanese).chunks;
+  assert.deepEqual(chunks.map((item) => item.target.kind), ['chunk', 'chunk']);
+  const unsourced = validatePhraseBreakdownResponse(JSON.stringify({
+    chunks: [chunk('见到你们。', [{ ...word('见到你们', '见到你们', 'see you', { reading: [['见', 'jiàn'], ['到', 'dào'], ['你', 'nǐ'], ['们', 'men']] }), surface: undefined, occurrence: undefined }], null)],
+  }), body).chunks[0];
+  assert.equal(unsourced.target.kind, 'chunk');
+});
+
 test('preserves an unaccented Spanish source and accented dictionary Word when equivalence is false', async () => {
   const body = request('es', 'Las tablas se ven un poco des niveladas aqui.', 'The boards look a bit uneven here.', {
     source: { ref: { cardId: 'boards', occurrenceId: 'boards-line' } },
@@ -420,12 +450,77 @@ test('omits model readings from Spanish and Czech Words while preserving content
 
 test('still requires nonempty headword-aligned readings for Japanese and Chinese Words', () => {
   for (const lang of ['ja', 'zh']) {
-    for (const reading of [undefined, null, [], [['犬', null]]]) {
+    for (const reading of [undefined, null, [], [[null, null]], [['犬', null]]]) {
       assert.throws(() => validatePhraseBreakdownResponse(JSON.stringify({
         chunks: [chunk('猫', [word('猫', '猫', 'cat', { reading })])],
       }), request(lang, '猫', 'cat')), /reading/);
     }
   }
+  assert.throws(() => validatePhraseBreakdownResponse(JSON.stringify({
+    chunks: [chunk('々', [word('々', '々', 'repeat', { reading: [[null, null]] })])],
+  }), request('ja', '々', 'repeat')), /reading/);
+});
+
+test('normalizes empty or null-base readings on non-Han Japanese words and examples without masking mismatches', async () => {
+  const body = request('ja', 'それを2つお願いします。', "I'll take two of those, please.");
+  for (const emptyReading of [undefined, null, [], [[null, null]], [['', null]]]) {
+    const raw = {
+      chunks: [
+        {
+          ...chunk('それを', [
+            word('それ', 'それ', 'that', { partOfSpeech: 'pronoun', senseKey: 'that-pronoun', reading: emptyReading }),
+            word('を', 'を', 'object marker', { partOfSpeech: 'particle', senseKey: 'object-marker', reading: [[null, null]], romanization: 'o' }),
+          ]),
+          examples: [
+            { text: 'これをください', translation: "I'll take this one, please", reading: emptyReading },
+          ],
+        },
+        chunk('2つ', [
+          word('2つ', '二つ', 'two', { partOfSpeech: 'numeral', senseKey: 'number-two-items', reading: [['二', 'ふた'], ['つ', null]] }),
+        ]),
+        chunk('お願いします。', [
+          word('お願いします', 'お願いする', 'please', { partOfSpeech: 'verb', senseKey: 'make-request', reading: [['お', null], ['願', 'ねが'], ['いする', null]] }),
+        ]),
+      ],
+    };
+    const res = makeRes();
+    await handlePhraseBreakdown({ body }, res, { [BACKEND]: async () => reply(raw) });
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.body.chunks[0].words[0].card.reading, [['それ', null]]);
+    assert.equal(res.body.chunks[0].words[0].card.romanization, 'sore');
+    assert.deepEqual(res.body.chunks[0].words[1].card.reading, [['を', null]]);
+    assert.equal(res.body.chunks[0].words[1].card.romanization, 'o');
+    assert.deepEqual(res.body.chunks[0].examples, [{
+      text: 'これをください',
+      translation: "I'll take this one, please",
+      reading: [['これをください', null]],
+      romanization: 'korewokudasai',
+    }]);
+  }
+
+  // Non-empty mismatched readings on non-Han words still fail validation.
+  assert.throws(() => validatePhraseBreakdownResponse(JSON.stringify({
+    chunks: [chunk('それ', [word('それ', 'それ', 'that', { reading: [['これ', null]] })])],
+  }), request('ja', 'それ', 'that')), /reading/);
+
+  // A mismatched example reading (kanji in reading vs kana in text) is still dropped cleanly.
+  const dropped = [];
+  const withBadExample = validatePhraseBreakdownResponse(JSON.stringify({
+    chunks: [{
+      ...chunk('それを', [
+        word('それ', 'それ', 'that', { partOfSpeech: 'pronoun', senseKey: 'that-pronoun', reading: [[null, null]] }),
+      ]),
+      examples: [{
+        text: 'これをください',
+        translation: "I'll take this one, please",
+        reading: [['これ', null], ['を', null], ['下', 'くだ'], ['さい', null]],
+      }],
+    }],
+  }), request('ja', 'それを', 'that'), dropped);
+  assert.deepEqual(withBadExample.chunks[0].words[0].card.reading, [['それ', null]]);
+  assert.equal(Object.hasOwn(withBadExample.chunks[0], 'examples'), false);
+  assert.equal(dropped.length, 1);
+  assert.match(dropped[0], /reading bases must concatenate/);
 });
 
 test('validates required Word sense, reading, and exact field boundaries', () => {
@@ -594,6 +689,64 @@ test('serves an analysis whose examples were all dropped and logs only their cou
     { severity: 'WARNING', event: 'breakdown_extras_dropped', route: 'phrase-breakdown', llm: BACKEND, count: 1, failureLevel: 1 },
   );
   assert.equal(events.find((event) => event.event === 'usage').failureLevel, 1);
+});
+
+test('keeps and flags Chinese Words and examples whose readings miss a syllable, and logs only the count', async () => {
+  const body = request('zh', '很高兴见到你。', 'Glad to see you.', {
+    source: { snapshot: {
+      lang: 'zh', text: '很高兴见到你。', translation: 'Glad to see you.',
+      // The phrasebook's own defect: 高 has no syllable. Source readings are not the breakdown's to flag.
+      reading: [['很高', 'hěn'], ['兴', 'xìng'], ['见', 'jiàn'], ['到', 'dào'], ['你', 'nǐ'], ['。', null]],
+    } },
+  });
+  const lines = [];
+  const original = { warn: console.warn, log: console.log };
+  console.warn = (line) => lines.push(line);
+  console.log = (line) => lines.push(line);
+  const res = makeRes();
+  try {
+    await handlePhraseBreakdown({ body }, res, {
+      [BACKEND]: async () => reply({ chunks: [
+        {
+          ...chunk('很高兴', [
+            word('高兴', '高兴', 'happy', { reading: [['高兴', 'gāo']], senseKey: 'happy' }),
+            word('很', '很', 'very', { reading: [['很', 'hěn']], senseKey: 'very' }),
+          ]),
+          examples: [
+            { text: '很好。', translation: 'Very good.', reading: [['很', 'hěn'], ['好', 'hǎo'], ['。', null]] },
+            { text: '谢谢。', translation: 'Thanks.', reading: [['谢谢', 'xiè'], ['。', null]] },
+          ],
+        },
+        chunk('见到你', [word('见到', '见到', 'to see', { reading: [['见到', 'jiàndào']], senseKey: 'see' })]),
+      ] }),
+    });
+  } finally {
+    Object.assign(console, original);
+  }
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.chunks[0].words.length, 2);
+  assert.equal(res.body.chunks[0].examples.length, 2);
+  assert.deepEqual(res.body.flags, [
+    { code: 'reading-mismatch', chunkIndex: 0, wordIndex: 0 },
+    { code: 'reading-mismatch', chunkIndex: 0, exampleIndex: 1 },
+  ]);
+  const events = lines.map((line) => JSON.parse(line));
+  assert.deepEqual(
+    events.find((event) => event.event === 'breakdown_reading_mismatch'),
+    { severity: 'WARNING', event: 'breakdown_reading_mismatch', route: 'phrase-breakdown', llm: BACKEND, count: 2, failureLevel: 1 },
+  );
+  assert.equal(events.find((event) => event.event === 'usage').failureLevel, 1);
+  // A cached response from before the flag stays valid; a flag on a correct reading or a repeat does not.
+  assert.doesNotThrow(() => validateBreakdownResponse({ ...res.body, flags: [] }, body));
+  for (const flags of [
+    [{ code: 'reading-mismatch', chunkIndex: 0, wordIndex: 1 }],
+    [{ code: 'reading-mismatch', chunkIndex: 1, wordIndex: 0 }],
+    [{ code: 'reading-mismatch', chunkIndex: 0, exampleIndex: 0 }],
+    [res.body.flags[0], res.body.flags[0]],
+    [{ ...res.body.flags[0], exampleIndex: 1 }],
+  ]) {
+    assert.throws(() => validateBreakdownResponse({ ...res.body, flags }, body), /response\.flags\[[01]\]/);
+  }
 });
 
 test('calls one provider, preserves request evidence, validates the final v2 wire response, and reports usage', async () => {

@@ -129,6 +129,20 @@ ruby {
   ruby-position: over;
 }
 
+/* A reading that misses or adds a syllable: the card is kept and marked. */
+ruby[data-reading-mismatch] rt {
+  color: var(--fg-warning);
+  text-decoration: underline dotted;
+}
+
+.card-term-warning {
+  display: block;
+  color: var(--fg-warning);
+  font-family: var(--font-family-manrope);
+  font-size: 13px;
+  line-height: 16px;
+}
+
 .card-row-wrapper {
   position: relative;
 }
@@ -348,12 +362,14 @@ ruby {
   top: max(env(safe-area-inset-top, 0px), 44px);
   height: auto;
   max-height: none;
+  padding-bottom: var(--keyboard-inset, 0px);
   display: flex;
   flex-direction: column;
   background: var(--bg-subtle);
 }
 
-.bottom-sheet[data-dragging] {
+.bottom-sheet[data-dragging],
+.pane-full[data-dragging] {
   transition: none;
 }
 
@@ -410,6 +426,25 @@ ruby {
 #app-shell {
   max-width: 480px;
   margin: 0 auto;
+  z-index: 0;
+}
+
+/* Scope action-layer scrims, sheets and full-height panels to #app (which uses
+   height: 100vh in iOS standalone mode) instead of WebKit's fixed viewport,
+   which can stop short by env(safe-area-inset-top) under black-translucent. */
+#app > #action-layer {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  pointer-events: none;
+}
+
+#app > #action-layer > * {
+  position: absolute;
+}
+
+#app > #action-layer > :not([inert]) {
+  pointer-events: auto;
 }
 
 /* Nav pane sits behind the content pane, full-size — the same footprint

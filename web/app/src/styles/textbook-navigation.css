@@ -1,7 +1,9 @@
-/* Welcome and library share paper; only the title face sits above the scrollport. */
+/* Welcome and library share the frog illustration and speech bubble on gray-50. */
 #nav-pane.nav-pane {
+  --nav-minibar-height: calc(env(safe-area-inset-top, 0px) + 52px);
+  --nav-tabs-height: 51px;
   isolation: isolate;
-  background: var(--textbook-paper);
+  background: var(--bg-canvas-empty);
   color: var(--fg-body);
 }
 
@@ -11,38 +13,44 @@
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
+  opacity: 1;
+  transition: opacity 280ms ease-out;
 }
 
-.nav-paper::before {
-  content: '';
-  position: absolute;
-  inset: -60px -220px 0;
-  background: url('/textbook/frogs.png') center top / 842px 480px repeat;
-  transform: rotate(-4.66deg);
+.nav-pane[data-bg-loaded="false"] .nav-paper,
+.nav-pane[data-bg-loaded="false"] .nav-lead-art {
+  opacity: 0;
 }
 
-.nav-paper::after {
-  content: '';
+.nav-paper-layer {
   position: absolute;
-  inset: 235px 0 0;
-  background: linear-gradient(transparent, var(--textbook-paper) 160px);
+  inset: -140px 0;
+  background: url('/textbook/home-frogs.png') center / cover no-repeat;
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+  transition: transform 380ms cubic-bezier(0.22, 1.18, 0.36, 1);
 }
 
 .nav-title {
   position: absolute;
-  inset: 0 0 auto;
+  inset: max(calc(env(safe-area-inset-top, 0px) + 12px), calc(50% - 287px)) auto auto 50%;
   z-index: 4;
-  min-height: 225px;
-  padding: calc(38px + env(safe-area-inset-top, 0px)) 20px 62px;
-  color: var(--textbook-blue);
+  width: min(380px, calc(100% - 22px));
+  height: 230px;
+  padding: 49px 12px 0;
+  color: var(--fg-emphasis);
   pointer-events: none;
+  transform: translate3d(-50%, 0, 0);
+  will-change: transform;
+  transition: transform 380ms cubic-bezier(0.22, 1.18, 0.36, 1);
 }
 
-.nav-title::before {
-  content: '';
+.nav-title-bubble {
   position: absolute;
   inset: -3.2px -10px -14px -7.4px;
-  background: url('/textbook/home-bubble.svg') center / 100% 100% no-repeat;
+  display: block;
+  width: calc(100% + 17.4px);
+  height: calc(100% + 17.2px);
   pointer-events: auto;
 }
 
@@ -52,37 +60,68 @@
   transform: rotate(-4deg);
 }
 
-.nav-title h1 {
+.nav-title h1,
+.nav-lead-bubble h1 {
   margin: 0;
-  font: 600 clamp(25px, 7.5vw, 32px) / 1.3 var(--textbook-heading);
+  font: 600 32px / 40px var(--textbook-heading);
   overflow-wrap: anywhere;
 }
 
-.nav-title p {
-  margin: 8px 0 0;
-  color: var(--fg-secondary);
+.nav-title p,
+.nav-lead-bubble p {
+  margin: 4px 0 0;
+  color: var(--fg-caption);
   font-size: 20px;
-  line-height: 1.3;
+  line-height: 26px;
+}
+
+.nav-minibar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  height: var(--nav-minibar-height);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 20px 12px;
+  background: var(--bg-canvas-empty);
+  color: var(--fg-emphasis);
+  font: 600 20px / 26px var(--textbook-heading);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.nav-pane--collapsed .nav-minibar {
+  opacity: 1;
 }
 
 .nav-pane .nav-scroll {
   position: absolute;
   inset: 0;
   z-index: 2;
-  overflow: auto;
+  overflow-y: auto;
   overflow-x: hidden;
   overscroll-behavior-y: contain;
-  scroll-padding-top: 245px;
-  padding: 0 0 calc(36px + env(safe-area-inset-bottom, 0px));
+  scrollbar-width: none;
+  scroll-padding-top: calc(var(--nav-minibar-height) + var(--nav-tabs-height) + 12px);
 }
 
-/* The create button sits 160px below the screen's middle, under the bubble. */
+.nav-pane .nav-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* Empty landing: the create button sits below the speech bubble. */
 .nav-welcome {
   display: flex;
   align-items: flex-end;
   justify-content: center;
   min-height: calc(50dvh + 221px);
   padding: 0 24px 24px;
+  transform: translate3d(0, 0, 0);
+  will-change: transform;
+  transition: transform 380ms cubic-bezier(0.22, 1.18, 0.36, 1);
 }
 
 .nav-pane .nav-primary {
@@ -108,163 +147,288 @@
   font: 400 22px / 28px var(--font-family-condensed);
 }
 
-.nav-library-section { margin: 0 0 26px; }
+/* ── Populated library: frog parallax lead, sticky tabs, card stack, floating CTA ── */
+.nav-lead {
+  position: relative;
+  height: calc(362px + env(safe-area-inset-top, 0px));
+  overflow: hidden;
+  contain: layout paint;
+  background: var(--bg-canvas-empty);
+}
 
-.nav-library-section > h2 {
-  width: max-content;
-  min-width: min(50%, 190px);
-  max-width: 100%;
-  margin: 0;
-  padding: 14px 18px;
-  border-radius: 0 20px 0 0;
-  background: var(--textbook-blue-soft);
+.nav-lead-art {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  will-change: transform;
+  opacity: 1;
+  transition: opacity 280ms ease-out;
+}
+
+.nav-lead-frogs {
+  position: absolute;
+  inset: 0;
+  background: url('/textbook/home-frogs.png') center top / cover no-repeat;
+}
+
+.nav-lead-bubble {
+  position: absolute;
+  left: 50%;
+  top: calc(env(safe-area-inset-top, 0px) + 86px);
+  z-index: 2;
+  width: min(380px, calc(100% - 22px));
+  height: 230px;
+  padding: 49px 12px 0;
+  color: var(--fg-emphasis);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.nav-lead-bubble .nav-title-bubble {
+  pointer-events: none;
+}
+
+.nav-tabs {
+  position: sticky;
+  top: var(--nav-minibar-height);
+  z-index: 10;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: var(--nav-tabs-height);
+  padding-top: 10px;
+  border-bottom: 1px solid var(--border-default);
+  background: var(--bg-canvas-empty);
+}
+
+.nav-tab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 40px;
+  padding: 10px 16px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--fg-caption);
+  font: 500 14px / 18px var(--font-family-condensed);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.nav-tab[aria-selected="true"] {
   color: var(--textbook-blue);
-  font-size: 22px;
-  font-weight: 500;
-  line-height: 1.3;
+  border-bottom-color: var(--textbook-blue);
 }
 
-.nav-shelf-help {
-  margin: 10px 14px 0;
-  color: var(--fg-secondary);
-  font-size: 12px;
-  line-height: 1.5;
+.nav-pages {
+  min-height: calc(100% - var(--nav-minibar-height) - var(--nav-tabs-height));
+  background: var(--bg-canvas-empty);
 }
 
-.nav-book-shelf {
-  display: grid;
-  grid-auto-flow: column;
-  grid-template-rows: repeat(2, minmax(142px, auto));
-  grid-auto-columns: min(353px, calc(100% - 32px));
-  gap: 10px;
-  padding: 12px 10px;
-  align-items: stretch;
+.nav-page {
+  display: none;
+  padding: 10px 16px calc(116px + env(safe-area-inset-bottom, 0px));
 }
 
-.nav-book-shelf,
-.nav-language-shelf {
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  scroll-snap-type: x proximity;
-  scroll-padding-inline: 10px;
-  scrollbar-width: thin;
-  -webkit-overflow-scrolling: touch;
+.nav-pane[data-nav-tab="phrasebooks"] .nav-page[data-nav-page="phrasebooks"],
+.nav-pane[data-nav-tab="languages"] .nav-page[data-nav-page="languages"] {
+  display: block;
+}
+
+.nav-book-list,
+.nav-language-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.nav-page-empty {
+  margin: 0;
+  padding: 20px 10px;
+  color: var(--fg-caption);
+  font: 400 16px / 1.4 var(--font-family-manrope);
+  text-align: center;
+}
+
+.nav-page:has(.nav-book) .nav-page-empty,
+.nav-page:has(.nav-language) .nav-page-empty {
+  display: none;
 }
 
 .nav-pane .nav-book {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 12px;
+  width: 100%;
   min-width: 0;
-  min-height: 142px;
-  padding: 16px;
-  border: 0;
-  border-radius: 12px;
-  background: white;
-  color: var(--fg-body);
-  text-align: left;
-  scroll-snap-align: start;
-}
-
-.nav-book-meta { flex: 1; min-width: 0; }
-.nav-book-meta strong { font-size: 18px; font-weight: 500; line-height: 1.3; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.nav-book-meta small { display: block; margin-top: 6px; color: var(--fg-secondary); font-size: 13px; line-height: 1.4; }
-
-.nav-book-thumbnail {
-  flex: 0 0 100px;
-  height: 114px;
-  overflow: hidden;
-  border-radius: 4px;
-  background: var(--textbook-paper) url('/textbook/frogs.png') center / 340px auto;
-}
-
-.nav-book-art { display: block; width: 100%; height: 100%; object-fit: cover; }
-.nav-book-art[data-failed="true"] { opacity: 0; }
-
-/* The emblem stamp, centred and fitted on plain paper. */
-.nav-book-thumbnail[data-artwork="stamps"] { background: var(--textbook-paper); }
-.nav-book-thumbnail .stamp-emblem { display: block; box-sizing: border-box; width: 100%; height: 100%; padding: 14px; }
-
-.nav-pane .nav-create-cell {
-  position: relative;
-  justify-self: start;
-  align-self: center;
-  width: 160px;
-  min-height: 142px;
-  padding: 26px 12px 30px;
-  border: 0;
-  background: url('/textbook/create.svg') center / contain no-repeat;
-  color: white;
-  font-size: 18px;
-  line-height: 1.3;
-  text-align: center;
-  transform: rotate(-4deg);
-  scroll-snap-align: start;
-}
-
-.nav-language-shelf { display: flex; gap: 10px; padding: 12px 10px; }
-
-.nav-pane .nav-language {
-  flex: 0 0 190px;
-  padding: 20px;
+  min-height: 84px;
+  padding: 10px 20px;
   border: 0;
   border-radius: 20px;
-  background: white;
-  color: var(--textbook-blue);
+  background: var(--bg-surface);
+  color: var(--fg-body);
+  font-family: var(--font-family-manrope);
   text-align: left;
-  font-size: 21px;
-  line-height: 1.4;
-  scroll-snap-align: start;
 }
 
-.nav-language small { display: block; margin-top: 6px; color: var(--fg-secondary); font-size: 13px; line-height: 1.5; }
-.nav-library-actions { padding: 0 24px 16px; }
-.nav-error { margin: 20px 24px; padding: 16px; border: 1px solid currentColor; border-radius: 12px; background: white; color: var(--fg-body); overflow-wrap: anywhere; }
+.nav-book-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.nav-book-meta strong {
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 22px;
+  color: var(--fg-body);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
+.nav-book-meta small {
+  display: block;
+  margin: 0;
+  color: var(--fg-caption);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+.nav-book-thumbnail {
+  flex: 0 0 64px;
+  width: 64px;
+  height: 64px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: var(--bg-canvas-empty) url('/textbook/home-frogs.png') center / 180px auto;
+}
+
+.nav-book-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.nav-book-art[data-failed="true"] {
+  opacity: 0;
+}
+
+/* The emblem stamp, centred and fitted on gray-50. */
+.nav-book-thumbnail[data-artwork="stamps"] {
+  background: var(--bg-canvas-empty);
+}
+
+.nav-book-thumbnail .stamp-emblem {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 8px;
+}
+
+.nav-pane .nav-language {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  padding: 16px 20px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--bg-surface);
+  color: var(--fg-body);
+  font-family: var(--font-family-manrope);
+  text-align: left;
+}
+
+.nav-language-name {
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 22px;
+  color: var(--fg-body);
+}
+
+.nav-language small {
+  display: block;
+  margin: 0;
+  color: var(--fg-caption);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 18px;
+}
+
+.nav-library-actions {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(28px + env(safe-area-inset-bottom, 0px));
+  z-index: 15;
+  display: flex;
+  justify-content: center;
+  padding: 0 24px;
+  pointer-events: none;
+}
+
+.nav-library-actions .nav-create {
+  pointer-events: auto;
+}
+
+.nav-error {
+  position: relative;
+  z-index: 25;
+  margin: calc(env(safe-area-inset-top, 0px) + 20px) 16px 12px;
+  padding: 16px;
+  border: 1px solid currentColor;
+  border-radius: 12px;
+  background: var(--bg-surface);
+  color: var(--fg-body);
+  overflow-wrap: anywhere;
+}
+
 .nav-error p { margin: 0 0 12px; }
 .nav-error button { min-height: 44px; color: var(--textbook-blue); text-decoration: underline; }
 
 .nav-pane[data-state="empty"] .nav-library,
+.nav-pane[data-state="empty"] .nav-library-actions,
+.nav-pane[data-state="empty"] .nav-minibar,
+.nav-pane[data-state="populated"] .nav-paper,
+.nav-pane[data-state="populated"] .nav-title,
 .nav-pane[data-state="populated"] .nav-welcome,
-.nav-pane[data-error="false"] .nav-error { display: none; }
-
-/* Empty library: the frog pattern fills the screen behind one speech bubble over the create button. */
-#nav-pane.nav-pane[data-state="empty"] { background: var(--bg-canvas-empty); }
-.nav-pane[data-state="empty"] .nav-paper::before { inset: 0; background: url('/textbook/home-frogs.png') center / cover no-repeat; transform: none; }
-.nav-pane[data-state="empty"] .nav-paper::after { display: none; }
-.nav-pane[data-state="empty"] .nav-title {
-  inset: max(calc(env(safe-area-inset-top, 0px) + 12px), calc(50% - 287px)) auto auto 50%;
-  width: min(380px, calc(100% - 22px));
-  height: 230px;
-  min-height: 0;
-  padding: 49px 12px 0;
-  color: var(--fg-emphasis);
-  transform: translateX(-50%);
-}
-.nav-pane[data-state="empty"] .nav-title h1 { font-size: 32px; line-height: 40px; }
-.nav-pane[data-state="empty"] .nav-title p { margin-top: 4px; color: var(--fg-caption); line-height: 26px; }
-
-.nav-pane[data-state="populated"] .nav-title {
-  min-height: 100px;
-  padding: calc(22px + env(safe-area-inset-top, 0px)) 20px 24px;
-  background: white;
-  border-radius: 0 0 40px 40px;
-  box-shadow: 0 4px 10px #0002;
+.nav-pane[data-error="false"] .nav-error {
+  display: none;
 }
 
-.nav-pane[data-state="populated"] .nav-title::before,
-.nav-pane[data-state="populated"] .nav-title p { display: none; }
-.nav-pane[data-state="populated"] .nav-title-copy { transform: none; }
-.nav-pane[data-state="populated"] .nav-title h1 { font-size: 26px; line-height: 1.5; }
-.nav-pane[data-state="populated"] .nav-paper::after { top: 130px; }
-.nav-pane[data-state="populated"] .nav-scroll { padding-top: calc(165px + env(safe-area-inset-top, 0px)); scroll-padding-top: 120px; }
+.nav-pane[data-state="empty"] .nav-scroll {
+  overflow: hidden;
+}
 
-.nav-pane :is(button, [tabindex]):focus-visible { outline: 3px solid var(--textbook-blue); outline-offset: 3px; }
+.nav-pane[data-state="empty"][data-dragging] .nav-paper-layer,
+.nav-pane[data-state="empty"][data-dragging] .nav-title,
+.nav-pane[data-state="empty"][data-dragging] .nav-welcome {
+  transition: none;
+}
 
-@media (max-width: 350px) {
-  .nav-book-thumbnail { flex-basis: 76px; height: 100px; }
-  .nav-pane .nav-book { padding: 12px; gap: 10px; }
+.nav-pane :is(button, [tabindex]):focus-visible {
+  outline: 3px solid var(--textbook-blue);
+  outline-offset: 3px;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .nav-pane * { scroll-behavior: auto; }
+  .nav-paper,
+  .nav-lead-art,
+  .nav-paper-layer,
+  .nav-title,
+  .nav-welcome { transition: none; }
+  .nav-lead-art { transform: none !important; will-change: auto; }
 }

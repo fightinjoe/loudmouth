@@ -11,7 +11,7 @@ const meta = {
     size: { control: 'inline-radio', options: ['hug', 'full'], description: 'Production sheet height contract; hug fits content, full fills the available sheet region.' },
     scrollable: { control: 'boolean', description: 'Populate a long minimal body to inspect independent sheet scrolling.' },
   },
-  parameters: { docs: { description: { component: 'src/components/bottom-sheet.ts · openBottomSheet. Production hug/full sheet ownership and gestures, with minimal specimen content (not a copied compound panel). Drag the handle/header down to dismiss. Action sheets currently animate even with reduced motion and do not implement details-style Escape/focus trapping. Reset scenario reopens dismissed specimens.' } } },
+  parameters: { docs: { description: { component: 'src/components/bottom-sheet.ts · openBottomSheet. Production hug/full sheet ownership and gestures, with minimal specimen content (not a copied compound panel). Drag down from the handle, header, or sheet body (when scrolled to the top) to dismiss. Action sheets currently animate even with reduced motion and do not implement details-style Escape/focus trapping. Reset scenario reopens dismissed specimens.' } } },
 } satisfies Meta<SheetArgs>;
 export default meta;
 type Story = StoryObj<SheetArgs>;
@@ -67,6 +67,11 @@ export const ScrimClose: Story = { ...sheet(), play: async () => {
 export const HeaderSwipeClose: Story = { ...sheet(), play: async () => {
   const { root } = getScenario();
   swipe(root.querySelector('.bottom-sheet .pane-header')!, 2, 120);
+  await waitFor(() => expect(root.querySelector('.bottom-sheet')).toBeNull());
+} };
+export const BodySwipeClose: Story = { ...sheet('full'), play: async () => {
+  const { root } = getScenario();
+  swipe(root.querySelector('.bottom-sheet p')!, 2, 120);
   await waitFor(() => expect(root.querySelector('.bottom-sheet')).toBeNull());
 } };
 export const ShortHorizontalCancelledSwipe: Story = { ...sheet(), play: async () => {

@@ -1,4 +1,5 @@
-import type { ReadingToken } from "@catchphrase/card-schema";
+import { readingSyllableMismatches } from "@catchphrase/card-schema";
+import type { Lang, ReadingToken } from "@catchphrase/card-schema";
 import type { LibraryEntry, ReadingDisplay } from "../js/library-types";
 import { escapeHTML } from "../js/utils";
 import { icon } from "./icon";
@@ -17,12 +18,25 @@ export interface CardCopy {
   translation: string;
   reading?: string;
   description?: string;
+  /** The shown reading misses or adds a syllable (`readingSyllableMismatches`). */
+  readingWarning?: boolean;
+}
+
+/** Shown under a target whose displayed reading fails the syllable check; the card is still usable. */
+export function renderReadingWarning(show: boolean | undefined): string {
+  return show ? '<span class="card-term-warning">Pronunciation may be incomplete</span>' : "";
+}
+
+/** True when a Chinese reading has a token whose pinyin cannot give one syllable per character. */
+export function hasReadingMismatch(lang: Lang, reading: readonly ReadingToken[] | undefined): boolean {
+  return readingSyllableMismatches(lang, reading).length > 0;
 }
 
 /** The text block shared by phrasebook rows and breakdown cards. */
-export function renderCardCopy({ target, lang, translation, reading, description }: CardCopy): string {
+export function renderCardCopy({ target, lang, translation, reading, description, readingWarning }: CardCopy): string {
   return `<span class="card-term-target fg-body" lang="${escapeHTML(lang)}">${target}</span>
     ${reading ? `<span class="card-term-reading">${escapeHTML(reading)}</span>` : ""}
+    ${renderReadingWarning(readingWarning)}
     <span class="card-term-english">${escapeHTML(translation)}</span>
     ${description ? `<span class="card-term-definition">${escapeHTML(description)}</span>` : ""}`;
 }
@@ -98,7 +112,7 @@ function renderCardContent(entry: LibraryEntry, readingDisplay: ReadingDisplay):
     : showRomaji
       ? escapeHTML(card.romanization)
       : hasRuby
-        ? renderRuby(card.reading)
+        ? renderRuby(card.reading, card.lang)
         : escapeHTML(card.text);
   return renderCardCopy({
     target,
@@ -106,17 +120,25 @@ function renderCardContent(entry: LibraryEntry, readingDisplay: ReadingDisplay):
     translation: card.translation,
     reading: !japanese && !hasRuby && readingDisplay === "romanization" ? card.romanization : undefined,
     description: card.type === "word" ? card.definition : undefined,
+    // A Chunk shows its whole source sentence with readings.
+    readingWarning: card.type === "chunk"
+      ? hasReadingMismatch(card.lang, card.source.snapshot.reading)
+      : hasRuby && hasReadingMismatch(card.lang, card.reading),
   });
 }
 
-/** Renders a ReadingToken array as safe HTML with ruby annotations. */
-export function renderRuby(tokens: readonly ReadingToken[] | undefined): string {
+/**
+ * Renders a ReadingToken array as safe HTML with ruby annotations. With `lang`, a token whose reading
+ * misses or adds a syllable is marked `data-reading-mismatch`.
+ */
+export function renderRuby(tokens: readonly ReadingToken[] | undefined, lang?: Lang): string {
   if (!tokens) return "";
+  const mismatches = new Set(lang === undefined ? [] : readingSyllableMismatches(lang, tokens));
   return tokens
-    .map(([base, annotation]) => {
+    .map(([base, annotation], index) => {
       const escapedBase = escapeHTML(base);
       return annotation
-        ? `<ruby>${escapedBase}<rt>${escapeHTML(annotation)}</rt></ruby>`
+        ? `<ruby${mismatches.has(index) ? " data-reading-mismatch" : ""}>${escapedBase}<rt>${escapeHTML(annotation)}</rt></ruby>`
         : escapedBase;
     })
     .join("");

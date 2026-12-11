@@ -52,6 +52,7 @@
   --bg-blue-tint: hsl(var(--blue-100));
   --bg-speaker: hsl(var(--blue-200));
   --fg-reading: hsl(var(--blue-300));
+  --fg-warning: hsl(var(--red-500));
   --bg-red: hsl(var(--red-500));
   --bg-yellow: hsl(var(--yellow-500));
 

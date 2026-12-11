@@ -29,7 +29,8 @@ import type {
   ReadingDisplay,
 } from "../js/library-types";
 
-const MOTION_MS = 400;
+const MOTION_MS = 300;
+const MOTION_EASING = "cubic-bezier(.22,.75,.2,1)";
 /** Downward drag that dismisses the breakdown, as for the action pane's bottom sheet. */
 const DISMISS_DRAG_PX = 80;
 let requestSequence = 0;
@@ -61,7 +62,6 @@ interface DetailsBaseState {
   showEnglish: boolean;
   showReadings: boolean;
   selectedIndex: number;
-  all: boolean;
   requestId: number;
   targets: Record<string, TargetState>;
   /** Epoch milliseconds before which the server asked not to retry, from Retry-After. */
@@ -71,23 +71,19 @@ interface DetailsBaseState {
 export interface DetailsLoadingState extends DetailsBaseState {
   status: "loading";
   breakdown: null;
-  regenerating: false;
   error: null;
 }
 
 export interface DetailsErrorState extends DetailsBaseState {
   status: "error";
   breakdown: null;
-
-  regenerating: false;
   error: string;
 }
 
 export interface DetailsReadyState extends DetailsBaseState {
   status: "ready";
   breakdown: BreakdownResponse;
-  regenerating: boolean;
-  error: string | null;
+  error: null;
 }
 
 export type DetailsState =
@@ -111,20 +107,6 @@ function isAbortError(error: unknown): boolean {
   return error instanceof Error && error.name === "AbortError";
 }
 
-function geometryElement(opener: HTMLElement): HTMLElement {
-  return opener.closest<HTMLElement>(".card-row") ?? opener;
-}
-
-function frame(rect: DOMRect, extras: Record<string, string> = {}): Record<string, string> {
-  return {
-    left: `${rect.left}px`,
-    top: `${rect.top}px`,
-    width: `${rect.width}px`,
-    height: `${rect.height}px`,
-    ...extras,
-  };
-}
-
 function contentChanged(
   next: AppSlices["content"],
   prev: AppSlices["content"],
@@ -140,18 +122,13 @@ function readyState(
   slice: DetailsState,
   breakdown: BreakdownResponse,
 ): DetailsReadyState {
-  const replacing = slice.status === "ready";
   return {
     ...slice,
     status: "ready",
     breakdown,
-    regenerating: false,
     error: null,
     retryAllowedAt: null,
-    selectedIndex: replacing
-      ? Math.min(slice.selectedIndex, breakdown.chunks.length - 1)
-      : 0,
-    all: replacing && slice.all && breakdown.chunks.length > 1,
+    selectedIndex: 0,
     targets: {},
   };
 }
@@ -167,11 +144,9 @@ const transitions: AppTransitions = {
     showReadings: payload.showReadings !== false,
     status: "loading",
     breakdown: null,
-    regenerating: false,
     error: null,
     retryAllowedAt: null,
     selectedIndex: 0,
-    all: false,
     requestId: nextRequestId(),
     targets: {},
   }),
@@ -187,45 +162,17 @@ const transitions: AppTransitions = {
         requestId: nextRequestId(),
       };
     }
-    if (slice.status === "ready" && slice.error && !slice.regenerating) {
-      return {
-        ...slice,
-        regenerating: true,
-        error: null,
-        retryAllowedAt: null,
-        requestId: nextRequestId(),
-      };
-    }
     return slice;
   },
-  "details/regenerate": (slice) => slice?.status === "ready" && !slice.regenerating
-    && !retryHeld(slice.retryAllowedAt)
-    ? {
-        ...slice,
-        regenerating: true,
-        error: null,
-        retryAllowedAt: null,
-        requestId: nextRequestId(),
-      }
-    : slice,
   "details/loaded": (slice, payload) => slice && slice.requestId === payload.requestId
     ? readyState(slice, payload.breakdown)
     : slice,
   "details/failed": (slice, payload) => {
     if (!slice || slice.requestId !== payload.requestId) return slice;
-    if (slice.status === "ready") {
-      return {
-        ...slice,
-        regenerating: false,
-        error: payload.error,
-        retryAllowedAt: payload.retryAllowedAt ?? null,
-      };
-    }
     return {
       ...slice,
       status: "error",
       breakdown: null,
-      regenerating: false,
       error: payload.error,
       retryAllowedAt: payload.retryAllowedAt ?? null,
     };
@@ -235,15 +182,11 @@ const transitions: AppTransitions = {
       || !Number.isInteger(payload.index)
       || payload.index < 0
       || payload.index >= slice.breakdown.chunks.length
-      || (!slice.all && payload.index === slice.selectedIndex)) {
+      || payload.index === slice.selectedIndex) {
       return slice;
     }
-    return { ...slice, selectedIndex: payload.index, all: false };
+    return { ...slice, selectedIndex: payload.index };
   },
-  "details/toggle-all": (slice) => slice?.status === "ready"
-    && slice.breakdown.chunks.length > 1
-    ? { ...slice, all: !slice.all }
-    : slice,
   "details/targets-resolved": (slice, payload) => {
     if (!slice || slice.status !== "ready" || slice.requestId !== payload.requestId) return slice;
     const targets: Record<string, TargetState> = {};
@@ -290,13 +233,6 @@ const transitions: AppTransitions = {
     };
   },
 };
-
-interface OriginGeometry {
-  rect: DOMRect;
-  backgroundColor: string;
-  borderRadius: string;
-  element: HTMLElement;
-}
 
 async function readTargetStates(slice: DetailsReadyState): Promise<Record<string, TargetState>> {
   const identities = [...new Set(
@@ -362,9 +298,8 @@ const detailsPane = {
     let motionFallback: number | undefined;
     let lifecycle = 0;
     let targetResolution = 0;
-    let origin: OriginGeometry | null = null;
-    /** Surface geometry at the end of a dismissing drag, so closing starts where the finger left it. */
-    let releasedFrom: DOMRect | null = null;
+    /** Vertical offset at the end of a dismissing drag, so closing slides from where the finger left it. */
+    let releasedOffsetY = 0;
     let drag: { x: number; y: number; atTop: boolean; axis: "dismiss" | "other" | null } | null = null;
 
     /** Ends a drag. Easing back animates the offset away; otherwise it is dropped at once. */
@@ -407,12 +342,7 @@ const detailsPane = {
       motionFallback = window.setTimeout(finish, MOTION_MS + 80);
     }
 
-    function restoreOrigin(): void {
-      if (origin) delete origin.element.dataset.detailsOrigin;
-    }
-
     function setClosed(opener?: HTMLElement): void {
-      restoreOrigin();
       rootEl.inert = true;
       if (appShell) appShell.inert = false;
       if (opener?.isConnected) opener.focus({ preventScroll: true });
@@ -420,43 +350,28 @@ const detailsPane = {
       rootEl.setAttribute("aria-hidden", "true");
     }
 
-    const beginOpen = (slice: DetailsState): void => {
+    const beginOpen = (): void => {
       const token = ++lifecycle;
+      releasedOffsetY = 0;
+      resetDrag();
       cancelMotion();
-      restoreOrigin();
       scrollEl.scrollTop = 0;
-      const target = geometryElement(slice.opener);
-      const rect = target.isConnected
-        ? target.getBoundingClientRect()
-        : surface.getBoundingClientRect();
-      const style = target.isConnected ? getComputedStyle(target) : getComputedStyle(surface);
-      origin = {
-        rect,
-        backgroundColor: style.backgroundColor,
-        borderRadius: style.borderRadius,
-        element: target,
-      };
-      target.dataset.detailsOrigin = "";
       rootEl.inert = false;
       rootEl.removeAttribute("aria-hidden");
       rootEl.dataset.detailsState = "opening";
       if (appShell) appShell.inert = true;
       closeEl.focus({ preventScroll: true });
-      if (reducedMotion()) {
+      if (reducedMotion() || typeof surface.animate !== "function") {
         rootEl.dataset.detailsState = "open";
         return;
       }
-      const destination = surface.getBoundingClientRect();
-      motion = surface.animate([
-        frame(rect, {
-          backgroundColor: origin.backgroundColor,
-          borderRadius: origin.borderRadius || "16px",
-        }),
-        frame(destination, {
-          backgroundColor: getComputedStyle(surface).backgroundColor,
-          borderRadius: getComputedStyle(surface).borderRadius,
-        }),
-      ], { duration: MOTION_MS, easing: "cubic-bezier(.22,.75,.2,1)" });
+      motion = surface.animate(
+        [
+          { transform: "translateY(100%)" },
+          { transform: "translateY(0)" },
+        ],
+        { duration: MOTION_MS, easing: MOTION_EASING },
+      );
       settleMotion(motion, () => {
         if (token === lifecycle && ui.get("details")) {
           rootEl.dataset.detailsState = "open";
@@ -466,31 +381,27 @@ const detailsPane = {
 
     const beginClose = (slice: DetailsState): void => {
       const token = ++lifecycle;
-      const from = releasedFrom ?? surface.getBoundingClientRect();
-      releasedFrom = null;
+      const startY = releasedOffsetY;
+      releasedOffsetY = 0;
       resetDrag();
-      const { backgroundColor, borderRadius } = getComputedStyle(surface);
       cancelMotion();
-      sourceEl.innerHTML = renderSource(slice);
       rootEl.dataset.detailsState = "closing";
-      const target = geometryElement(slice.opener);
-      const to = target.isConnected ? target.getBoundingClientRect() : origin?.rect ?? from;
-      const targetStyle = target.isConnected ? getComputedStyle(target) : null;
       const finish = (): void => {
         if (token !== lifecycle || ui.get("details")) return;
         setClosed(slice.opener);
       };
-      if (reducedMotion()) {
+      if (reducedMotion() || typeof surface.animate !== "function") {
         finish();
         return;
       }
-      motion = surface.animate([
-        frame(from, { backgroundColor, borderRadius }),
-        frame(to, {
-          backgroundColor: targetStyle?.backgroundColor ?? origin?.backgroundColor ?? "",
-          borderRadius: targetStyle?.borderRadius ?? origin?.borderRadius ?? "16px",
-        }),
-      ], { duration: MOTION_MS, easing: "cubic-bezier(.22,.75,.2,1)" });
+      const fromTransform = startY > 0 ? `translateY(${startY}px)` : "translateY(0)";
+      motion = surface.animate(
+        [
+          { transform: fromTransform },
+          { transform: "translateY(100%)" },
+        ],
+        { duration: MOTION_MS, easing: MOTION_EASING },
+      );
       settleMotion(motion, finish);
     };
 
@@ -498,6 +409,8 @@ const detailsPane = {
       if (ui.get("details")) ui.transition("details/close");
       ++lifecycle;
       ++targetResolution;
+      releasedOffsetY = 0;
+      resetDrag();
       cancelMotion();
       setClosed();
     }
@@ -538,24 +451,7 @@ const detailsPane = {
       });
     }
 
-    function syncRegeneration(slice: DetailsReadyState): void {
-      const regenerate = rootEl.querySelector<HTMLButtonElement>(
-        '[data-action="details/regenerate"]',
-      );
-      if (regenerate) {
-        regenerate.textContent = slice.regenerating ? "REGENERATING…" : "REGENERATE";
-        if (slice.regenerating) regenerate.setAttribute("aria-busy", "true");
-        else regenerate.removeAttribute("aria-busy");
-      }
-      const error = rootEl.querySelector<HTMLElement>(".details-regenerate-error");
-      if (error) {
-        const text = error.querySelector<HTMLElement>("span");
-        if (text) text.textContent = slice.error ?? "";
-        error.hidden = !slice.error;
-      }
-    }
-
-    // Retry and Regenerate stay disabled while the server's Retry-After wait runs.
+    // Retry stays disabled while the server's Retry-After wait runs.
     let cancelRetryRelease: (() => void) | undefined;
     function syncRetryHold(slice: DetailsState): void {
       cancelRetryRelease?.();
@@ -563,8 +459,6 @@ const detailsPane = {
       rootEl.querySelectorAll<HTMLButtonElement>('[data-action="details/retry"]').forEach((button) => {
         button.disabled = held;
       });
-      const regenerate = rootEl.querySelector<HTMLButtonElement>('[data-action="details/regenerate"]');
-      if (regenerate) regenerate.disabled = held || (slice.status === "ready" && slice.regenerating);
       cancelRetryRelease = onRetryAllowed(slice.retryAllowedAt, () => {
         const current = ui.get("details");
         if (current) syncRetryHold(current);
@@ -575,32 +469,15 @@ const detailsPane = {
       rootEl.querySelectorAll<HTMLElement>(".details-phrase-part").forEach((part) => {
         part.setAttribute(
           "aria-pressed",
-          String(slice.all || Number(part.dataset.index) === slice.selectedIndex),
+          String(Number(part.dataset.index) === slice.selectedIndex),
         );
       });
-      const shown = slice.all
-        ? slice.breakdown.chunks
-        : [slice.breakdown.chunks[slice.selectedIndex]];
+      const shown = [slice.breakdown.chunks[slice.selectedIndex]];
       const explanations = rootEl.querySelector<HTMLElement>("#details-explanations");
       if (renderTeaching && explanations) {
         explanations.innerHTML = renderExplanations(slice, shown);
       }
-      const count = slice.breakdown.chunks.length;
-      const countElement = rootEl.querySelector<HTMLElement>('[data-region="details-count"]');
-      if (countElement) {
-        countElement.textContent = slice.all
-          ? `All ${count} parts`
-          : `Part ${slice.selectedIndex + 1} of ${count}`;
-      }
-      const toggle = rootEl.querySelector<HTMLButtonElement>(
-        '[data-action="details/toggle-all"]',
-      );
-      if (toggle) {
-        toggle.textContent = slice.all ? "SHOW SELECTED" : "SHOW ALL";
-        toggle.setAttribute("aria-pressed", String(slice.all));
-      }
       syncTargetControls(slice);
-      syncRegeneration(slice);
     }
 
     async function resolveTargets(slice: DetailsReadyState): Promise<void> {
@@ -668,8 +545,7 @@ const detailsPane = {
       if (next.status === "ready") {
         const selectionChanged = newBreakdown
           || prev?.status !== "ready"
-          || next.selectedIndex !== prev.selectedIndex
-          || next.all !== prev.all;
+          || next.selectedIndex !== prev.selectedIndex;
         syncReady(next, selectionChanged);
         if (newBreakdown) void resolveTargets(next);
       }
@@ -678,7 +554,7 @@ const detailsPane = {
         && (!focused.isConnected || focused.closest("[hidden], [inert]"))) {
         closeEl.focus({ preventScroll: true });
       }
-      if (!prev || next.entry !== prev.entry) beginOpen(next);
+      if (!prev || next.entry !== prev.entry) beginOpen();
     });
 
     let cardsRefresh = 0;
@@ -693,12 +569,7 @@ const detailsPane = {
       }
       const shouldLoad = next.status === "loading"
         && (prev?.status !== "loading" || next.requestId !== prev.requestId);
-      const shouldRegenerate = next.status === "ready"
-        && next.regenerating
-        && (prev?.status !== "ready"
-          || !prev.regenerating
-          || next.requestId !== prev.requestId);
-      if (!shouldLoad && !shouldRegenerate) return;
+      if (!shouldLoad) return;
 
       requestController?.abort();
       const controller = new AbortController();
@@ -726,9 +597,7 @@ const detailsPane = {
           signal: controller.signal,
         }).then((breakdown) => writeCache(request, breakdown, deckId));
       };
-      const task = shouldRegenerate
-        ? generate()
-        : readCache(request).then((cached) => cached ?? generate());
+      const task = readCache(request).then((cached) => cached ?? generate());
       void task.then((breakdown) => {
         if (controller.signal.aborted || requestController !== controller) return;
         requestController = null;
@@ -836,8 +705,6 @@ const detailsPane = {
     ]> = [
       ["details/close", () => ui.transition("details/close")],
       ["details/retry", () => ui.transition("details/retry")],
-      ["details/regenerate", () => ui.transition("details/regenerate")],
-      ["details/toggle-all", () => ui.transition("details/toggle-all")],
       ["details/select-part", (_event, element) => {
         ui.transition("details/select-part", { index: Number(element.dataset.index) });
       }],
@@ -922,12 +789,13 @@ const detailsPane = {
     };
     const onTouchEnd = (event: TouchEvent): void => {
       const touch = event.changedTouches.item(0);
-      const dismiss = drag?.axis === "dismiss" && !!touch && touch.clientY - drag.y >= DISMISS_DRAG_PX;
+      const deltaY = drag && touch ? Math.max(0, touch.clientY - drag.y) : 0;
+      const dismiss = drag?.axis === "dismiss" && !!touch && deltaY >= DISMISS_DRAG_PX;
       if (!dismiss) {
         resetDrag(true);
         return;
       }
-      releasedFrom = surface.getBoundingClientRect();
+      releasedOffsetY = deltaY;
       ui.transition("details/close");
     };
     const onTouchCancel = (): void => resetDrag(true);

@@ -5,10 +5,11 @@ import { renderStampEmblem } from './stamp-art';
 
 export interface BookOptions {
   deck: Pick<Deck, 'id' | 'name' | 'lang' | 'illustration'>;
-  subtitle: string;
+  /** Optional count retained for callers; the library card renders title and language only. */
+  subtitle?: string;
 }
 
-/** The emblem stamp or a saved watercolor cover when ready; otherwise the frog paper fallback in CSS. */
+/** The emblem stamp or a saved watercolor cover when ready; otherwise the neutral fallback in CSS. */
 function renderThumbnail(illustration?: DeckIllustration): string {
   if (illustration?.state !== 'ready') return '<span class="nav-book-thumbnail" aria-hidden="true"></span>';
   if (illustration.kind === 'stamps') {
@@ -17,10 +18,10 @@ function renderThumbnail(illustration?: DeckIllustration): string {
   return `<span class="nav-book-thumbnail" aria-hidden="true"><img class="nav-book-art" src="${escapeHTML(illustration.image.dataUrl)}" alt="" loading="lazy" decoding="async"></span>`;
 }
 
-/** One library shelf tile; its owner handles navigation and artwork errors. */
-export function renderBook({ deck, subtitle }: BookOptions): string {
+/** One library phrasebook card; its owner handles navigation and artwork errors. */
+export function renderBook({ deck }: BookOptions): string {
   return `<button type="button" class="nav-book" data-action="nav/open-deck" data-deck-id="${escapeHTML(deck.id)}">
-      <span class="nav-book-meta"><strong>${escapeHTML(deck.name)}</strong><small>${escapeHTML(LANG_FLAGS[deck.lang])} ${escapeHTML(LANG_NAMES[deck.lang])}</small><small>${escapeHTML(subtitle)}</small></span>
+      <span class="nav-book-meta"><strong>${escapeHTML(deck.name)}</strong><small>${escapeHTML(LANG_FLAGS[deck.lang])} ${escapeHTML(LANG_NAMES[deck.lang])}</small></span>
       ${renderThumbnail(deck.illustration)}
     </button>`;
 }

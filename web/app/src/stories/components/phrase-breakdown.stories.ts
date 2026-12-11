@@ -6,7 +6,7 @@ import { entryTab } from '../../js/phrasebook-tabs';
 import type { DetailsReadyState } from '../../panes/details-pane';
 import { appStory, getScenario, logScenarioEvent, type ScenarioOptions } from '../support/scenario';
 import { breakdownResponse } from '../support/fixtures';
-import { setOutcome, setResponseFactory, type Outcome } from '../support/transport';
+import { setResponseFactory, type Outcome } from '../support/transport';
 import { speechEvents, ttsText } from '../support/speech';
 
 type Args = { readingDisplay: ReadingDisplay; showReadings: boolean; showEnglish: boolean };
@@ -20,11 +20,11 @@ const meta = {
     showReadings: { control: 'boolean', description: 'Show source and teaching readings without changing the request/cache identity.' },
     showEnglish: { control: 'boolean', description: 'Show the source English translation. Teaching glosses remain visible.' },
   },
-  parameters: { layout: 'fullscreen', docs: { story: { inline: false }, description: { component: 'src/components/phrase-breakdown.ts: renderSource, renderExplanations, renderReadyBody, composed by the real src/panes/details-pane.ts owner. Mounted textbook cards supply real opener geometry; the owner fills count, selection and toggle labels, manages focus and uses validated request-specific transport fixtures. Controls remount the owner without resetting sandbox storage. Target failure/pending/unresolved specimens use the existing typed pane slice, not an exercised storage failure. Unlike action sheets, this dialog traps focus and supports Escape. Use Reset scenario to discard saved stars/cache.' } } },
+  parameters: { layout: 'fullscreen', docs: { story: { inline: false }, description: { component: 'src/components/phrase-breakdown.ts: renderSource, renderExplanations, renderReadyBody, composed by the real src/panes/details-pane.ts owner. Mounted textbook cards supply real opener focus restoration; the owner fills count, selection and toggle labels, manages focus and uses validated request-specific transport fixtures. Controls remount the owner without resetting sandbox storage. Target failure/pending/unresolved specimens use the existing typed pane slice, not an exercised storage failure. Unlike action sheets, this dialog traps focus and supports Escape. Use Reset scenario to discard saved stars/cache.' } } },
 } satisfies Meta<Args>;
 export default meta;
 type Story = StoryObj<Args>;
-type Variant = { outcome?: Outcome; all?: boolean; selected?: number; noDeck?: boolean; target?: 'unresolved' | 'pending' | 'error'; regeneration?: Outcome; single?: boolean; starred?: boolean; lang?: ScenarioOptions['lang']; teaching?: boolean };
+type Variant = { outcome?: Outcome; selected?: number; noDeck?: boolean; target?: 'unresolved' | 'pending' | 'error'; single?: boolean; starred?: boolean; lang?: ScenarioOptions['lang']; teaching?: boolean };
 
 function specimen(variant: Variant = {}): Story {
   let controls = defaults;
@@ -56,7 +56,7 @@ function specimen(variant: Variant = {}): Story {
         const content = app.ui.get('content');
         const entry = content.cards.find((candidate) => candidate.card.type === 'phrase');
         if (!entry) return;
-        // The opener must be on the shown tab so details can grow from its geometry.
+        // The opener must be on the shown tab so details can restore focus to it.
         // Deferred so the content owner finishes this notification before the next transition.
         if (content.tab !== entryTab(entry)) {
           if (!tabRequested) {
@@ -87,12 +87,7 @@ function specimen(variant: Variant = {}): Story {
           );
           app.ui.setNs('details', { ...next, targets });
         }
-        if (variant.all) app.ui.transition('details/toggle-all');
-        else if (variant.selected !== undefined) app.ui.transition('details/select-part', { index: variant.selected });
-        if (variant.regeneration) {
-          setOutcome('/phrase-breakdown', variant.regeneration);
-          app.ui.transition('details/regenerate');
-        }
+        if (variant.selected !== undefined) app.ui.transition('details/select-part', { index: variant.selected });
       });
       const unsubscribeContent = app.ui.subscribe('content', open);
       open();
@@ -128,24 +123,20 @@ function specimen(variant: Variant = {}): Story {
 
 export const SelectedPrimaryWord: Story = specimen();
 export const SelectedPrimaryChunk: Story = specimen({ selected: 1 });
-export const AllParts: Story = specimen({ all: true });
 export const SingleChunk: Story = specimen({ single: true });
 export const NativeReadings: Story = specimen();
 export const RomanizedReadings: Story = { ...specimen(), args: { readingDisplay: 'romanization' } };
 export const HiddenReadings: Story = { ...specimen(), args: { showReadings: false } };
 export const HiddenSourceEnglish: Story = { ...specimen(), args: { showEnglish: false } };
-export const ChineseRuby: Story = specimen({ lang: 'zh', all: true });
+export const ChineseRuby: Story = specimen({ lang: 'zh' });
 export const SourceLoading: Story = specimen({ outcome: 'pending' });
 export const SourceHttpError: Story = specimen({ outcome: 'error' });
 export const SourceMalformedResponse: Story = specimen({ outcome: 'invalid' });
-export const UnresolvedTargets: Story = specimen({ target: 'unresolved', all: true });
-export const PendingTargets: Story = specimen({ target: 'pending', all: true });
-export const TargetSaveError: Story = specimen({ target: 'error', all: true });
+export const UnresolvedTargets: Story = specimen({ target: 'unresolved' });
+export const PendingTargets: Story = specimen({ target: 'pending' });
+export const TargetSaveError: Story = specimen({ target: 'error' });
 export const StarredTarget: Story = specimen({ starred: true });
-export const NoDeckSavingUnavailable: Story = specimen({ noDeck: true, all: true });
-export const RegeneratingRetainsTeaching: Story = specimen({ regeneration: 'pending', all: true });
-export const RegenerationFailureRetainsTeaching: Story = specimen({ regeneration: 'error', all: true });
-export const RegeneratedTeaching: Story = specimen({ regeneration: 'success', all: true });
+export const NoDeckSavingUnavailable: Story = specimen({ noDeck: true });
 const teachingDocs = (story: string) => ({ docs: { description: { story } } });
 export const GrammarAndExamples: Story = { ...specimen({ teaching: true }), parameters: teachingDocs('The opening chunk carries the optional grammar point and usage examples. Grammar is a closed disclosure under the chunk\'s Word card; the play opens it. Examples are their own card stack, each with ruby readings and a speak button (details/speak, data-speak-kind="example") that speaks its reading-aware text.') };
 export const GrammarAndExamplesRomanized: Story = { ...specimen({ teaching: true }), args: { readingDisplay: 'romanization' }, parameters: teachingDocs('Romanization display: examples show script with their romanization beneath instead of ruby.') };

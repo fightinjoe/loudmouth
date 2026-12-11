@@ -1,7 +1,7 @@
-import { validateBreakdownRequest, type Lang } from '@catchphrase/card-schema';
+import { validateBreakdownRequest, validateTopicsRequest, validateTopicsResponse, type Lang } from '@catchphrase/card-schema';
 import { breakdownResponse, contextResponse, imageResponse, phrasebookResponse, FIXTURE_LANGUAGES, FIXTURE_TITLE } from './fixtures';
 
-export type Endpoint = '/context' | '/phrasebook-title' | '/phrasebook' | '/phrasebook-image' | '/phrase-breakdown';
+export type Endpoint = '/context' | '/topics' | '/phrasebook-title' | '/phrasebook' | '/phrasebook-image' | '/phrase-breakdown';
 export type Outcome = 'success' | 'pending' | 'error' | 'invalid';
 export interface TransportRequest {
   endpoint: Endpoint;
@@ -11,7 +11,7 @@ export interface TransportRequest {
 export const requests: TransportRequest[] = [];
 export type ResponseFactory = (body: unknown) => unknown;
 export const API_PREFIX = '/__storybook_api__';
-const endpoints: readonly Endpoint[] = ['/context', '/phrasebook-title', '/phrasebook', '/phrasebook-image', '/phrase-breakdown'];
+const endpoints: readonly Endpoint[] = ['/context', '/topics', '/phrasebook-title', '/phrasebook', '/phrasebook-image', '/phrase-breakdown'];
 let outcomes: Partial<Record<Endpoint, Outcome>> = {};
 const factories = new Map<Endpoint, ResponseFactory>();
 const lateNext = new Set<Endpoint>();
@@ -50,6 +50,13 @@ function fixtureResponse(endpoint: Endpoint, body: unknown): unknown {
   const override = factories.get(endpoint);
   if (override) return override(body);
   if (endpoint === '/context') return contextResponse();
+  if (endpoint === '/topics') {
+    const request = validateTopicsRequest(body);
+    return validateTopicsResponse({
+      checklist: request.draftTopics.map(({ label, checked }) => ({ label, checked })),
+      usage: contextResponse().usage,
+    });
+  }
   if (endpoint === '/phrasebook-title') return { title: FIXTURE_TITLE };
   if (endpoint === '/phrasebook-image') return imageResponse();
   if (endpoint === '/phrase-breakdown') return breakdownResponse(validateBreakdownRequest(body));

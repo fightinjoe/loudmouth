@@ -264,6 +264,23 @@ describe("JSON panel resource ownership", () => {
     vi.advanceTimersByTime(1500);
     expect(copy.textContent).toBe("Copied!");
   });
+
+  it("releases an active swipe drag and its listeners during disposal", () => {
+    const handle = own(openJsonPanel(root, "Export", "{}"));
+    const panel = root.querySelector(".json-panel");
+    const textarea = panel.querySelector(".json-pane-textarea");
+    touch(textarea, "touchstart", 20, 20);
+    touch(textarea, "touchmove", 20, 100);
+    expect(panel.style.transform).toBe("translateY(80px)");
+    expect(panel.dataset.dragging).toBe("");
+    handle.dispose();
+    expect(panel.style.transform).toBe("");
+    expect(panel.dataset.dragging).toBeUndefined();
+    touch(textarea, "touchstart", 20, 20);
+    touch(textarea, "touchmove", 20, 150);
+    expect(panel.style.transform).toBe("");
+    expect(panel.dataset.dragging).toBeUndefined();
+  });
 });
 
 const deck = {

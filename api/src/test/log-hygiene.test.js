@@ -11,6 +11,7 @@ process.env.LLM_BACKEND_DEFAULT = BACKEND;
 
 const log = require('../log');
 const { handleContext } = require('../context');
+const { handleTopics } = require('../topics');
 const { handlePhrasebookTitle } = require('../phrasebook-title');
 const { handlePhraseBreakdown } = require('../phrase-breakdown');
 const { handlePhrasebookImage } = require('../phrasebook-image');
@@ -75,6 +76,43 @@ test('/context logs lengths and error kinds, never the seed, reply or error text
 
   events = await capture(t, () => handleContext({ body: { seed: SEED, language: CANARY } }, makeRes(), {}));
   assert.ok(find(events, 'request_invalid', 'context'));
+});
+
+test('/topics logs lengths and error kinds, never the seed, answers, reply or error text', async (t) => {
+  const overflow = JSON.stringify({
+    checklist: Array.from({ length: 8 }, (_, i) => ({ label: `${CANARY} ${i}`, checked: true })),
+  });
+  const body = {
+    seed: SEED,
+    language: 'es',
+    ability: 'basics',
+    answers: { [`Question ${CANARY}`]: `Answer ${CANARY}` },
+    draftTopics: [{ label: `Topic ${CANARY}`, checked: true }],
+  };
+  const run = (handler, opts) => handleTopics({ body }, makeRes(), { [BACKEND]: handler }, opts);
+
+  let events = await capture(t, () => run(async () => reply(overflow)));
+  assert.equal(find(events, 'topics_ok').seedLength, SEED.length);
+  assert.equal(find(events, 'topics_clamped').seedLength, SEED.length);
+
+  events = await capture(t, () => run(async () => reply(`Sure! ${CANARY}`)));
+  assert.equal(find(events, 'validation_error').errorKind, 'invalid_json');
+  assert.equal(find(events, 'validation_error').rawBytes, Buffer.byteLength(`Sure! ${CANARY}`));
+
+  events = await capture(t, () => run(async () => reply(JSON.stringify({ checklist: CANARY }))));
+  assert.equal(find(events, 'validation_error').errorKind, 'schema');
+
+  events = await capture(t, () => run(async () => { throw providerError(); }));
+  assert.deepEqual(
+    (({ errorKind, status, providerCode }) => ({ errorKind, status, providerCode }))(find(events, 'llm_error')),
+    { errorKind: 'provider_error', status: 400, providerCode: 'bad_request' },
+  );
+
+  events = await capture(t, () => run(() => new Promise(() => {}), { timeoutMs: 5 }));
+  assert.equal(find(events, 'llm_timeout').errorKind, 'timeout');
+
+  events = await capture(t, () => handleTopics({ body: { ...body, language: CANARY } }, makeRes(), {}));
+  assert.ok(find(events, 'request_invalid', 'topics'));
 });
 
 test('/phrasebook-title logs no seed, reply or error text', async (t) => {

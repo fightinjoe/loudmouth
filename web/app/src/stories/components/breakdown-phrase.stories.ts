@@ -13,7 +13,7 @@ type Args = {
   readingDisplay: ReadingDisplay;
   showReadings: boolean;
   showEnglish: boolean;
-  selection: 'word' | 'chunk' | 'all';
+  selection: 'word' | 'chunk';
   status: 'ready' | 'loading' | 'error';
 };
 
@@ -26,8 +26,8 @@ function specimen(args: Args): HTMLElement {
     const common = {
       entry, opener: host, readingDisplay: args.readingDisplay,
       showReadings: args.showReadings, showEnglish: args.showEnglish,
-      selectedIndex: args.selection === 'chunk' ? 1 : 0, all: args.selection === 'all',
-      requestId: 1, targets: {}, retryAllowedAt: null, regenerating: false as const,
+      selectedIndex: args.selection === 'chunk' ? 1 : 0,
+      requestId: 1, targets: {}, retryAllowedAt: null,
     };
     let state: DetailsState = args.status === 'ready'
       ? { ...common, status: 'ready', breakdown, error: null }
@@ -46,7 +46,7 @@ function specimen(args: Args): HTMLElement {
         log.textContent = `${JSON.stringify(target.dataset)} · Silent speech: ${entry.card.lang} · ${text}`;
       } else if (target.dataset.action === 'details/select-part' && state.status === 'ready') {
         const index = Number(target.dataset.index);
-        state = { ...state, selectedIndex: index, all: false };
+        state = { ...state, selectedIndex: index };
         const focused = document.activeElement === target;
         render();
         if (focused) source.querySelector<HTMLElement>(`[data-index="${index}"]`)?.focus();
@@ -82,7 +82,7 @@ const meta = {
     readingDisplay: { control: 'radio', options: ['reading', 'romanization'], description: 'Native ruby or available romanization. Missing readings are not fabricated.' },
     showReadings: { control: 'boolean', description: 'Show source reading annotations.' },
     showEnglish: { control: 'boolean', description: 'Show the source English translation.' },
-    selection: { control: 'radio', options: ['word', 'chunk', 'all'], description: 'Initial highlighted part(s). Manual activation selects one part locally; changing Controls resets the specimen.' },
+    selection: { control: 'radio', options: ['word', 'chunk'], description: 'Initial highlighted part. Manual activation selects one part locally; changing Controls resets the specimen.' },
     status: { control: 'radio', options: ['ready', 'loading', 'error'], description: 'Only ready sources have interactive breakdown segments. Loading/error preserve the source without displaying the separate dialog notice.' },
   },
   parameters: { docs: { story: { inline: false }, description: { component: 'src/components/phrase-breakdown.ts: renderSource(DetailsState). The source phrase from PhraseBreakdown/AllParts, isolated in its production #details-layer and .details-source ancestors. Only outer positioning/width/padding are supplied for the workbench; no dialog, scrim, app or teaching templates are copied. Uses validated request-specific fixture teaching. Click/keyboard selection updates this local renderer specimen and logs the actual production action payload; audio uses the silent Storybook speech adapter. Loading/error are typed visual states, not requests. The empty hidden controlled region retains the renderer’s aria-controls reference without adding explanation cards. Use Components/PhraseBreakdown for the full controller, focus management and persistence.' } } },
@@ -93,10 +93,9 @@ type Story = StoryObj<Args>;
 
 export const PrimaryWordSelected: Story = {};
 export const PrimaryChunkSelected: Story = { args: { selection: 'chunk' } };
-export const AllParts: Story = { args: { selection: 'all' } };
 export const RomanizedReadings: Story = { args: { readingDisplay: 'romanization' } };
 export const HiddenReadings: Story = { args: { showReadings: false } };
 export const HiddenEnglish: Story = { args: { showEnglish: false } };
-export const ChineseRuby: Story = { args: { language: 'zh', selection: 'all' } };
+export const ChineseRuby: Story = { args: { language: 'zh' } };
 export const SourceLoading: Story = { args: { status: 'loading' } };
 export const SourceError: Story = { args: { status: 'error' } };

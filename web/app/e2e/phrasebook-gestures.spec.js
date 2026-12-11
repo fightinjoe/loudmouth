@@ -112,6 +112,14 @@ test('exchanges keep alternatives inside their turn and play each turn’s first
   await expect(options.locator('.card-term-english')).toHaveText(['Line 0-0-1-0', 'Line 0-0-1-1'])
   await expect(first.locator('.card-option-separator')).toHaveCount(1)
 
+  await expect(first.locator('.book-group-actions')).toBeHidden()
+  await first.locator('.book-group-label').click()
+  await expect(first).toHaveAttribute('data-group-state', 'expanded')
+  await expect(first.locator('.book-group-actions')).toBeVisible()
+  const starBox = await first.locator('.book-group-star').boundingBox()
+  const speakBox = await first.locator('.book-group-speak').boundingBox()
+  expect(starBox.x).toBeLessThan(speakBox.x)
+
   await first.getByRole('button', { name: 'Play exchange: Exchange 0-0' }).click()
   expect(await spoken(page)).toEqual(['Frase 0-0-0-0', 'Frase 0-0-1-0', 'Frase 0-0-2-0', 'Frase 0-0-3-0'])
 
@@ -128,6 +136,10 @@ test('a word row speaks, a phrase row opens its breakdown, and the speak button 
   expect(await spoken(page)).toEqual(['palabra 0-0-0'])
 
   await tab(page, 'Phrases').click()
+  const firstGroup = bookPage(page, 'phrases').locator('.book-group').first()
+  await expect(firstGroup).toHaveAttribute('data-group-state', 'peek')
+  await firstGroup.locator('.book-group-fade').click()
+  await expect(firstGroup).toHaveAttribute('data-group-state', 'expanded')
   const row = bookPage(page, 'phrases').locator('.card-row-wrapper').nth(2)
   await row.getByRole('button', { name: 'Play pronunciation: Hello 0-2' }).click()
   expect(await spoken(page)).toEqual(['Hola 0-2'])
@@ -138,9 +150,36 @@ test('a word row speaks, a phrase row opens its breakdown, and the speak button 
   await expect.poll(() => page.evaluate(() => window.__loudmouth.ui.get('details')?.entry.key)).toBe(key)
 })
 
+test('groups default to peek on the first section and collapsed on others, toggling collapsed/peek -> expanded -> collapsed', async ({ page }) => {
+  const words = bookPage(page, 'words')
+  const first = words.locator('.book-group').first()
+  const second = words.locator('.book-group').nth(1)
+  await expect(first).toHaveAttribute('data-group-state', 'peek')
+  await expect(second).toHaveAttribute('data-group-state', 'collapsed')
+  expect((await first.locator('.book-group-body').boundingBox()).height).toBeLessThanOrEqual(285)
+  expect((await first.locator('.book-group-body').boundingBox()).height).toBeGreaterThan(260)
+  await expect(second.locator('.book-group-body')).toBeHidden()
+  await expect(first.locator('.book-group-chevron')).toBeVisible()
+  await expect(first.locator('.book-group-unfold')).toHaveCount(0)
+
+  // collapsed -> expanded -> collapsed (peek is initial-only)
+  const secondLabel = second.locator('.book-group-label')
+  await secondLabel.click()
+  await expect(second).toHaveAttribute('data-group-state', 'expanded')
+  await expect(second.locator('.book-group-body')).toBeVisible()
+  expect((await second.locator('.book-group-body').boundingBox()).height).toBeGreaterThan(285)
+  await secondLabel.click()
+  await expect(second).toHaveAttribute('data-group-state', 'collapsed')
+  await expect(second.locator('.book-group-body')).toBeHidden()
+})
+
 test('a left swipe reveals the star; Starred appears and In context returns to the entry’s category', async ({ page }) => {
   await tab(page, 'Phrases').click()
-  const wrapper = bookPage(page, 'phrases').locator('.book-group').nth(2).locator('.card-row-wrapper').nth(5)
+  const group = bookPage(page, 'phrases').locator('.book-group').nth(2)
+  await expect(group).toHaveAttribute('data-group-state', 'collapsed')
+  await group.locator('.book-group-label').click()
+  await expect(group).toHaveAttribute('data-group-state', 'expanded')
+  const wrapper = group.locator('.card-row-wrapper').nth(5)
   const key = await wrapper.getAttribute('data-entry-key')
   await wrapper.scrollIntoViewIfNeeded()
   const box = await wrapper.boundingBox()
@@ -151,6 +190,9 @@ test('a left swipe reveals the star; Starred appears and In context returns to t
   await wrapper.getByRole('button', { name: 'Star: Hello 2-5' }).click()
   await expect(tab(page, 'Starred, 1 card')).toBeVisible()
   await expect(wrapper.locator('.card-star')).toHaveAttribute('aria-pressed', 'true')
+  // Collapse group again so In context proves it expands directly to expanded.
+  await group.locator('.book-group-label').click()
+  await expect(group).toHaveAttribute('data-group-state', 'collapsed')
 
   await tab(page, 'Starred, 1 card').click()
   const starred = bookPage(page, 'starred')
@@ -158,6 +200,7 @@ test('a left swipe reveals the star; Starred appears and In context returns to t
   await expect(starred.locator('.starred-context')).toHaveText('Asking for directions around town')
   await starred.getByRole('button', { name: 'In context ›' }).click()
   await expect(tab(page, 'Phrases')).toHaveAttribute('aria-selected', 'true')
+  await expect(group).toHaveAttribute('data-group-state', 'expanded')
   const row = bookPage(page, 'phrases').locator(`.card-row-wrapper[data-entry-key="${key}"]`)
   await expect(row).toHaveClass(/card-flash/)
   await expect(row).toBeInViewport()
@@ -189,6 +232,42 @@ test('the title header collapses past 150px of reading and expands below 110px',
   await expect(body).toHaveClass(/phrasebook--collapsed/)
   await scrollTo(100)
   await expect(body).not.toHaveClass(/phrasebook--collapsed/)
+})
+
+test('the speech bubble scrolls with parallax background, clears the language pill, and snaps on release', async ({ page }) => {
+  const body = page.locator('#content-pane [data-region="content-body"]')
+  const bubble = page.locator('.phrasebook-lead .phrasebook-bubble-wrap')
+  const pill = page.locator('.phrasebook-lead .phrasebook-language')
+  const art = page.locator('.phrasebook-lead .phrasebook-art')
+  const bubbleBox = await bubble.boundingBox()
+  const pillBox = await pill.boundingBox()
+  // Language pill sits cleanly below the bubble body and to the right of the tail.
+  expect(pillBox.y).toBeGreaterThanOrEqual(bubbleBox.y + bubbleBox.height * 0.72)
+  expect(pillBox.x).toBeGreaterThan(bubbleBox.x + bubbleBox.width * 0.45)
+
+  // Scrolling moves the bubble 1:1 and the art background at 0.5x parallax.
+  await reader(page).evaluate(el => { el.scrollTop = 100 })
+  await expect.poll(() => art.evaluate(el => getComputedStyle(el).transform)).toBe('matrix(1, 0, 0, 1, 0, 50)')
+  const movedBubble = await bubble.boundingBox()
+  expect(Math.round(bubbleBox.y - movedBubble.y)).toBe(100)
+
+  // User touch scroll snaps back to 0 when released below the midpoint, or to pinned tabs above it.
+  await reader(page).evaluate(el => { el.scrollTop = 0 })
+  const pinned = await page.evaluate(() => {
+    const lead = document.querySelector('.phrasebook-lead')
+    const tabsEl = document.querySelector('[data-region="deck-tabs"]')
+    return Math.round(lead.offsetHeight - (parseFloat(getComputedStyle(tabsEl).top) || 0))
+  })
+  const box = await reader(page).boundingBox()
+  const cx = box.x + box.width / 2
+  const startY = box.y + Math.min(box.height - 80, 660)
+  await swipe(page, [cx, startY], [cx, startY - 80])
+  await expect.poll(async () => Math.round(await reader(page).evaluate(el => el.scrollTop))).toBe(0)
+  await expect(body).not.toHaveClass(/phrasebook--collapsed/)
+
+  await swipe(page, [cx, startY], [cx, startY - 230])
+  await expect.poll(async () => Math.round(await reader(page).evaluate(el => el.scrollTop))).toBe(pinned)
+  await expect(body).toHaveClass(/phrasebook--collapsed/)
 })
 
 test('reordering one topic’s key phrases from Settings keeps repeated occurrences distinct through Done and reload', async ({ page }) => {
@@ -244,4 +323,98 @@ test('reordering one topic’s key phrases from Settings keeps repeated occurren
   await expect(tabs(page)).toHaveCount(4)
   await expect.poll(() => keysOf(rows)).toEqual(keys)
   await expect.poll(() => keysOf(otherRows)).toEqual(otherKeys)
+})
+
+test('phrasebook base color themes bubble, language pill, selected tab, and group titles', async ({ page }) => {
+  const sampleTheme = async (color) => {
+    await page.evaluate((nextColor) => {
+      const readerEl = document.querySelector('[data-region="textbook-reader"]')
+      const bodyEl = document.querySelector('[data-region="content-body"]')
+      readerEl.dataset.phrasebookColor = nextColor
+      bodyEl.dataset.phrasebookColor = nextColor
+    }, color)
+    return page.evaluate(() => {
+      const top = getComputedStyle(document.querySelector('.phrasebook-bubble-top')).stopColor
+      const bottom = getComputedStyle(document.querySelector('.phrasebook-bubble-bottom')).stopColor
+      const title = getComputedStyle(document.querySelector('.phrasebook-title')).color
+      const pill = getComputedStyle(document.querySelector('.phrasebook-language'))
+      const selectedTab = getComputedStyle(document.querySelector('.book-tab[aria-selected="true"]'))
+      const groupTitle = getComputedStyle(document.querySelector('.book-group-label'))
+      return {
+        top,
+        bottom,
+        title,
+        pillBg: pill.backgroundColor,
+        pillColor: pill.color,
+        tabColor: selectedTab.color,
+        tabBorder: selectedTab.borderBottomColor,
+        groupTitle: groupTitle.color,
+      }
+    })
+  }
+
+  const green = await sampleTheme('green')
+  const blue = await sampleTheme('blue')
+  const red = await sampleTheme('red')
+
+  for (const key of ['top', 'bottom', 'title', 'pillBg', 'pillColor', 'tabColor', 'tabBorder', 'groupTitle']) {
+    expect(blue[key]).not.toBe(green[key])
+    expect(red[key]).not.toBe(blue[key])
+  }
+  expect(blue.pillColor).toBe(blue.tabColor)
+  expect(blue.tabColor).toBe(blue.tabBorder)
+  expect(blue.tabColor).toBe(blue.groupTitle)
+  expect(blue.tabColor).toBe(blue.title)
+})
+
+test('starring an exchange and conversation populates Starred and language Starred cards tabs', async ({ page }) => {
+  // Star one word, one phrase, one exchange, and one conversation.
+  const firstWord = bookPage(page, 'words').locator('.card-row-wrapper').first()
+  const wordStar = firstWord.locator('.card-star')
+  await wordStar.focus()
+  await page.keyboard.press('Enter')
+  await expect(wordStar).toHaveAttribute('aria-pressed', 'true')
+
+  await tab(page, 'Phrases').click()
+  const firstPhrase = bookPage(page, 'phrases').locator('.card-row-wrapper').first()
+  const phraseStar = firstPhrase.locator('.card-star')
+  await phraseStar.focus()
+  await page.keyboard.press('Enter')
+  await expect(phraseStar).toHaveAttribute('aria-pressed', 'true')
+
+  await tab(page, 'Exchanges').click()
+  const exchangeGroup = bookPage(page, 'exchanges').locator('.book-group').first()
+  await expect(exchangeGroup.locator('.book-group-actions')).toBeHidden()
+  await exchangeGroup.locator('.book-group-label').click()
+  const exchangeStar = exchangeGroup.locator('.book-group-star')
+  await exchangeStar.click()
+  await expect(exchangeStar).toHaveAttribute('aria-pressed', 'true')
+
+  await tab(page, 'Conversation').click()
+  const convGroup = bookPage(page, 'conversation').locator('.book-group').first()
+  await expect(convGroup.locator('.book-group-actions')).toBeHidden()
+  await convGroup.locator('.book-group-label').click()
+  const convStar = convGroup.locator('.book-group-star')
+  await convStar.click()
+  await expect(convStar).toHaveAttribute('aria-pressed', 'true')
+
+  // Open Library -> Languages -> Spanish -> Starred cards.
+  await page.getByRole('button', { name: 'Library' }).click()
+  await page.locator('#nav-tab-languages').click()
+  await page.locator('[data-action="nav/browse-lang"][data-lang="es"]').click()
+  const starredRow = page.locator('[data-action="content/browse-select"][data-deck-id="lang:es"]')
+  await expect(starredRow).toContainText('Starred cards')
+  await expect(starredRow).toContainText('4 starred cards')
+  await starredRow.click()
+
+  await expect(page.locator('.phrasebook-title')).toHaveText('Starred cards')
+  await expect(tabs(page)).toHaveText(['Words', 'Phrases', 'Exchanges', 'Conversations'])
+  await expect(bookPage(page, 'words').locator('.card-row-wrapper')).toHaveCount(1)
+  await tab(page, 'Phrases').click()
+  await expect(bookPage(page, 'phrases').locator('.card-row-wrapper')).toHaveCount(1)
+  await tab(page, 'Exchanges').click()
+  await expect(bookPage(page, 'exchanges').locator('.book-group')).toHaveCount(1)
+  await tab(page, 'Conversations').click()
+  await expect(bookPage(page, 'conversation').locator('.book-group')).toHaveCount(1)
+  await expect(page.locator('.card-star, .book-group-star')).toHaveCount(0)
 })

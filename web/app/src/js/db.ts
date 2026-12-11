@@ -779,6 +779,87 @@ export async function getCardsByLang(lang: Lang, store: LibraryDb = db): Promise
     }));
 }
 
+export interface LangStarredData {
+  entries: LibraryEntry[];
+  groups: Group[];
+  starredCount: number;
+}
+
+/**
+ * Loads all starred cards, starred exchanges, and starred conversations across every
+ * phrasebook in `lang`. Groups stay in deck-recency then topic-position order.
+ */
+export async function getStarredByLang(
+  lang: Lang,
+  store: LibraryDb = db,
+): Promise<LangStarredData> {
+  const decks = (await getDecks(lang, store)).sort((left, right) =>
+    (right.lastAccessedAt ?? right.createdAt).localeCompare(left.lastAccessedAt ?? left.createdAt)
+    || left.name.localeCompare(right.name)
+    || left.id.localeCompare(right.id));
+  if (decks.length === 0) return { entries: [], groups: [], starredCount: 0 };
+  const perDeck = await Promise.all(decks.map(async (deck) => ({
+    entries: await getCards(deck.id, store),
+    groups: await getGroups(deck.id, store),
+  })));
+  const groups: Group[] = [];
+  const entries: LibraryEntry[] = [];
+  const starredCardIds = new Set<string>();
+  let starredExchangeCount = 0;
+  let starredConversationCount = 0;
+
+  for (const { entries: deckEntries, groups: deckGroups } of perDeck) {
+    const starredExchangeIds = new Set<string>();
+    const starredConversationGroupIds = new Set<string>();
+    const groupsWithStarredEntries = new Set<string>();
+
+    for (const entry of deckEntries) {
+      if (entry.membership?.starredAt == null) continue;
+      starredCardIds.add(entry.cardId);
+      const groupId = entry.occurrence?.groupId ?? entry.wordPlacement?.groupId;
+      if (groupId) groupsWithStarredEntries.add(groupId);
+    }
+
+    for (const group of deckGroups) {
+      let hasStarredGroup = false;
+      for (const exchange of group.exchanges) {
+        if (exchange.starredAt != null) {
+          starredExchangeIds.add(exchange.id);
+          starredExchangeCount += 1;
+          hasStarredGroup = true;
+        }
+      }
+      if (group.conversationStarredAt != null) {
+        starredConversationGroupIds.add(group.id);
+        starredConversationCount += 1;
+        hasStarredGroup = true;
+      }
+      if (hasStarredGroup || groupsWithStarredEntries.has(group.id)) {
+        groups.push(group);
+      }
+    }
+
+    for (const entry of deckEntries) {
+      const isCardStarred = entry.membership?.starredAt != null;
+      const inStarredExchange = entry.occurrence?.section === "likelyExchanges"
+        && entry.occurrence.exchangeId !== undefined
+        && starredExchangeIds.has(entry.occurrence.exchangeId);
+      const inStarredConversation = entry.occurrence?.section === "exampleConversation"
+        && entry.occurrence.groupId !== undefined
+        && starredConversationGroupIds.has(entry.occurrence.groupId);
+      if (isCardStarred || inStarredExchange || inStarredConversation) {
+        entries.push(entry);
+      }
+    }
+  }
+
+  return {
+    entries,
+    groups,
+    starredCount: starredCardIds.size + starredExchangeCount + starredConversationCount,
+  };
+}
+
 export async function getReviewCards(
   deckId: string,
   store: LibraryDb = db,
@@ -981,6 +1062,51 @@ export async function toggleCardStar(
   );
 }
 
+export async function toggleExchangeStar(
+  deckId: string,
+  groupId: string,
+  exchangeId: string,
+  store: LibraryDb = db,
+): Promise<{ groupId: string; exchangeId: string; starredAt: string | null }> {
+  requiredString(deckId, "deckId");
+  requiredString(groupId, "groupId");
+  requiredString(exchangeId, "exchangeId");
+  const now = isoNow();
+  return store.transaction("rw", [store.decks, store.groups], async () => {
+    const deck = await store.decks.get(deckId);
+    if (!deck) throw new Error(`Deck ${deckId} does not exist.`);
+    const group = await store.groups.get(groupId);
+    if (!group || group.deckId !== deckId) throw new Error(`Group ${groupId} does not exist in deck ${deckId}.`);
+    const index = group.exchanges.findIndex((exchange) => exchange.id === exchangeId);
+    if (index === -1) throw new Error(`Exchange ${exchangeId} does not exist in group ${groupId}.`);
+    const current = group.exchanges[index];
+    const starredAt = current.starredAt ? null : now;
+    const exchanges = group.exchanges.map((exchange, position) =>
+      position === index ? { ...exchange, starredAt } : exchange);
+    await store.groups.update(groupId, { exchanges });
+    return { groupId, exchangeId, starredAt };
+  });
+}
+
+export async function toggleConversationStar(
+  deckId: string,
+  groupId: string,
+  store: LibraryDb = db,
+): Promise<{ groupId: string; starredAt: string | null }> {
+  requiredString(deckId, "deckId");
+  requiredString(groupId, "groupId");
+  const now = isoNow();
+  return store.transaction("rw", [store.decks, store.groups], async () => {
+    const deck = await store.decks.get(deckId);
+    if (!deck) throw new Error(`Deck ${deckId} does not exist.`);
+    const group = await store.groups.get(groupId);
+    if (!group || group.deckId !== deckId) throw new Error(`Group ${groupId} does not exist in deck ${deckId}.`);
+    const starredAt = group.conversationStarredAt ? null : now;
+    await store.groups.update(groupId, { conversationStarredAt: starredAt });
+    return { groupId, starredAt };
+  });
+}
+
 function entryBucket(entry: LibraryEntry): string {
   if (entry.occurrence) {
     const row = entry.occurrence;
@@ -1156,11 +1282,35 @@ function validateCardRecord(value: unknown, path: string): CardRecord {
 
 function validateGroup(value: unknown, path: string): Group {
   const row = objectValue(value, path);
-  assertExactFields(row, ["id", "deckId", "title", "position", "exchanges", "wordFamilies"], path);
-  const metadata = (value: unknown, name: string): Group["exchanges"] => {
-    if (!Array.isArray(value)) throw new Error(`${path}.${name} must be an array`);
-    const rows = value.map((value, index) => {
-      const itemPath = `${path}.${name}[${index}]`;
+  assertExactFields(row, ["id", "deckId", "title", "position", "exchanges", "wordFamilies", "conversationStarredAt"], path);
+  const optionalStar = (raw: Record<string, unknown>, field: string, fieldPath: string): { [key: string]: string | null } => {
+    if (!Object.hasOwn(raw, field)) return {};
+    const starValue = raw[field];
+    if (starValue !== null && typeof starValue !== "string") {
+      throw new Error(`${fieldPath} must be an ISO timestamp or null`);
+    }
+    return { [field]: starValue === null ? null : isoTimestamp(starValue, fieldPath) };
+  };
+  const exchanges = ((): Group["exchanges"] => {
+    if (!Array.isArray(row.exchanges)) throw new Error(`${path}.exchanges must be an array`);
+    const rows = row.exchanges.map((value, index) => {
+      const itemPath = `${path}.exchanges[${index}]`;
+      const item = objectValue(value, itemPath);
+      assertExactFields(item, ["id", "title", "position", "starredAt"], itemPath);
+      return {
+        id: uuidString(item.id, `${itemPath}.id`),
+        title: requiredString(item.title, `${itemPath}.title`, 500),
+        position: nonnegativeInteger(item.position, `${itemPath}.position`),
+        ...optionalStar(item, "starredAt", `${itemPath}.starredAt`),
+      };
+    });
+    assertContiguousPositions(rows, `${path}.exchanges`);
+    return rows;
+  })();
+  const wordFamilies = ((): Group["wordFamilies"] => {
+    if (!Array.isArray(row.wordFamilies)) throw new Error(`${path}.wordFamilies must be an array`);
+    const rows = row.wordFamilies.map((value, index) => {
+      const itemPath = `${path}.wordFamilies[${index}]`;
       const item = objectValue(value, itemPath);
       assertExactFields(item, ["id", "title", "position"], itemPath);
       return {
@@ -1169,16 +1319,17 @@ function validateGroup(value: unknown, path: string): Group {
         position: nonnegativeInteger(item.position, `${itemPath}.position`),
       };
     });
-    assertContiguousPositions(rows, `${path}.${name}`);
+    assertContiguousPositions(rows, `${path}.wordFamilies`);
     return rows;
-  };
+  })();
   return {
     id: uuidString(row.id, `${path}.id`),
     deckId: uuidString(row.deckId, `${path}.deckId`),
     title: requiredString(row.title, `${path}.title`, 500),
     position: nonnegativeInteger(row.position, `${path}.position`),
-    exchanges: metadata(row.exchanges, "exchanges"),
-    wordFamilies: metadata(row.wordFamilies, "wordFamilies"),
+    exchanges,
+    wordFamilies,
+    ...optionalStar(row, "conversationStarredAt", `${path}.conversationStarredAt`),
   };
 }
 

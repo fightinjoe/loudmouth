@@ -181,10 +181,8 @@ function readyState(entry, breakdown, { deck, targets = {} } = {}) {
     showEnglish: true,
     status: "ready",
     breakdown,
-    regenerating: false,
     error: null,
     selectedIndex: 0,
-    all: true,
     requestId: 1,
     targets,
   };
@@ -432,6 +430,9 @@ describe("target-discriminated rendering", () => {
     expect(content.querySelector(".details-word .card-term-definition").textContent)
       .toBe(`${attack} — ${attack}`);
     expect(content.querySelectorAll(".details-target-star")).toHaveLength(0);
+    expect(content.querySelector('[data-action="details/regenerate"]')).toBeNull();
+    expect(content.querySelector(".details-regenerate-error")).toBeNull();
+    expect(content.querySelector('.details-tools, [data-region="details-count"], [data-action="details/toggle-all"]')).toBeNull();
     expect(content.querySelector(".details-save-unavailable").textContent)
       .toContain("Open a phrasebook");
   });
@@ -472,6 +473,36 @@ describe("target-discriminated rendering", () => {
       .map((button) => button.dataset.speakKind)).toEqual(["chunk", "word"]);
   });
 
+  it("marks a Chinese reading that misses a syllable wherever it is shown, and only then", () => {
+    const snapshot = {
+      lang: "zh",
+      text: "很高兴。",
+      translation: "Very glad.",
+      reading: [["很高", "hěn"], ["兴", "xìng"], ["。", null]],
+    };
+    const response = chunkTargetBreakdown(snapshot);
+    response.chunks[0].words = [
+      wordCandidate(snapshot, { text: "高兴", translation: "happy", span: { start: 1, end: 3 }, reading: [["高", "gāo"], ["兴", "xìng"]] }),
+      wordCandidate(snapshot, { text: "很", translation: "very", span: { start: 0, end: 1 }, reading: [["很", "hěnhěn"]] }),
+    ];
+    response.chunks[0].examples = [{ text: "谢谢。", translation: "Thanks.", reading: [["谢谢", "xiè"], ["。", null]] }];
+    const state = readyState(phraseEntry(snapshot), response);
+    const content = root(renderSource(state) + renderExplanations(state, response.chunks));
+    const warned = (selector) => [...content.querySelectorAll(selector)]
+      .map((card) => card.querySelector(".card-term-warning")?.textContent ?? null);
+    expect(warned(".details-source-card")).toEqual(["Pronunciation may be incomplete"]);
+    expect(warned(".details-chunk-target")).toEqual(["Pronunciation may be incomplete"]);
+    expect(warned(".details-word")).toEqual([null, "Pronunciation may be incomplete"]);
+    expect(warned(".details-example")).toEqual(["Pronunciation may be incomplete"]);
+    expect([...content.querySelector(".details-source-card").querySelectorAll("ruby[data-reading-mismatch] rt")]
+      .map((rt) => rt.textContent)).toEqual(["hěn"]);
+
+    // Without readings on screen there is nothing to warn about.
+    const hidden = root(renderSource({ ...state, showReadings: false })
+      + renderExplanations({ ...state, showReadings: false }, response.chunks));
+    expect(hidden.querySelector(".card-term-warning, [data-reading-mismatch]")).toBeNull();
+  });
+
   it("keeps the same Chunk identity when regeneration changes explanation only", () => {
     const snapshot = {
       lang: "ja",
@@ -486,7 +517,7 @@ describe("target-discriminated rendering", () => {
   });
 });
 
-it("retains ready analysis when regeneration fails and keeps keyboard focus in the dialog", () => {
+it("retries a failed initial load while keeping keyboard focus in the dialog and renders no regenerate button", () => {
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
   document.body.innerHTML = `<main id="app"><div id="app-shell"><button id="source">Source</button></div>${detailsPane.render()}</main>`;
   const initial = {
@@ -518,23 +549,27 @@ it("retains ready analysis when regeneration fails and keeps keyboard focus in t
       opener: document.querySelector("#source"),
     });
     const requestId = ui.get("details").requestId;
-    const breakdown = wordTargetBreakdown(snapshot);
-    ui.transition("details/loaded", { requestId, breakdown });
-    ui.transition("details/regenerate");
-    const regenerationId = ui.get("details").requestId;
     ui.transition("details/failed", {
-      requestId: regenerationId,
+      requestId,
       error: "Provider unavailable",
     });
-    expect(ui.get("details").status).toBe("ready");
-    expect(ui.get("details").breakdown).toBe(breakdown);
-    expect(layer.querySelector(".details-regenerate-error").textContent)
+    expect(ui.get("details").status).toBe("error");
+    expect(layer.querySelector(".details-error").textContent)
       .toContain("Provider unavailable");
 
     const retry = layer.querySelector('[data-action="details/retry"]');
     retry.focus();
     retry.click();
+    expect(ui.get("details").status).toBe("loading");
     expect(layer.querySelector('[role="dialog"]').contains(document.activeElement)).toBe(true);
+
+    const retryRequestId = ui.get("details").requestId;
+    const breakdown = wordTargetBreakdown(snapshot);
+    ui.transition("details/loaded", { requestId: retryRequestId, breakdown });
+    expect(ui.get("details").status).toBe("ready");
+    expect(layer.querySelector('[data-action="details/regenerate"]')).toBeNull();
+    expect(layer.querySelector(".details-regenerate-error")).toBeNull();
+    expect(layer.querySelector('.details-tools, [data-region="details-count"], [data-action="details/toggle-all"]')).toBeNull();
   } finally {
     cleanup();
     document.body.replaceChildren();
@@ -603,7 +638,7 @@ describe("durable modal lifecycle", () => {
     }
   });
 
-  it("keeps modal position and saved Chunk teaching through successful and failed regeneration", async () => {
+  it("keeps modal scroll position when starring Chunk and Word targets and omits Regenerate", async () => {
     const snapshot = {lang:"ja",text:"肉も",translation:"meat too",reading:[["肉","にく"],["も",null]]};
     const {ui,layer,deck} = await mountSavedPhrase(snapshot);
     const scroll = layer.querySelector(".details-scroll");
@@ -615,19 +650,84 @@ describe("durable modal lifecycle", () => {
     expect(ui.get("details").status).toBe("ready");
     expect(ui.get("details").selectedIndex).toBe(0);
     expect(scroll.scrollTop).toBe(73);
+    expect(layer.querySelector('[data-action="details/regenerate"]')).toBeNull();
     const saved = (await getCards(deck.id)).find(entry=>entry.card.type==="chunk");
-    api.getPhraseBreakdown.mockImplementationOnce(async ({source})=>chunkTargetBreakdown(source.snapshot,"A regenerated explanation.",source.ref));
-    layer.querySelector('[data-action="details/regenerate"]').click();
-    await vi.waitFor(()=>expect(layer.querySelector(".details-chunk-target .card-term-definition").textContent).toBe("topic phrase — A regenerated explanation."));
-    await vi.waitFor(()=>expect(layer.querySelector('[data-target-kind="chunk"]').getAttribute("aria-pressed")).toBe("true"));
     expect((await db.cards.get(saved.cardId)).content.explanation).toBe("Adds the topic particle.");
     expect(await db.cards.count()).toBe(3);
-    api.getPhraseBreakdown.mockRejectedValueOnce(new Error("Provider unavailable"));
-    layer.querySelector('[data-action="details/regenerate"]').click();
-    await vi.waitFor(()=>expect(layer.querySelector(".details-regenerate-error").textContent).toContain("Provider unavailable"));
-    expect(layer.querySelector(".details-chunk-target .card-term-definition").textContent).toBe("topic phrase — A regenerated explanation.");
-    expect(layer.querySelector('[data-target-kind="chunk"]').getAttribute("aria-pressed")).toBe("true");
-    expect((await db.memberships.get([deck.id,saved.cardId])).starredAt).not.toBeNull();
+  });
+
+  it("slides up from the bottom without hiding the clicked card, and slides down from a swipe release offset", async () => {
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    const snapshot = { lang: "es", text: "caluroso", translation: "hot" };
+    document.body.innerHTML = `<main id="app"><div id="app-shell"><div class="card-row"><button id="source">Source</button></div></div>${detailsPane.render()}</main>`;
+    const ui = createUIState({ details: null, action: null, shell: { exposed: "foreground" }, content: contentPane.initialState });
+    ui.registerTransitions(detailsPane.transitions);
+    const stageEl = document.querySelector("#app");
+    const layer = document.querySelector("#details-layer");
+    const surface = layer.querySelector(".details-surface");
+    const cardRow = document.querySelector(".card-row");
+    const opener = document.querySelector("#source");
+
+    const animations = [];
+    surface.animate = vi.fn((keyframes, options) => {
+      const animation = { keyframes, options, cancel: vi.fn(), onfinish: null };
+      animations.push(animation);
+      return animation;
+    });
+
+    disposeModal = detailsPane.bindEvents(layer, createHost({ ui, stageEl, delegate: createDelegate(layer) }));
+    const payload = { entry: phraseEntry(snapshot), opener };
+
+    ui.transition("details/open", payload);
+    expect(cardRow.hasAttribute("data-details-origin")).toBe(false);
+    expect(opener.hasAttribute("data-details-origin")).toBe(false);
+    expect(layer.dataset.detailsState).toBe("opening");
+    expect(animations).toHaveLength(1);
+    expect(animations[0].keyframes).toEqual([
+      { transform: "translateY(100%)" },
+      { transform: "translateY(0)" },
+    ]);
+    expect(animations[0].options).toEqual({
+      duration: 300,
+      easing: "cubic-bezier(.22,.75,.2,1)",
+    });
+
+    animations[0].onfinish();
+    expect(layer.dataset.detailsState).toBe("open");
+
+    ui.transition("details/close");
+    expect(layer.dataset.detailsState).toBe("closing");
+    expect(animations).toHaveLength(2);
+    expect(animations[1].keyframes).toEqual([
+      { transform: "translateY(0)" },
+      { transform: "translateY(100%)" },
+    ]);
+
+    animations[1].onfinish();
+    expect(layer.dataset.detailsState).toBe("closed");
+    expect(cardRow.hasAttribute("data-details-origin")).toBe(false);
+    expect(document.activeElement).toBe(opener);
+
+    ui.transition("details/open", payload);
+    animations[2].onfinish();
+    expect(layer.dataset.detailsState).toBe("open");
+
+    touch(surface, "touchstart", 100, 100);
+    touch(surface, "touchmove", 100, 220);
+    expect(surface.style.transform).toBe("translateY(120px)");
+    touch(surface, "touchend", 100, 220);
+
+    expect(layer.dataset.detailsState).toBe("closing");
+    expect(animations).toHaveLength(4);
+    expect(animations[3].keyframes).toEqual([
+      { transform: "translateY(120px)" },
+      { transform: "translateY(100%)" },
+    ]);
+
+    animations[3].onfinish();
+    expect(layer.dataset.detailsState).toBe("closed");
+    expect(surface.style.transform).toBe("");
+    expect(document.activeElement).toBe(opener);
   });
 
   it("speaks the chunk, its Word, and an example by their own readings", async () => {

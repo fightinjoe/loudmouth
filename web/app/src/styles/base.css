@@ -6,18 +6,36 @@
   padding: 0;
 }
 
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  overflow: clip;
+}
+
+html {
+  background: var(--bg-primary);
+}
+
 body {
   background: var(--bg-primary);
   color: var(--fg-body);
-  min-height: 100dvh;
+  margin: 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
 }
 
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  html, body { height: 100vh; }
+}
+
 #app {
   flex: 1;
+  min-height: 0;
   position: relative;
   overflow: hidden;
+  overflow: clip;
 }
 
 /*.screen {

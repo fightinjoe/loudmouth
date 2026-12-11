@@ -2,9 +2,9 @@ import type { Meta, StoryObj } from '@storybook/html-vite';
 import type { Card, Lang } from '@catchphrase/card-schema';
 import type { LibraryEntry, ReadingDisplay } from '../../js/library-types';
 import { renderCardRow, renderRuby, type RenderCardRowOptions } from '../../components/card';
-import { renderBrowseCardsHTML, renderSection } from '../../panes/content-pane-render';
+import { renderSection } from '../../panes/content-pane-render';
 import { escapeHTML } from '../../js/utils';
-import { fixtureEntry, fixtureDeck, textFixtureEntry, FIXTURE_LANGUAGES, FIXTURE_DATE } from '../support/fixtures';
+import { fixtureEntry, textFixtureEntry, FIXTURE_LANGUAGES, FIXTURE_DATE } from '../support/fixtures';
 import { bookTab, fixtureBook, sectionOptions } from '../support/tabs';
 import { mountedStory } from '../support/mounted-story';
 
@@ -76,8 +76,14 @@ export const SectionAndBrowseAncestors: Story = { render: () => {
   const words = bookTab(book, 'words').sections[0]!;
   const exchange = bookTab(book, 'exchanges').sections[0]!;
   const starred = bookTab(book, 'starred').sections.at(-1)!;
-  const saved = [fixtureEntry(), fixtureEntry('word'), fixtureEntry('chunk')].map((entry) => { const result = structuredClone(entry); delete result.membership; return result; });
-  return mount(`<p class="workbench-caption">Actual renderSection: a word family</p>${renderSection(words, 'words', options)}<p class="workbench-caption">Actual renderSection: an exchange, turn by turn</p>${renderSection(exchange, 'exchanges', options)}<p class="workbench-caption">Actual renderSection: Starred items with context and In context</p>${renderSection(starred, 'starred', options)}<p class="workbench-caption">Actual renderBrowseCardsHTML / saved language cards without membership</p><div class="deck-view-list textbook-language-list">${renderBrowseCardsHTML(fixtureDeck(), saved, [])}</div>`);
+  return mount(`<p class="workbench-caption">Actual renderSection: a word family</p>${renderSection(words, 'words', options)}<p class="workbench-caption">Actual renderSection: an exchange, turn by turn</p>${renderSection(exchange, 'exchanges', options)}<p class="workbench-caption">Actual renderSection: Starred items with context and In context</p>${renderSection(starred, 'starred', options)}<p class="workbench-caption">Actual renderSection (readOnly): language Starred cards without membership</p>${renderSection(words, 'words', { ...options, readOnly: true })}`);
 } };
+export const ReadingWarning: Story = { render: () => {
+  const base = fixtureEntry('phrase', 'zh');
+  const { romanization: _unused, ...plain } = base.card as LibraryEntry['card'] & { romanization?: string };
+  const card = { ...plain, text: '很高兴见到你。', translation: 'Glad to see you.', reading: [['很高', 'hěn'], ['兴', 'xìng'], ['见', 'jiàn'], ['到', 'dào'], ['你', 'nǐ'], ['。', null]] } as LibraryEntry['card'];
+  const entry: LibraryEntry = { ...base, card };
+  return mount(`<p class="workbench-caption">A Chinese reading that drops a syllable (高 has none): the card is kept, the token is marked and a note is shown</p>${context(renderCardRow(entry, 'reading'), 'section')}<p class="workbench-caption">Readings off screen: no marker</p>${context(renderCardRow(entry, 'romanization'), 'section')}`);
+}, parameters: { docs: { description: { story: 'readingSyllableMismatches from the card schema finds a token whose pinyin cannot give one syllable per Han character. /phrasebook keeps such a card with a reading-mismatch flag.' } } } };
 export const ReorderContext: Story = { args: { reorder: true, speaker: 'you' } };
 export const LongAndHostileText: Story = { render: () => mount(`<h2 class="workbench-caption">Long text</h2>${context(renderCardRow(textFixtureEntry('long')), 'section')}<h2 class="workbench-caption">Hostile literal text</h2>${context(renderCardRow(textFixtureEntry('hostile')), 'section')}`) };

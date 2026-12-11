@@ -1,4 +1,4 @@
-import { toggleCardStar } from "../js/db";
+import { toggleCardStar, toggleConversationStar, toggleExchangeStar } from "../js/db";
 import type { AppHost } from "../js/app-types";
 import type { LibraryEntry } from "../js/library-types";
 import { speak, ttsText } from "../js/tts";
@@ -32,6 +32,27 @@ function setStarPending(element: HTMLElement, cardId: string, pending: boolean):
       if (button.dataset.cardId !== cardId) return;
       // Native disabled blurs the focused star before reconciliation can move
       // focus to its successor (or the Starred page on the last star).
+      button.disabled = pending && button !== document.activeElement;
+      if (pending) {
+        button.setAttribute("aria-busy", "true");
+        button.setAttribute("aria-disabled", "true");
+      } else {
+        button.removeAttribute("aria-busy");
+        button.removeAttribute("aria-disabled");
+      }
+    });
+}
+
+function setGroupStarPending(
+  element: HTMLElement,
+  groupId: string,
+  exchangeId: string | undefined,
+  pending: boolean,
+): void {
+  contentRoot(element)?.querySelectorAll<HTMLButtonElement>(".book-group-star[data-group-id]")
+    .forEach((button) => {
+      if (button.dataset.groupId !== groupId) return;
+      if ((button.dataset.exchangeId ?? undefined) !== exchangeId) return;
       button.disabled = pending && button !== document.activeElement;
       if (pending) {
         button.setAttribute("aria-busy", "true");
@@ -119,8 +140,50 @@ export function registerCardActions(
     }
   };
 
+  const starSection = async (_event: MouseEvent, element: HTMLElement): Promise<void> => {
+    if (isEdit() || element.getAttribute("aria-busy") === "true") return;
+    const slice = ui.get("content");
+    const deck = slice.deck;
+    const groupId = element.dataset.groupId;
+    const exchangeId = element.dataset.exchangeId;
+    const kind = element.dataset.sectionKind;
+    if (!isStoredDeck(deck) || !groupId || (kind !== "exchange" && kind !== "conversation")) return;
+    if (kind === "exchange" && !exchangeId) return;
+
+    const originDeckId = deck.id;
+    const version = ownerVersion;
+    const actionRoot = contentRoot(element) ?? element;
+    showInlineError(element, null);
+    setGroupStarPending(actionRoot, groupId, exchangeId, true);
+    try {
+      const result = kind === "exchange"
+        ? await toggleExchangeStar(originDeckId, groupId, exchangeId!)
+        : await toggleConversationStar(originDeckId, groupId);
+      const current = ui.get("content");
+      if (!disposed && version === ownerVersion && isStoredDeck(current.deck) && current.deck.id === originDeckId) {
+        ui.transition("content/group-star-changed", {
+          deckId: originDeckId,
+          groupId: result.groupId,
+          ...(kind === "exchange" ? { exchangeId } : {}),
+          starredAt: result.starredAt,
+        });
+      }
+    } catch (error) {
+      const current = ui.get("content");
+      if (!disposed && version === ownerVersion && isStoredDeck(current.deck) && current.deck.id === originDeckId) {
+        showInlineError(element, messageFrom(error));
+      }
+    } finally {
+      const current = ui.get("content");
+      if (!disposed && version === ownerVersion && isStoredDeck(current.deck) && current.deck.id === originDeckId) {
+        setGroupStarPending(actionRoot, groupId, exchangeId, false);
+      }
+    }
+  };
+
   const actions: Array<readonly [string, (event: MouseEvent, element: HTMLElement) => void]> = [
     ["content/star-card", (event, element) => { void starCard(event, element); }],
+    ["content/star-section", (event, element) => { void starSection(event, element); }],
 
     ["content/speak-card", (_event, element) => {
       const entry = entryFor(element);

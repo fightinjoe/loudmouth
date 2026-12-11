@@ -4,9 +4,9 @@ name: API CI
 on:
   push:
     branches: [main]
-    paths: ['api/**', '.nvmrc', '.github/workflows/api-ci.yml']
+    paths: ['api/**', 'evals/fixtures/defects/**', '.nvmrc', '.github/workflows/api-ci.yml']
   pull_request:
-    paths: ['api/**', '.nvmrc', '.github/workflows/api-ci.yml']
+    paths: ['api/**', 'evals/fixtures/defects/**', '.nvmrc', '.github/workflows/api-ci.yml']
 
 permissions:
   contents: read

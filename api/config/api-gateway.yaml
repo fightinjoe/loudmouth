@@ -148,6 +148,38 @@ paths:
         502:
           description: LLM request failed or returned an invalid response
 
+  /topics:
+    options:
+      security: []
+      summary: CORS preflight
+      operationId: topicsOptions
+      parameters: []
+      responses:
+        204:
+          description: CORS preflight response
+    post:
+      security:
+        - firebase: []
+      summary: Revise draft conversation topics using the learner's answers and ability
+      operationId: topics
+      consumes: [application/json]
+      produces: [application/json]
+      parameters:
+        - in: body
+          name: body
+          required: true
+          schema:
+            $ref: '#/definitions/TopicsRequest'
+      responses:
+        200:
+          description: Revised conversation checklist and model usage
+          schema:
+            $ref: '#/definitions/TopicsResponse'
+        400:
+          description: Bad request (missing/invalid field or client-selected llm)
+        502:
+          description: LLM request failed or returned an invalid response
+
   /phrasebook:
     options:
       security: []
@@ -327,6 +359,68 @@ definitions:
               type: boolean
       artwork:
         $ref: '#/definitions/ContextArtwork'
+      usage:
+        $ref: '#/definitions/Usage'
+
+  TopicsRequest:
+    type: object
+    required: [seed, language, ability, answers, draftTopics]
+    additionalProperties: false
+    properties:
+      seed:
+        type: string
+        minLength: 1
+        maxLength: 200
+        description: Situation, activity, or topic. Max 200 characters.
+      language:
+        type: string
+        enum: [zh, ja, es, cs, uk]
+      ability:
+        type: string
+        enum: [none, basics, conversational]
+      answers:
+        type: object
+        maxProperties: 5
+        additionalProperties:
+          type: string
+          minLength: 1
+          maxLength: 500
+      draftTopics:
+        type: array
+        minItems: 1
+        maxItems: 6
+        items:
+          type: object
+          required: [label, checked]
+          additionalProperties: false
+          properties:
+            label:
+              type: string
+              minLength: 1
+              maxLength: 120
+            checked:
+              type: boolean
+
+  TopicsResponse:
+    type: object
+    required: [checklist, usage]
+    additionalProperties: false
+    properties:
+      checklist:
+        type: array
+        minItems: 1
+        maxItems: 6
+        items:
+          type: object
+          required: [label, checked]
+          additionalProperties: false
+          properties:
+            label:
+              type: string
+              minLength: 1
+              maxLength: 120
+            checked:
+              type: boolean
       usage:
         $ref: '#/definitions/Usage'
 

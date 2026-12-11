@@ -6,6 +6,7 @@ const {
   PHRASEBOOK_MAX_TOPICS,
   PHRASEBOOK_SCHEMA_VERSION,
   phrasebookCountOverruns,
+  phrasebookReadingMismatches,
   validateCard,
   validateCandidate,
 } = require('../schema');
@@ -767,6 +768,8 @@ function assemblePhrasebook({ seed, language, topics, generationFlags = [], tran
     for (const flag of translated.flags || []) flags.push({ ...flag, groupIndex: topicIndex });
     const group = { id: randomUUID(), title: topic.title, thingsToSay, likelyExchanges, words, exampleConversation };
     for (const overrun of phrasebookCountOverruns(group)) flags.push({ code: 'count-overrun', groupIndex: topicIndex, ...overrun });
+    // The card is kept: a reading that misses a syllable is still mostly right and the learner sees a marker.
+    for (const mismatch of phrasebookReadingMismatches(group)) flags.push({ code: 'reading-mismatch', groupIndex: topicIndex, ...mismatch });
     return group;
   });
   return { schemaVersion: PHRASEBOOK_SCHEMA_VERSION, title: seed, groups, flags };

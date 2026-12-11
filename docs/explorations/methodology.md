@@ -2,7 +2,7 @@
 kind: rules
 status: current
 summary: How to run a UI exploration — a self-contained HTML study in explorations/, its contents, loop, and adoption boundary.
-verified: 2026-11-12
+verified: 2026-12-10
 ---
 
 # UI exploration methodology
@@ -17,14 +17,14 @@ Explorations are versioned with the project but live outside `web/`, `ios/`, and
 
 ```text
 explorations/
-  phrasebook-organization/
-    PHRASEBOOK_ORGANIZATION.html
-    assets/
+  stamp-tile-proportions/
+    STAMP_TILE_PROPORTIONS.html
+    assets/          (optional)
 ```
 
 Create one descriptively named, kebab-case directory per concept. Keep that study's HTML, optional local assets, and any deliberately retained screenshots inside its directory. Prefer a single self-contained HTML file with inline CSS, JavaScript, and fixtures. Keep observations and decisions in that same document rather than scattering them across reports.
 
-Each study's status (open, adopted, superseded) lives in the [explorations ledger](index.md), not inside the study. Add a row when a study starts and update it when the study is adopted or superseded. The [phrasebook organization study](../../explorations/phrasebook-organization/PHRASEBOOK_ORGANIZATION.html) is a current, adopted example.
+Each study's status (open, adopted, superseded) lives in the [explorations ledger](index.md), not inside the study. Add a row when a study starts and update it when the study is adopted or superseded. The [stamp tile proportions study](../../explorations/stamp-tile-proportions/STAMP_TILE_PROPORTIONS.html) is a current example.
 
 ## What every study contains
 

@@ -17,8 +17,8 @@ function mount(html: string): HTMLElement {
   return mountedStory((host) => {
     host.className = 'workbench-gallery';
     host.style.minHeight = '0';
-    host.innerHTML = `<section class="nav-pane" style="width:100%;max-width:480px;min-width:0;background:var(--textbook-paper);color:var(--fg-body)">
-      <div class="nav-language-shelf" role="region" aria-label="Language tile specimens">${html}</div>
+    host.innerHTML = `<section class="nav-pane" style="width:100%;max-width:480px;min-width:0;padding:12px 16px;background:var(--bg-canvas-empty);color:var(--fg-body)">
+      <div class="nav-language-list" role="region" aria-label="Language tile specimens">${html}</div>
     </section><output class="workbench-caption" aria-live="polite">Click a language to inspect its navigation payload.</output>`;
     const log = (event: Event): void => {
       const target = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-action]') : null;

@@ -10,7 +10,7 @@
   color: var(--fg-body);
 }
 
-/* Swipe-down still starts from the pane header; the handle is not drawn. */
+/* Swipe-down works across the pane body when scrolled to the top; the handle is not drawn. */
 .creation-panel .sheet-handle {
   display: none;
 }
@@ -192,6 +192,7 @@
   top: 0;
   right: 0;
   left: 0;
+  min-height: 100%;
   gap: 20px;
   border-radius: 40px;
   padding: 30px 20px;
@@ -216,6 +217,19 @@
   visibility: visible;
   clip-path: inset(0 round 40px);
   transition-delay: 0s;
+}
+
+.creation-lookup > :not(.creation-language-picker),
+.creation-suggestions {
+  transition: opacity 180ms ease;
+}
+
+.creation-panel-inner[data-language-open="true"] .creation-lookup > :not(.creation-language-picker),
+.creation-panel-inner[data-language-open="true"] .creation-suggestions {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  animation: none;
 }
 
 .creation-language-heading {
@@ -540,7 +554,9 @@ legend.creation-question-label {
 
 @media (prefers-reduced-motion: reduce) {
   .creation-panel-inner[data-focus-ready] .creation-focus-backdrop,
-  .creation-language-picker {
+  .creation-language-picker,
+  .creation-lookup > :not(.creation-language-picker),
+  .creation-suggestions {
     transition: none;
   }
   .creation-card > *,

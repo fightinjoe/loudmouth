@@ -36,10 +36,10 @@ function specimen(args: Args): HTMLElement {
     const state: DetailsReadyState = {
       entry, ...(deck ? { deck } : {}), opener: host,
       readingDisplay: args.readingDisplay, showReadings: args.showReadings, showEnglish: true,
-      selectedIndex: args.selection === 'chunk' ? 1 : 0, all: args.selection === 'all',
-      requestId: 1, targets, retryAllowedAt: null, status: 'ready', breakdown, regenerating: false, error: null,
+      selectedIndex: args.selection === 'chunk' ? 1 : 0,
+      requestId: 1, targets, retryAllowedAt: null, status: 'ready', breakdown, error: null,
     };
-    const shown = state.all ? breakdown.chunks : [breakdown.chunks[state.selectedIndex]!];
+    const shown = args.selection === 'all' ? breakdown.chunks : [breakdown.chunks[state.selectedIndex]!];
     host.innerHTML = `<div id="details-layer" data-details-state="open" style="position:relative;inset:auto;width:100%;max-width:456px;padding:16px;box-sizing:border-box;background:var(--bg-surface)"><div class="details-body"><div id="details-explanations" class="details-explanations" aria-live="polite">${renderExplanations(state, shown)}</div></div></div><output class="workbench-caption" aria-live="polite">${args.saveState === 'no-deck' ? 'No phrasebook: the production renderer omits star controls.' : 'Activate a star to inspect its production action payload. Use Save state in Controls to change the visual state; this isolated renderer does not write to storage.'}</output>`;
     const log = host.querySelector<HTMLOutputElement>('output')!;
     const click = (event: MouseEvent): void => {

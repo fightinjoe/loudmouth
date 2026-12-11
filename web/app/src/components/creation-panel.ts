@@ -4,7 +4,7 @@ import { openBottomSheet } from "./bottom-sheet";
 import type { BottomSheetHandle } from "./bottom-sheet";
 import { renderRadioList, renderChecklistItem } from "./creation-choices";
 import { bindCreationTextArea, renderCreationTextArea } from "./creation-text-area";
-import { getContext, generatePhrasebook, getPhrasebookTitle } from "../js/phrasebook-api";
+import { getContext, getTopics, generatePhrasebook, getPhrasebookTitle } from "../js/phrasebook-api";
 import type { Ability } from "../js/phrasebook-api";
 import { commitPhrasebook as persistPhrasebook, getDecks } from "../js/db";
 import type { Deck, DeckIllustration, Generation } from "../js/library-types";
@@ -21,9 +21,6 @@ import { ABILITIES, ABILITY_LABELS, ABILITY_QUESTION } from "../js/ability";
 
 const PHRASEBOOK_MIN_LOADING_MS = 1000;
 
-/** First-run language when neither a preference nor a saved phrasebook exists. */
-const DEFAULT_LANGUAGE: Lang = "ja";
-
 const PICKER_LANGUAGES: readonly Lang[] = [...CONTENT_LANGUAGES]
   .sort((a, b) => LANG_NAMES[a].localeCompare(LANG_NAMES[b]));
 
@@ -37,8 +34,8 @@ export const CREATION_SUGGESTIONS = [
 
 export const CHECKLIST_QUESTION = "Which topics should be included?";
 
-type CreationStep = "initializing" | "topic" | "questions" | "checklist" | "generating" | "error";
-type ResumeStep = "initializing" | "topic" | "checklist";
+type CreationStep = "initializing" | "topic" | "questions" | "choosing-topics" | "checklist" | "generating" | "error";
+type ResumeStep = "initializing" | "topic" | "choosing-topics" | "checklist";
 type PhrasebookRequestOutcome =
   | { status: "pending" }
   | { status: "ready"; result: PhrasebookResponse }
@@ -48,6 +45,10 @@ type ContextQuestion = ContextResponse["questions"][number];
 type ChecklistItem = ContextResponse["checklist"][number];
 
 interface ContextRequest {
+  controller: AbortController;
+}
+
+interface TopicsRequest {
   controller: AbortController;
 }
 
@@ -79,13 +80,17 @@ interface CreationState {
   questions: ContextQuestion[];
   questionIndex: number;
   otherQuestions: Set<number>;
+  /** Original /context draft topics; never overwritten by /topics revisions. */
+  draftChecklist: ChecklistItem[];
   checklist: ChecklistItem[];
+  topicsKey: string | null;
   answers: Record<string, string>;
   error: string | null;
   /** Epoch milliseconds before which the server asked not to retry, from Retry-After. */
   retryAllowedAt: number | null;
   resumeStep: ResumeStep;
   contextRequest: ContextRequest | null;
+  topicsRequest: TopicsRequest | null;
   titleRequest: TitleRequest | null;
   frozenTitle: string | null;
   phrasebookRequest: PhrasebookRequest | null;
@@ -123,12 +128,15 @@ export function openCreationPanel(
     questions: [],
     questionIndex: 0,
     otherQuestions: new Set(),
+    draftChecklist: [],
     checklist: [],
+    topicsKey: null,
     answers: Object.create(null),
     error: null,
     retryAllowedAt: null,
     resumeStep: "topic",
     contextRequest: null,
+    topicsRequest: null,
     titleRequest: null,
     frozenTitle: null,
     phrasebookRequest: null,
@@ -189,10 +197,10 @@ export function openCreationPanel(
       if (dismissed) return;
       const newest = decks.reduce<Deck | undefined>((latest, deck) =>
         !latest || deck.createdAt > latest.createdAt ? deck : latest, undefined);
-      lang = newest?.lang ?? DEFAULT_LANGUAGE;
-      rememberedAbility = initialAbility ?? getLastAbility(lang);
+      lang = newest?.lang;
+      rememberedAbility = lang ? initialAbility ?? getLastAbility(lang) : undefined;
       // First run: no remembered language and no library to infer one from.
-      state.languageOpen = !newest;
+      state.languageOpen = !lang;
       state.step = "topic";
       state.resumeStep = "topic";
     } catch (error) {
@@ -266,8 +274,11 @@ export function openCreationPanel(
     if (dismissed || completed) return;
     dismissed = true;
     abortContextRequest();
+    abortTopicsRequest();
     abortTitleRequest();
     invalidatePhrasebook();
+    state.topicsKey = null;
+    state.draftChecklist = [];
     state.commitRequest?.controller.abort();
     // An in-flight transaction decides whether this task gains a durable owner.
     // Cancellation is deferred until that transaction has actually rolled back.
@@ -277,6 +288,12 @@ export function openCreationPanel(
   function abortContextRequest(): void {
     const request = state.contextRequest;
     state.contextRequest = null;
+    request?.controller.abort();
+  }
+
+  function abortTopicsRequest(): void {
+    const request = state.topicsRequest;
+    state.topicsRequest = null;
     request?.controller.abort();
   }
 
@@ -316,6 +333,7 @@ export function openCreationPanel(
 
   function resetContext(): void {
     abortContextRequest();
+    abortTopicsRequest();
     invalidatePhrasebook();
     state.illustrationTask?.cancel();
     state.illustrationTask = null;
@@ -323,7 +341,9 @@ export function openCreationPanel(
     state.questions = [];
     state.questionIndex = 0;
     state.otherQuestions.clear();
+    state.draftChecklist = [];
     state.checklist = [];
+    state.topicsKey = null;
     state.answers = Object.create(null);
   }
 
@@ -403,7 +423,12 @@ export function openCreationPanel(
 
   async function submitTopic(rawTopic: string): Promise<void> {
     const topic = rawTopic.trim();
-    if (!topic || !lang || dismissed) return;
+    if (!topic || dismissed) return;
+    if (!lang) {
+      state.topic = topic;
+      openLanguagePicker();
+      return;
+    }
 
     setLastCreationLanguage(lang);
     state.languageOpen = false;
@@ -444,7 +469,9 @@ export function openCreationPanel(
           options: ABILITIES.map((ability) => ABILITY_LABELS[ability]),
         });
       }
-      state.checklist = normalizeChecklist(checklist);
+      state.draftChecklist = checklist.map(({ label, checked }) => ({ label, checked }));
+      state.checklist = [];
+      state.topicsKey = null;
       state.contextSeed = topic;
       showQuestionsOrChecklist();
       state.contextRequest = null;
@@ -460,16 +487,21 @@ export function openCreationPanel(
     rerender();
   }
 
+  function resolveAnswersAndAbility(): { ability: Ability; answers: Record<string, string> } {
+    const answers = Object.fromEntries(
+      Object.entries(state.answers).filter(([label]) => label !== ABILITY_QUESTION),
+    );
+    const ability = rememberedAbility
+      ?? ABILITIES.find((candidate) => ABILITY_LABELS[candidate] === state.answers[ABILITY_QUESTION]);
+    if (!ability) throw new Error("Choose your language ability before continuing.");
+    return { ability, answers };
+  }
+
   function ensurePhrasebookRequest(): PhrasebookRequest {
     if (state.phrasebookRequest) return state.phrasebookRequest;
     if (!lang) throw new Error("Choose a language before continuing.");
 
-    const answers = Object.fromEntries(
-      Object.entries(state.answers).filter(([label]) => label !== ABILITY_QUESTION),
-    );
-    const chosenAbility = rememberedAbility
-      ?? ABILITIES.find((ability) => ABILITY_LABELS[ability] === state.answers[ABILITY_QUESTION]);
-    if (!chosenAbility) throw new Error("Choose your language ability before continuing.");
+    const { ability: chosenAbility, answers } = resolveAnswersAndAbility();
 
     const generation: Generation = {
       seed: state.topic,
@@ -598,9 +630,74 @@ export function openCreationPanel(
   }
 
   function showQuestionsOrChecklist(): void {
-    state.step = state.questions.length > 0 ? "questions" : "checklist";
-    if (state.step === "checklist") ensurePhrasebookRequest();
+    if (state.questions.length > 0) {
+      state.step = "questions";
+      rerender();
+      return;
+    }
+    void proceedToChecklist();
+  }
+
+  async function proceedToChecklist(): Promise<void> {
+    if (dismissed || !lang) return;
+    let resolved: { ability: Ability; answers: Record<string, string> };
+    try {
+      resolved = resolveAnswersAndAbility();
+    } catch (error) {
+      state.resumeStep = "choosing-topics";
+      state.error = errorMessage(error);
+      state.retryAllowedAt = null;
+      state.step = "error";
+      rerender();
+      return;
+    }
+    const { ability, answers } = resolved;
+    const key = buildTopicsKey(lang, state.topic, ability, answers);
+    if (state.topicsKey === key && state.checklist.length > 0) {
+      state.step = "checklist";
+      ensurePhrasebookRequest();
+      rerender();
+      return;
+    }
+
+    abortTopicsRequest();
+    invalidatePhrasebook();
+    state.checklist = [];
+    state.topicsKey = null;
+    state.resumeStep = "choosing-topics";
+    state.error = null;
+    state.retryAllowedAt = null;
+    state.step = "choosing-topics";
     rerender();
+
+    const controller = new AbortController();
+    const request: TopicsRequest = { controller };
+    state.topicsRequest = request;
+    try {
+      const { checklist } = await getTopics({
+        seed: state.topic,
+        language: lang,
+        ability,
+        answers,
+        draftTopics: state.draftChecklist,
+        signal: controller.signal,
+      });
+      if (dismissed || state.topicsRequest !== request) return;
+      state.topicsRequest = null;
+      state.checklist = normalizeChecklist(checklist);
+      state.topicsKey = key;
+      state.step = "checklist";
+      ensurePhrasebookRequest();
+      rerender();
+    } catch (error) {
+      if (dismissed || state.topicsRequest !== request) return;
+      state.topicsRequest = null;
+      state.resumeStep = "choosing-topics";
+      state.error = errorMessage(error);
+      state.retryAllowedAt = retryAllowedAt(error);
+      state.step = "error";
+      rerender();
+    }
   }
 
   function nextQuestion(): void {
@@ -608,17 +705,27 @@ export function openCreationPanel(
     if (!question || !state.answers[question.label]?.trim()) return;
     if (state.questionIndex < state.questions.length - 1) {
       state.questionIndex += 1;
+      rerender();
     } else {
-      state.step = "checklist";
-      ensurePhrasebookRequest();
+      void proceedToChecklist();
     }
-    rerender();
   }
 
-  // Back walks the checklist and each question in reverse before returning to
-  // the topic; Back while context is pending returns to the topic.
+  // Back walks the checklist, topic selection, and each question in reverse
+  // before returning to the topic; Back while context is pending returns to the topic.
   function goBack(): void {
     if (state.step === "checklist") {
+      state.questionIndex = Math.max(0, state.questions.length - 1);
+      state.step = state.questions.length > 0 ? "questions" : "topic";
+      rerender({ focusInput: state.step === "topic" });
+    } else if (state.step === "choosing-topics") {
+      abortTopicsRequest();
+      state.questionIndex = Math.max(0, state.questions.length - 1);
+      state.step = state.questions.length > 0 ? "questions" : "topic";
+      rerender({ focusInput: state.step === "topic" });
+    } else if (state.step === "error" && state.resumeStep === "choosing-topics") {
+      state.error = null;
+      state.retryAllowedAt = null;
       state.questionIndex = Math.max(0, state.questions.length - 1);
       state.step = state.questions.length > 0 ? "questions" : "topic";
       rerender({ focusInput: state.step === "topic" });
@@ -669,12 +776,16 @@ export function openCreationPanel(
       value: state.topic,
       onInput(nextTopic) {
         if (state.contextSeed !== null && nextTopic.trim() !== state.contextSeed) {
+          abortTopicsRequest();
           invalidatePhrasebook();
         }
         state.topic = nextTopic;
       },
       onClear() {
-        if (state.contextSeed !== null) invalidatePhrasebook();
+        if (state.contextSeed !== null) {
+          abortTopicsRequest();
+          invalidatePhrasebook();
+        }
         state.topic = "";
       },
       onSubmit(topic) {
@@ -687,7 +798,10 @@ export function openCreationPanel(
         suggestion.addEventListener("click", () => {
           const seed = suggestion.dataset.seed ?? "";
           const input = stepElement.querySelector<HTMLTextAreaElement>(".creation-input-field");
-          if (input) input.value = seed;
+          if (input) {
+            input.value = seed;
+            input.dispatchEvent(new Event("input"));
+          }
           state.topic = seed;
           void submitTopic(seed);
         });
@@ -700,6 +814,7 @@ export function openCreationPanel(
     const setAnswer = (value: string): void => {
       if (state.answers[question.label] !== value) {
         state.answers[question.label] = value;
+        abortTopicsRequest();
         invalidatePhrasebook();
       }
       const next = stepElement.querySelector<HTMLButtonElement>('[data-action="creation/next-question"]');
@@ -772,6 +887,10 @@ export function openCreationPanel(
         void initializeLanguage();
         return;
       }
+      if (state.resumeStep === "choosing-topics") {
+        void proceedToChecklist();
+        return;
+      }
       state.step = state.checklist.length > 0 && state.resumeStep !== "topic" ? state.resumeStep : "topic";
       state.error = null;
       state.retryAllowedAt = null;
@@ -790,6 +909,16 @@ function errorMessage(error: unknown): string {
     : "Something went wrong. Please try again.";
 }
 
+function buildTopicsKey(
+  language: Lang,
+  seed: string,
+  ability: Ability,
+  answers: Record<string, string>,
+): string {
+  const sortedAnswers = Object.entries(answers).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return JSON.stringify([language, seed, ability, sortedAnswers]);
+}
+
 // ── Render ───────────────────────────────────────────────────────────────
 
 function renderStep(state: Readonly<CreationState>, lang: Lang | undefined): string {
@@ -797,10 +926,11 @@ function renderStep(state: Readonly<CreationState>, lang: Lang | undefined): str
     case "initializing":
       return renderLookup(state, lang) + renderStatusCard("Opening your library…");
     case "topic":
-      if (!lang) throw new Error("Choose a language before continuing.");
       return renderLookup(state, lang) + renderSuggestions();
     case "questions":
       return renderLookup(state, lang) + renderQuestionCard(state);
+    case "choosing-topics":
+      return renderLookup(state, lang) + renderStatusCard("Choosing topics…", "creation-generating");
     case "checklist":
       return renderLookup(state, lang) + renderChecklistCard(state);
     case "generating":
@@ -825,14 +955,14 @@ export const CREATION_NOTICE = "HatchPhrase can make mistakes.";
  * focus with the language dropdown; afterwards the situation is fixed text.
  */
 function renderLookup(state: Readonly<CreationState>, lang: Lang | undefined): string {
-  const editable = state.step === "topic" && lang !== undefined;
-  const language = !lang
-    ? `<span class="creation-language-toggle"></span>`
-    : editable
-      ? `<button class="creation-language-toggle tappable flex items-center" data-action="creation/toggle-language" aria-label="Language: ${escapeHTML(LANG_NAMES[lang])}" aria-haspopup="true" aria-expanded="false" aria-controls="creation-language-picker">
-          <span class="creation-language-label">${escapeHTML(languageLabel(lang))}</span>${icon("chevron-down", { className: "creation-language-chevron" })}
-        </button>`
-      : `<span class="creation-language-toggle flex items-center"><span class="creation-language-label">${escapeHTML(languageLabel(lang))}</span></span>`;
+  const editable = state.step === "topic";
+  const language = editable
+    ? `<button class="creation-language-toggle tappable flex items-center" data-action="creation/toggle-language" aria-label="${lang ? `Language: ${escapeHTML(LANG_NAMES[lang])}` : "Choose language"}" aria-haspopup="true" aria-expanded="false" aria-controls="creation-language-picker">
+        <span class="creation-language-label">${lang ? escapeHTML(languageLabel(lang)) : "Choose language"}</span>${icon("chevron-down", { className: "creation-language-chevron" })}
+      </button>`
+    : lang
+      ? `<span class="creation-language-toggle flex items-center"><span class="creation-language-label">${escapeHTML(languageLabel(lang))}</span></span>`
+      : `<span class="creation-language-toggle"></span>`;
   return `<section class="creation-lookup flex-col" ${editable ? "data-focus-region" : ""} data-has-value="${state.topic.length > 0}">
     ${renderPaneHeader({
       leading: headerIconButton("back", { action: "creation/back", label: "Back", className: "creation-back" }),
@@ -849,7 +979,7 @@ function renderLookup(state: Readonly<CreationState>, lang: Lang | undefined): s
   </section>`;
 }
 
-function renderLanguagePicker(lang: Lang): string {
+function renderLanguagePicker(lang: Lang | undefined): string {
   return `<div class="creation-language-picker flex-col" id="creation-language-picker" role="group" aria-labelledby="creation-language-heading">
     <h2 class="creation-language-heading" id="creation-language-heading">Choose new phrasebook language</h2>
     <div class="creation-language-options flex-col">

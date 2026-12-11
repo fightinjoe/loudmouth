@@ -1,7 +1,13 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import { ARTWORK_PALETTE } from "@catchphrase/card-schema";
-import { renderStampEmblem, renderStampTile } from "../components/stamp-art";
+import {
+  STAMP_DISPLAY_HEIGHT,
+  STAMP_ROW_STAGGER,
+  renderStampEmblem,
+  renderStampTile,
+  stampCellJitter,
+} from "../components/stamp-art";
 import { renderBook } from "../components/book";
 import { STAMP_ARTWORK } from "../stories/support/stamp-artwork";
 
@@ -14,34 +20,62 @@ function mount(html) {
   return host;
 }
 
-/** Instances in the pattern tile as { index, x, y } in sprite pixels. */
+const round2 = (value) => Math.round(value * 100) / 100;
+
+/** Instances in the pattern tile as { index, x, y, rot } in sprite pixels. */
 function instances(host) {
-  return [...host.querySelectorAll("pattern use")].map((use) => ({
-    index: Number(use.getAttribute("href").replace(/^.*-s/, "")),
-    x: Number(use.getAttribute("x")),
-    y: Number(use.getAttribute("y")),
-  }));
+  return [...host.querySelectorAll("pattern use")].map((use) => {
+    const transform = use.getAttribute("transform") ?? "";
+    const match = transform.match(/^rotate\(([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)\)$/);
+    return {
+      index: Number(use.getAttribute("href").replace(/^.*-s/, "")),
+      x: Number(use.getAttribute("x")),
+      y: Number(use.getAttribute("y")),
+      rot: match ? Number(match[1]) : 0,
+      cx: match ? Number(match[2]) : null,
+      cy: match ? Number(match[3]) : null,
+    };
+  });
 }
 
 describe("stamp lattice tile", () => {
-  it("repeats every eight cells at the 100 px tallest-stamp scale", () => {
+  it("repeats every eight cells at the 78 px tallest-stamp scale", () => {
+    expect(STAMP_DISPLAY_HEIGHT).toBe(78);
+    expect(STAMP_ROW_STAGGER).toBe(0.29);
     const pattern = mount(renderStampTile(art)).querySelector("pattern");
     expect(Number(pattern.getAttribute("width"))).toBe(cellWidth * 8);
     expect(Number(pattern.getAttribute("height"))).toBe(cellHeight * 8);
     const transform = pattern.getAttribute("patternTransform") ?? pattern.getAttribute("patterntransform");
-    expect(Number(transform.match(/^scale\(([\d.]+)\)$/)[1])).toBeCloseTo(100 / Math.max(...stamps.map((stamp) => stamp.height)), 10);
+    expect(Number(transform.match(/^scale\(([\d.]+)\)$/)[1])).toBeCloseTo(78 / Math.max(...stamps.map((stamp) => stamp.height)), 10);
   });
 
-  it("centres stamp (3r + c) mod 8 in each cell and shifts odd rows half a cell", () => {
+  it("places stamp (3r + c) mod 8 with 29% odd-row stagger and deterministic subtle optical jitter", () => {
     const placed = instances(mount(renderStampTile(art)));
     for (const [row, column] of [[0, 0], [0, 5], [1, 0], [1, 2], [3, 7], [6, 4]]) {
       const index = (row * 3 + column) % 8;
       const stamp = stamps[index];
+      const jitter = stampCellJitter(row, column, 8);
+      expect(Math.abs(jitter.dx)).toBeLessThanOrEqual(0.04);
+      expect(Math.abs(jitter.dy)).toBeLessThanOrEqual(0.04);
+      expect(Math.abs(jitter.rot)).toBeLessThanOrEqual(4.5);
+      const cx = column * cellWidth + (row % 2 ? cellWidth * STAMP_ROW_STAGGER : 0) + cellWidth / 2 + jitter.dx * cellWidth;
+      const cy = row * cellHeight + cellHeight / 2 + jitter.dy * cellHeight;
       expect(placed).toContainEqual({
         index,
-        x: column * cellWidth + (row % 2 ? cellWidth / 2 : 0) + (cellWidth - stamp.width) / 2,
-        y: row * cellHeight + (cellHeight - stamp.height) / 2,
+        x: round2(cx - stamp.width / 2),
+        y: round2(cy - stamp.height / 2),
+        rot: jitter.rot ? round2(jitter.rot) : 0,
+        cx: jitter.rot ? round2(cx) : null,
+        cy: jitter.rot ? round2(cy) : null,
       });
+    }
+  });
+
+  it("wraps cell jitter mod stamp count so opposite tile edges get identical offsets and tilts", () => {
+    for (const [row, column] of [[-1, -2], [0, 7], [3, 5]]) {
+      expect(stampCellJitter(row, column, 8)).toEqual(stampCellJitter(row + 8, column, 8));
+      expect(stampCellJitter(row, column, 8)).toEqual(stampCellJitter(row, column + 8, 8));
+      expect(stampCellJitter(row, column, 8)).toEqual(stampCellJitter(row - 8, column - 8, 8));
     }
   });
 
@@ -49,13 +83,20 @@ describe("stamp lattice tile", () => {
     const width = cellWidth * 8;
     const height = cellHeight * 8;
     const placed = instances(mount(renderStampTile(art)));
-    const has = (index, x, y) => placed.some((other) => other.index === index && other.x === x && other.y === y);
-    for (const { index, x, y } of placed) {
+    const has = (index, x, y, rot) => placed.some(
+      (other) => other.index === index && Math.abs(other.x - x) < 0.02 && Math.abs(other.y - y) < 0.02 && other.rot === rot,
+    );
+    for (const { index, x, y, rot } of placed) {
       const stamp = stamps[index];
-      if (x < 0) expect(has(index, x + width, y)).toBe(true);
-      if (x + stamp.width > width) expect(has(index, x - width, y)).toBe(true);
-      if (y < 0) expect(has(index, x, y + height)).toBe(true);
-      if (y + stamp.height > height) expect(has(index, x, y - height)).toBe(true);
+      const rad = (Math.abs(rot) * Math.PI) / 180;
+      const halfW = (stamp.width * Math.cos(rad) + stamp.height * Math.sin(rad)) / 2;
+      const halfH = (stamp.width * Math.sin(rad) + stamp.height * Math.cos(rad)) / 2;
+      const cx = x + stamp.width / 2;
+      const cy = y + stamp.height / 2;
+      if (cx - halfW < 0) expect(has(index, x + width, y, rot)).toBe(true);
+      if (cx + halfW > width) expect(has(index, x - width, y, rot)).toBe(true);
+      if (cy - halfH < 0) expect(has(index, x, y + height, rot)).toBe(true);
+      if (cy + halfH > height) expect(has(index, x, y - height, rot)).toBe(true);
     }
   });
 

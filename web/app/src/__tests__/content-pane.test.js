@@ -78,6 +78,8 @@ const mocks = vi.hoisted(() => {
     loadDeckData: vi.fn(),
     getReviewCards: vi.fn(),
     toggleCardStar: vi.fn(),
+    toggleExchangeStar: vi.fn(),
+    toggleConversationStar: vi.fn(),
     updateDeckAccessTime: vi.fn(),
     updateDeckEntryOrder: vi.fn(),
     speak: vi.fn(),
@@ -92,6 +94,8 @@ vi.mock("../panes/content-pane-load", () => ({
 vi.mock("../js/db", () => ({
   getReviewCards: mocks.getReviewCards,
   toggleCardStar: mocks.toggleCardStar,
+  toggleExchangeStar: mocks.toggleExchangeStar,
+  toggleConversationStar: mocks.toggleConversationStar,
   updateDeckAccessTime: mocks.updateDeckAccessTime,
   updateDeckEntryOrder: mocks.updateDeckEntryOrder,
 }));
@@ -215,6 +219,8 @@ beforeEach(() => {
     mocks.loadDeckData,
     mocks.getReviewCards,
     mocks.toggleCardStar,
+    mocks.toggleExchangeStar,
+    mocks.toggleConversationStar,
     mocks.updateDeckAccessTime,
     mocks.updateDeckEntryOrder,
     mocks.speak,
@@ -231,6 +237,15 @@ beforeEach(() => {
   });
   mocks.toggleCardStar.mockResolvedValue({
     cardId: "shared-card",
+    starredAt: STARRED_AT,
+  });
+  mocks.toggleExchangeStar.mockResolvedValue({
+    groupId: "group-1",
+    exchangeId: "x-table",
+    starredAt: STARRED_AT,
+  });
+  mocks.toggleConversationStar.mockResolvedValue({
+    groupId: "group-1",
     starredAt: STARRED_AT,
   });
   mocks.updateDeckEntryOrder.mockResolvedValue(undefined);
@@ -368,6 +383,51 @@ describe("phrasebook-scoped membership stars", () => {
     expect(tabKeys(view)).toEqual(CATEGORY_TABS);
     expect(activeTab(view)).toBe("words");
     expect(page(view, "starred")).toBeNull();
+  });
+
+  it("stars and unstars full exchanges and conversations via the group star next to the speaker icon", async () => {
+    const view = mountPane();
+    await openBook(view);
+    const exchange = (key, turnIndex, speaker) =>
+      phraseAt(key, { section: "likelyExchanges", exchangeId: "x-table", turnIndex, speaker, position: 0 });
+    view.ui.transition("content/cards-changed", {
+      cards: [...view.ui.get("content").cards, exchange("t0", 0, "you"), exchange("t1", 1, "partner")],
+      groups: [{ ...mocks.groups[0], exchanges: [{ id: "x-table", title: "Getting a table", position: 0 }] }],
+    });
+
+    // Star the full exchange.
+    tabButton(view, "exchanges").click();
+    const exchangeStar = page(view, "exchanges").querySelector(".book-group-star");
+    expect(exchangeStar.getAttribute("aria-pressed")).toBe("false");
+    exchangeStar.click();
+    await flush();
+
+    expect(mocks.toggleExchangeStar).toHaveBeenCalledWith("d1", "group-1", "x-table");
+    expect(exchangeStar.getAttribute("aria-pressed")).toBe("true");
+    expect(tabKeys(view)).toEqual([...CATEGORY_TABS, "starred"]);
+    expect(page(view, "starred").querySelector('[data-section-key="starred:exchange:x-table"]')).not.toBeNull();
+    expect(review(view).disabled).toBe(true);
+
+    // Star and play the full conversation.
+    tabButton(view, "conversation").click();
+    const convSpeak = page(view, "conversation").querySelector(".book-group-speak");
+    convSpeak.click();
+    expect(mocks.speakAll).toHaveBeenCalledWith(["どうぞ", "どうぞ"], "ja");
+
+    const convStar = page(view, "conversation").querySelector(".book-group-star");
+    convStar.click();
+    await flush();
+    expect(mocks.toggleConversationStar).toHaveBeenCalledWith("d1", "group-1");
+    expect(convStar.getAttribute("aria-pressed")).toBe("true");
+    expect(page(view, "starred").querySelector('[data-section-key="starred:conversation:group-1"]')).not.toBeNull();
+
+    // Unstar the conversation from the Starred tab.
+    mocks.toggleConversationStar.mockResolvedValueOnce({ groupId: "group-1", starredAt: null });
+    tabButton(view, "starred").click();
+    page(view, "starred").querySelector('[data-section-key="starred:conversation:group-1"] .book-group-star').click();
+    await flush();
+    expect(page(view, "starred").querySelector('[data-section-key="starred:conversation:group-1"]')).toBeNull();
+    expect(page(view, "conversation").querySelector(".book-group-star").getAttribute("aria-pressed")).toBe("false");
   });
 });
 
@@ -632,18 +692,27 @@ describe("category tabs", () => {
     expect(tabKeys(view)).toEqual(CATEGORY_TABS);
   });
 
-  it("shows a language library as one list, without tabs or editing", async () => {
+  it("shows language Starred cards grouped under Words, Phrases, Exchanges and Conversations without star controls or editing", async () => {
     const view = mountPane();
     await openBook(view);
+    const starredEntries = mocks.repeatedEntries().map((entry, index) => ({
+      ...entry,
+      membership: { ...entry.membership, starredAt: index === 0 ? STARRED_AT : null },
+    }));
     view.ui.transition("content/loaded", {
-      deck: { id: "lang:ja", name: "All Japanese Cards", lang: "ja", mode: "study", order: "default", readingDisplay: "reading", system: true },
-      cards: mocks.repeatedEntries().map((entry) => ({ ...entry, membership: undefined, occurrence: undefined })),
-      groups: [],
+      deck: { id: "lang:ja", name: "Starred cards", lang: "ja", mode: "study", order: "default", readingDisplay: "reading", system: true },
+      cards: starredEntries,
+      groups: [{ ...mocks.groups[0], conversationStarredAt: STARRED_AT }],
     });
-    expect($(view, '[data-region="deck-tabs"]')).toBeNull();
-    expect($(view, ".book-page")).toBeNull();
-    expect($$(view, '.deck-view-list[data-region="card-list"] .card-row-wrapper')).toHaveLength(2);
+    expect(tabKeys(view)).toEqual(CATEGORY_TABS);
+    expect($$(view, '[data-region="deck-tabs"] [role="tab"]').map((button) => button.textContent.trim()))
+      .toEqual(["Words", "Phrases", "Exchanges", "Conversations"]);
     expect($(view, ".card-star")).toBeNull();
+    expect($(view, ".book-group-star")).toBeNull();
+    tabButton(view, "phrases").click();
+    expect(rowKeys(view, "phrases")).toEqual(["occ-1"]);
+    tabButton(view, "conversation").click();
+    expect(rowKeys(view, "conversation")).toEqual(["occ-1", "occ-2"]);
     view.ui.transition("content/enter-edit");
     expect(view.ui.get("content").editMode).toBe(false);
   });
@@ -666,14 +735,70 @@ describe("category tabs", () => {
     expect(await scrollReader(140)).toBe(false);
   });
 
-  it("keeps collapsed groups, scroll and focus when cards change", async () => {
+  it("moves the header background in 0.5x parallax, drives header opacity, and snaps on touch/wheel release", async () => {
+    const view = mountPane();
+    await openBook(view);
+    const reader = $(view, '[data-region="textbook-reader"]');
+    const lead = $(view, ".phrasebook-lead");
+    const art = $(view, ".phrasebook-art");
+    const minibar = $(view, ".phrasebook-minibar");
+    const bubbleWrap = $(view, ".phrasebook-bubble-wrap");
+    Object.defineProperty(lead, "offsetHeight", { value: 400 });
+    const scrollToSpy = vi.fn(({ top }) => {
+      reader.scrollTop = top;
+      reader.dispatchEvent(new Event("scroll"));
+    });
+    reader.scrollTo = scrollToSpy;
+
+    // Programmatic scroll updates parallax & leaf opacities without snapping.
+    reader.scrollTop = 200;
+    reader.dispatchEvent(new Event("scroll"));
+    await wait(300);
+    expect(art.style.transform).toBe("translate3d(0, 100px, 0)");
+    expect(Number(minibar.style.opacity)).toBeGreaterThan(0);
+    expect(Number(bubbleWrap.style.opacity)).toBeLessThan(1);
+    expect(scrollToSpy).not.toHaveBeenCalled();
+
+    // Active touch drag does not snap before release.
+    touch(reader, "touchstart", 120, 300);
+    reader.scrollTop = 100;
+    reader.dispatchEvent(new Event("scroll"));
+    await wait(300);
+    expect(scrollToSpy).not.toHaveBeenCalled();
+
+    // Release below 45% snaps back to 0 (fully expanded speech bubble).
+    touch(reader, "touchend", 120, 200);
+    await wait(300);
+    expect(scrollToSpy).toHaveBeenCalledWith({ top: 0, behavior: "smooth" });
+    expect(reader.scrollTop).toBe(0);
+
+    // Wheel scroll settling past 45% snaps forward to the pinned tabs offset.
+    scrollToSpy.mockClear();
+    reader.dispatchEvent(new Event("wheel", { bubbles: true }));
+    reader.scrollTop = 220;
+    reader.dispatchEvent(new Event("scroll"));
+    await wait(300);
+    expect(scrollToSpy).toHaveBeenCalledWith({ top: 400, behavior: "smooth" });
+    expect(reader.scrollTop).toBe(400);
+    expect(minibar.style.opacity).toBe("1");
+    expect(bubbleWrap.style.opacity).toBe("0");
+    expect(art.style.transform).toBe("translate3d(0, 200px, 0)");
+  });
+
+  it("keeps group collapse state, scroll and focus when cards change", async () => {
     const view = mountPane();
     await openBook(view);
     tabButton(view, "conversation").click();
     const group = $(view, '[data-section-key="conversation:group-1"]');
     const label = group.querySelector('[data-action="content/toggle-section"]');
+    expect(group.dataset.groupState).toBe("peek");
+    expect(label.getAttribute("aria-expanded")).toBe("true");
+    // peek -> expanded -> collapsed
     label.click();
-    expect(group.hasAttribute("data-collapsed")).toBe(true);
+    expect(group.dataset.groupState).toBe("expanded");
+    expect(label.getAttribute("aria-expanded")).toBe("true");
+    label.click();
+    expect(group.dataset.groupState).toBe("collapsed");
     expect(label.getAttribute("aria-expanded")).toBe("false");
     const reader = $(view, '[data-region="textbook-reader"]');
     reader.scrollTop = 60;
@@ -685,15 +810,64 @@ describe("category tabs", () => {
     });
 
     expect($(view, '[data-section-key="conversation:group-1"]')).toBe(group);
-    expect(group.hasAttribute("data-collapsed")).toBe(true);
+    expect(group.dataset.groupState).toBe("collapsed");
     expect(label.getAttribute("aria-expanded")).toBe("false");
     expect(rowKeys(view, "conversation")).toEqual(["occ-1", "occ-2", "occ-3"]);
     expect(reader.scrollTop).toBe(60);
     expect(document.activeElement).toBe(page(view, "conversation").querySelector('.card-speak[data-entry-key="occ-2"]'));
 
+    // collapsed -> expanded -> collapsed (peek is initial-only)
     label.click();
-    expect(group.hasAttribute("data-collapsed")).toBe(false);
+    expect(group.dataset.groupState).toBe("expanded");
     expect(label.getAttribute("aria-expanded")).toBe("true");
+    label.click();
+    expect(group.dataset.groupState).toBe("collapsed");
+    expect(label.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("defaults the first group per tab to peek and others to collapsed, toggling collapsed/peek -> expanded -> collapsed and expanding peek via fade", async () => {
+    const view = mountPane();
+    await openBook(view);
+    view.ui.transition("content/cards-changed", {
+      cards: [
+        ...view.ui.get("content").cards,
+        phraseAt("say-1", { groupId: "group-1", section: "thingsToSay", position: 0 }),
+        phraseAt("say-2", { groupId: "group-2", section: "thingsToSay", position: 0 }),
+      ],
+      groups: twoTopics(),
+    });
+    tabButton(view, "phrases").click();
+    const groups = [...page(view, "phrases").querySelectorAll(".book-group")];
+    expect(groups.map((group) => group.dataset.groupState)).toEqual(["peek", "collapsed"]);
+    expect(groups.map((group) => group.querySelector(".book-group-label").getAttribute("aria-expanded"))).toEqual(["true", "false"]);
+
+    // Tapping the peek bottom fade expands directly to expanded.
+    groups[0].querySelector('[data-action="content/expand-section"]').click();
+    expect(groups[0].dataset.groupState).toBe("expanded");
+    expect(groups[0].querySelector(".book-group-label").getAttribute("aria-label")).toBe("Ordering, expanded");
+
+    // Second group starts collapsed and toggles collapsed -> expanded -> collapsed (never enters peek).
+    const secondLabel = groups[1].querySelector('[data-action="content/toggle-section"]');
+    secondLabel.click();
+    expect(groups[1].dataset.groupState).toBe("expanded");
+    expect(secondLabel.getAttribute("aria-expanded")).toBe("true");
+    expect(secondLabel.getAttribute("aria-label")).toBe("Paying, expanded");
+    secondLabel.click();
+    expect(groups[1].dataset.groupState).toBe("collapsed");
+    expect(secondLabel.getAttribute("aria-expanded")).toBe("false");
+    expect(secondLabel.getAttribute("aria-label")).toBe("Paying, collapsed");
+    secondLabel.click();
+    expect(groups[1].dataset.groupState).toBe("expanded");
+    secondLabel.click();
+    expect(groups[1].dataset.groupState).toBe("collapsed");
+
+    // A newly added third section starts collapsed while existing sections keep their state.
+    view.ui.transition("content/cards-changed", {
+      cards: [...view.ui.get("content").cards, phraseAt("loose-1", { groupId: undefined, section: undefined })],
+      groups: twoTopics(),
+    });
+    expect([...page(view, "phrases").querySelectorAll(".book-group")].map((group) => group.dataset.groupState))
+      .toEqual(["expanded", "collapsed", "collapsed"]);
   });
 });
 
@@ -784,8 +958,12 @@ describe("Starred in context", () => {
       groups: [{ ...mocks.groups[0], wordFamilies: [{ id: "drinks", title: "Drinks", position: 0 }] }],
     });
     const family = $(view, '[data-section-key="family:drinks"]');
-    family.querySelector('[data-action="content/toggle-section"]').click();
-    expect(family.hasAttribute("data-collapsed")).toBe(true);
+    const familyToggle = family.querySelector('[data-action="content/toggle-section"]');
+    expect(family.dataset.groupState).toBe("peek");
+    // peek -> expanded -> collapsed
+    familyToggle.click();
+    familyToggle.click();
+    expect(family.dataset.groupState).toBe("collapsed");
     tabButton(view, "starred").click();
     expect([...page(view, "starred").querySelectorAll(".starred-context")].map((label) => label.textContent))
       .toEqual(["Ordering · Drinks", "Ordering"]);
@@ -800,16 +978,20 @@ describe("Starred in context", () => {
 
     expect(view.ui.get("content").tab).toBe("words");
     expect(activeTab(view)).toBe("words");
-    expect(family.hasAttribute("data-collapsed")).toBe(false);
-    expect(family.querySelector('[data-action="content/toggle-section"]').getAttribute("aria-expanded")).toBe("true");
+    expect(family.dataset.groupState).toBe("expanded");
+    expect(familyToggle.getAttribute("aria-expanded")).toBe("true");
     const placed = page(view, "words").querySelector('.card-row-wrapper[data-entry-key="word-placement"]');
     expect(placed.classList.contains("card-flash")).toBe(true);
     expect(reader.scrollTop).toBe(342);
     expect(document.activeElement).toBe(placed.querySelector(".card-speak"));
 
+    // Opening in context from a group in peek state also expands it to expanded.
+    const conversationGroup = $(view, '[data-section-key="conversation:group-1"]');
+    expect(conversationGroup.dataset.groupState).toBe("peek");
     tabButton(view, "starred").click();
     page(view, "starred").querySelector('[data-action="content/open-in-context"][data-entry-key="occ-1"]').click();
     expect(activeTab(view)).toBe("conversation");
+    expect(conversationGroup.dataset.groupState).toBe("expanded");
     const occurrence = page(view, "conversation").querySelector('.card-row-wrapper[data-entry-key="occ-1"]');
     expect(occurrence.classList.contains("card-flash")).toBe(true);
     expect(document.activeElement).toBe(occurrence.querySelector(".card-speak"));

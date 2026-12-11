@@ -8,9 +8,9 @@ export interface LanguageOptions {
   subtitle: string;
 }
 
-/** One language shelf tile; the navigation owner supplies its counts and labels. */
+/** One language list card; the navigation owner supplies its counts and labels. */
 export function renderLanguage({ lang, flag, name, subtitle }: LanguageOptions): string {
   return `<button type="button" class="nav-language" data-action="nav/browse-lang" data-lang="${escapeHTML(lang)}">
-    <span>${escapeHTML(flag)} ${escapeHTML(name)}</span><small>${escapeHTML(subtitle)}</small>
+    <span class="nav-language-name">${escapeHTML(flag)} ${escapeHTML(name)}</span><small>${escapeHTML(subtitle)}</small>
   </button>`;
 }

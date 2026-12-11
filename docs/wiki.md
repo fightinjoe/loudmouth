@@ -3,7 +3,7 @@ kind: rules
 status: current
 summary: How the wiki is organized, page header fields, ledgers, todo lifecycle, launch milestones and release notes, and maintenance operations.
 sources: [scripts/check-docs.mjs, scripts/todo.mjs, scripts/lib/frontmatter.mjs]
-verified: 2026-11-27
+verified: 2026-12-10
 ---
 
 # Wiki conventions
@@ -86,7 +86,7 @@ Decisions, todos, evaluation results and exploration status are ledgers: one tab
 
 1. [`todo/index.md`](todo/index.md) lists milestones (`planned`, `active`, `done`), each linking to its page.
 2. A milestone page lists its todos (`open`, `in-progress`, `blocked`, `done`). Above its first section, `node scripts/check-docs.mjs --fix` keeps a generated progress table: one row per ledger table with its count per status, and a total.
-3. Adding todos, moving them between ledgers and creating milestones: `scripts/todo.mjs`, following [log a todo](skills/ajw_log_todo.md).
+3. Adding todos, moving them between ledgers or sections and creating milestones: `scripts/todo.mjs`, following [log a todo](skills/ajw_log_todo.md).
 4. Finishing a todo: set it to `done` with the date. `/commit_worktree` does this for work in the commit.
 5. Finishing a milestone: when every row is `done`, write release notes if it is a launch milestone (below), move decisions worth keeping to [decisions](decisions.md), set the milestone to `done` in the index and remove its link, then delete the milestone page and its record folder. `/finalize_worktree` does this.
 

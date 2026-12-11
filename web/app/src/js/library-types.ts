@@ -63,13 +63,21 @@ export interface CardRecord {
   content: Card;
 }
 
+export interface GroupExchange {
+  id: string;
+  title: string;
+  position: number;
+  starredAt?: string | null;
+}
+
 export interface Group {
   id: string;
   deckId: string;
   title: string;
   position: number;
-  exchanges: { id: string; title: string; position: number }[];
+  exchanges: GroupExchange[];
   wordFamilies: { id: string; title: string; position: number }[];
+  conversationStarredAt?: string | null;
 }
 
 export interface Membership {

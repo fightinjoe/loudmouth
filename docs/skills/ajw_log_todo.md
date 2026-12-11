@@ -3,7 +3,7 @@ kind: skill
 status: current
 summary: "Log planned work in docs/todo: add todos with records, move them between ledgers, create milestones, using scripts/todo.mjs."
 sources: [scripts/todo.mjs]
-verified: 2026-11-14
+verified: 2026-12-10
 ---
 
 # Log a todo
@@ -28,6 +28,7 @@ For each requested item, search the existing records (`docs/todo/**/*.md`) for o
 - **New milestone** (`milestone`) when several items share a goal and depend on each other. Write an intro saying what the milestone covers and which page owns related state. A new public launch uses `--launch "<Adjective Insect>"` with the next letter.
 - **Backlog** otherwise. Do not ask the user where an item goes unless two placements would change what ships; state the choice in the report.
 - **Backlog, Future work section** (`--section "Future work"`) when the user flags the item as future work: an idea to pursue later rather than work ready to pick up.
+- **Backlog, Prompt improvements section** (`--section "Prompt improvements"`) when the work is mainly a change to a prompt or its reading rules (`*.txt`) that is not on a milestone.
 - **Notes:** a change of direction on a launch milestone (business model, launch plan, scope) that is not itself work is a dated bullet at the top of its `## Notes`, edited by hand.
 
 ## 4. Gather evidence
@@ -50,6 +51,7 @@ node scripts/todo.mjs add --ledger backlog --section "Future work" --slug short-
 node scripts/todo.mjs add --ledger antsy-aphid --section "API + Server/Monitoring" --record monitoring \
   --description "Task row text"
 node scripts/todo.mjs move --from backlog --slug short-name --to antsy-aphid --section "Client/Web"
+node scripts/todo.mjs move --from backlog --slug short-name --to backlog --section "Prompt improvements"  # regroup in one ledger
 node scripts/todo.mjs milestone --launch "Busy Beetle" --summary "..." --description "..." --intro "..."
 node scripts/todo.mjs milestone --slug topic-name --title "Topic name" \
   --summary "..." --description "first item, second item, ..." --intro "..."

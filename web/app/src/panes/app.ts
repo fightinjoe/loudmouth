@@ -32,7 +32,7 @@ export function mountApp(appEl: HTMLElement, params: Record<string,string> = {})
   appEl.dataset.shell = initialShell;
   appEl.dataset.actionState = 'closed';
   appEl.innerHTML = `
-    <div id="app-shell" class="fixed-inset overflow-hidden">
+    <div id="app-shell" class="absolute-inset overflow-hidden">
       ${navPane.render(navPane.initialState)}
       ${contentPane.render(contentPane.initialState)}
       <div class="shell-swipe-handle"></div>

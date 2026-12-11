@@ -33,9 +33,10 @@ const finished = (name: string) => logScenarioEvent('Journey complete', name);
 
 export const FirstTimeAtomicSave: Story = {
   ...creationScenario({}, {}),
-  parameters: docs('First run opens the language dropdown expanded on Japanese; choose a language, enter a topic, answer ability and generated questions, trim Other with Enter, retain Back/Next answers, select only desired topics, and double-Create. No deck or remembered ability exists before commit. The real atomic commit stores only selected groups, exactly once.'),
+  parameters: docs('First run opens the language dropdown expanded with no language selected; choose a language, enter a topic, answer ability and generated questions, trim Other with Enter, retain Back/Next answers, select only desired topics, and double-Create. No deck or remembered ability exists before commit. The real atomic commit stores only selected groups, exactly once.'),
   play: async () => {
     await creationElement('.creation-panel-inner[data-language-open="true"]');
+    expect(getScenario().root.querySelector('[data-action="creation/language"][aria-pressed="true"]')).toBeNull();
     await userEvent.click(await creationElement('[data-action="creation/language"][value="ja"]'));
     expect(getScenario().root.querySelector('.creation-panel-inner')).toHaveAttribute('data-language-open', 'false');
     expect(count('/context')).toBe(0);
@@ -137,6 +138,7 @@ export const SpeculationReuseAndReplacement: Story = {
     expect(count('/phrasebook')).toBe(1);
     await creationClick('back');
     await creationAnswer('A busy takeaway counter');
+    await waitFor(() => expect(count('/topics')).toBe(2));
     await waitFor(() => expect(count('/phrasebook')).toBe(2));
     expect(requests.filter((entry) => entry.endpoint === '/phrasebook')[0]?.status).toBe('aborted');
     resolvePending('/phrasebook');
@@ -144,9 +146,11 @@ export const SpeculationReuseAndReplacement: Story = {
     await userEvent.click(await creationElement('[data-action="creation/toggle-checklist-item"][data-index="2"]'));
     await creationClick('back');
     await creationClick('next-question');
+    expect(count('/topics')).toBe(2);
     expect(count('/phrasebook')).toBe(2);
     await creationClick('back');
     await creationAnswer('A quiet café');
+    await waitFor(() => expect(count('/topics')).toBe(3));
     await waitFor(() => expect(count('/phrasebook')).toBe(3));
     resolvePending('/phrasebook');
     await noBook();
@@ -190,6 +194,57 @@ export const ContextFailureAndRetry: Story = {
     expect(count('/context')).toBe(2);
     await noBook();
     finished('Context failure and retry');
+  },
+};
+
+export const TopicsRevisionAndRetry: Story = {
+  ...creationScenario({
+    outcomes: { '/topics': 'error' },
+    setup: () => {
+      setLastAbility('ja', 'basics');
+      setResponseFactory('/topics', () => ({
+        checklist: [
+          { label: 'Order takeaway drinks', checked: true },
+          { label: 'Ask about allergens', checked: true },
+          { label: 'Pay quickly', checked: false },
+        ],
+        usage: contextResponse().usage,
+      }));
+    },
+  }),
+  parameters: docs('Failed /topics shows an error and preserves answers; Retry re-requests /topics and displays the revised topics on the checklist before speculative generation starts.'),
+  play: async () => {
+    await creationSubmitTopic();
+    await creationAnswer();
+    await creationAnswer('A busy takeaway counter');
+    expect(await creationElement('.creation-panel [role="alert"]')).toBeVisible();
+    expect(count('/topics')).toBe(1);
+    expect(count('/phrasebook')).toBe(0);
+    setOutcome('/topics', 'success');
+    await creationClick('retry');
+    await creationElement('.creation-checklist');
+    expect(count('/topics')).toBe(2);
+    expect(checkedLabels()).toEqual(['Order takeaway drinks', 'Ask about allergens']);
+    await request('/phrasebook');
+    await noBook();
+    finished('Topics failure, retry, and revised checklist');
+  },
+};
+
+export const CancelTopicsBack: Story = {
+  ...creationScenario({ outcomes: { '/topics': 'pending' }, setup: () => { setLastAbility('ja', 'basics'); } }),
+  parameters: docs('Back while /topics is pending aborts the request and returns to the last clarifying question without starting /phrasebook.'),
+  play: async () => {
+    await creationSubmitTopic();
+    await creationAnswer();
+    await creationAnswer();
+    await request('/topics', 'pending');
+    await creationClick('back');
+    await request('/topics', 'aborted');
+    expect(await creationElement('.creation-question-label')).toHaveTextContent('Setting');
+    expect(count('/phrasebook')).toBe(0);
+    await noBook();
+    finished('Cancelled /topics using back');
   },
 };
 
@@ -325,6 +380,8 @@ export const LateIllustrationPreservesReader: Story = {
     const reader = await phrasebookPage();
     await userEvent.click(tabButton('phrases'));
     const toggle = activePage().querySelector<HTMLElement>('.book-group-label')!;
+    // First group starts in peek; two taps cycle peek -> expanded -> collapsed.
+    await userEvent.click(toggle);
     await userEvent.click(toggle);
     await userEvent.click(await creationElement('[data-action="content/menu-settings"]'));
     await userEvent.click(await creationElement('#ds-reorder-row'));

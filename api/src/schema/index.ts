@@ -151,11 +151,19 @@ export type PhrasebookCountOverrun = {
 
 export type PhrasebookSection = 'thingsToSay' | 'likelyExchanges' | 'words' | 'exampleConversation';
 
+/** Where a kept card's reading fails `readingSyllableMismatches`; `wordIndex` is in flat family/item order. */
+export type PhrasebookReadingMismatch =
+  | { section: 'thingsToSay'; index: number }
+  | { section: 'likelyExchanges'; exchangeIndex: number; lineIndex: number; responseIndex: number }
+  | { section: 'words'; wordIndex: number }
+  | { section: 'exampleConversation'; lineIndex: number };
+
 /**
  * Flags describe recoveries in an accepted response. English repairs: `content-dropped` (an invalid entry,
  * an exchange with fewer than two usable turns, or a lone word with no family to join), `word-family-merged`
  * (a one-word family's word moved into `familyIndex`), `speaker-repeated` (a kept turn by the same speaker as
  * the turn before it) and `section-missing` (no attempt produced a usable section; it is empty).
+ * `reading-mismatch` marks a kept card whose Chinese reading cannot give one syllable per Han character.
  */
 export type PhrasebookFlag =
   | { code: 'vocab-source-missing'; groupIndex: number; wordIndex: number; reason: 'unresolved' }
@@ -163,7 +171,8 @@ export type PhrasebookFlag =
   | { code: 'content-dropped'; groupIndex: number; section: PhrasebookSection; reason: 'invalid-entry' | 'too-few-turns' | 'single-word-family' }
   | { code: 'word-family-merged'; groupIndex: number; section: 'words'; familyIndex: number }
   | { code: 'speaker-repeated'; groupIndex: number; section: 'likelyExchanges' | 'exampleConversation'; exchangeIndex?: number; lineIndex: number }
-  | { code: 'section-missing'; groupIndex: number; section: PhrasebookSection };
+  | { code: 'section-missing'; groupIndex: number; section: PhrasebookSection }
+  | ({ code: 'reading-mismatch'; groupIndex: number } & PhrasebookReadingMismatch);
 
 export type PhrasebookResponse = {
   schemaVersion: typeof PHRASEBOOK_SCHEMA_VERSION;
@@ -173,10 +182,30 @@ export type PhrasebookResponse = {
   usage: ExistingUsage;
 };
 
+export type Ability = 'none' | 'basics' | 'conversational';
+
+export type ChecklistItem = {
+  label: string;
+  checked: boolean;
+};
+
 export type ContextResponse = {
   questions: { label: string; options: string[] }[];
-  checklist: { label: string; checked: boolean }[];
+  checklist: ChecklistItem[];
   artwork: ContextArtwork;
+  usage: ExistingUsage;
+};
+
+export type TopicsRequest = {
+  seed: string;
+  language: Lang;
+  ability: Ability;
+  answers: Record<string, string>;
+  draftTopics: ChecklistItem[];
+};
+
+export type TopicsResponse = {
+  checklist: ChecklistItem[];
   usage: ExistingUsage;
 };
 
@@ -316,12 +345,11 @@ export type BreakdownChunk = {
   examples?: BreakdownExample[];
 };
 
-export type BreakdownFlag = {
-  code: 'word-source-missing';
-  chunkIndex: number;
-  wordIndex: number;
-  reason: 'omitted' | 'unresolved';
-};
+/** `reading-mismatch` marks a generated Word or example whose Chinese reading fails `readingSyllableMismatches`. */
+export type BreakdownFlag =
+  | { code: 'word-source-missing'; chunkIndex: number; wordIndex: number; reason: 'omitted' | 'unresolved' }
+  | { code: 'reading-mismatch'; chunkIndex: number; wordIndex: number }
+  | { code: 'reading-mismatch'; chunkIndex: number; exampleIndex: number };
 
 export type BreakdownResponse = {
   schemaVersion: typeof SCHEMA_VERSION;
@@ -544,6 +572,87 @@ function assertSourceMatches(
   if (!sameRef(actual.ref, expected.ref)) {
     throw new Error(`${prefix}.ref must exactly match the request source ref`);
   }
+}
+
+// Toneless pinyin syllables. Interjections written as a lone consonant (n, m, ng, hm, hng) are left out:
+// they would let a dropped syllable pass as two ("hen" as "he" + "n").
+const PINYIN_SYLLABLES = new Set((
+  'a ai an ang ao ba bai ban bang bao bei ben beng bi bian biao bie bin bing bo bu '
+  + 'ca cai can cang cao ce cen ceng cha chai chan chang chao che chen cheng chi chong chou chu chua chuai '
+  + 'chuan chuang chui chun chuo ci cong cou cu cuan cui cun cuo da dai dan dang dao de dei den deng di dia '
+  + 'dian diao die ding diu dong dou du duan dui dun duo e ei en eng er fa fan fang fei fen feng fo fou fu '
+  + 'ga gai gan gang gao ge gei gen geng gong gou gu gua guai guan guang gui gun guo ha hai han hang hao he '
+  + 'hei hen heng hong hou hu hua huai huan huang hui hun huo ji jia jian jiang jiao jie jin jing jiong jiu '
+  + 'ju juan jue jun ka kai kan kang kao ke kei ken keng kong kou ku kua kuai kuan kuang kui kun kuo la lai '
+  + 'lan lang lao le lei leng li lia lian liang liao lie lin ling liu lo long lou lu luan lue lun luo lv lve '
+  + 'ma mai man mang mao me mei men meng mi mian miao mie min ming miu mo mou mu na nai nan nang nao ne nei '
+  + 'nen neng ni nian niang niao nie nin ning niu nong nou nu nuan nue nun nuo nv nve o ou pa pai pan pang '
+  + 'pao pei pen peng pi pian piao pie pin ping po pou pu qi qia qian qiang qiao qie qin qing qiong qiu qu '
+  + 'quan que qun ran rang rao re ren reng ri rong rou ru rua ruan rui run ruo sa sai san sang sao se sen '
+  + 'seng sha shai shan shang shao she shei shen sheng shi shou shu shua shuai shuan shuang shui shun shuo '
+  + 'si song sou su suan sui sun suo ta tai tan tang tao te tei teng ti tian tiao tie ting tong tou tu tuan '
+  + 'tui tun tuo wa wai wan wang wei wen weng wo wu xi xia xian xiang xiao xie xin xing xiong xiu xu xuan '
+  + 'xue xun ya yan yang yao ye yi yin ying yo yong you yu yuan yue yun za zai zan zang zao ze zei zen zeng '
+  + 'zha zhai zhan zhang zhao zhe zhei zhen zheng zhi zhong zhou zhu zhua zhuai zhuan zhuang zhui zhun zhuo '
+  + 'zi zong zou zu zuan zui zun zuo'
+).split(' '));
+const MAX_PINYIN_SYLLABLE = 6;
+
+/**
+ * Every number of syllables the pinyin can be split into, or null when it is not pinyin. Tone marks, tone
+ * numbers and case are ignored; spaces, apostrophes and other non-letters separate syllables. As in standard
+ * pinyin, a syllable that starts with a, o or e follows another only after a separator, so "xie" is never
+ * "xi" + "e". With `erhua`, a syllable may end in the erhua "r".
+ */
+function pinyinSyllableCounts(annotation: string, erhua: boolean): Set<number> | null {
+  const parts = annotation.normalize('NFD').replace(/[\u0300-\u036f]/gu, '').toLowerCase()
+    .split(/[^a-z]+/u).filter(Boolean);
+  if (parts.length === 0) return null;
+  let totals = new Set([0]);
+  for (const part of parts) {
+    const counts: Set<number>[] = [new Set([0])];
+    for (let end = 1; end <= part.length; end += 1) {
+      const here = new Set<number>();
+      for (let start = Math.max(0, end - MAX_PINYIN_SYLLABLE - 1); start < end; start += 1) {
+        const syllable = part.slice(start, end);
+        const valid = (start === 0 || !/^[aoe]/u.test(syllable))
+          && (PINYIN_SYLLABLES.has(syllable)
+            || (erhua && syllable.length > 1 && syllable.endsWith('r') && PINYIN_SYLLABLES.has(syllable.slice(0, -1))));
+        if (valid) for (const count of counts[start] ?? []) here.add(count + 1);
+      }
+      counts.push(here);
+    }
+    const partCounts = counts[part.length]!;
+    if (partCounts.size === 0) return null;
+    const next = new Set<number>();
+    for (const total of totals) for (const count of partCounts) next.add(total + count);
+    totals = next;
+  }
+  return totals;
+}
+
+/**
+ * Indexes of Chinese reading tokens whose pinyin cannot have one syllable per Han character, such as
+ * `["很高", "hěn"]`, which drops the syllable of 高. Each 儿 may be read as an erhua "r" instead of a
+ * syllable. Tokens without Han characters, without an annotation, or with an annotation that is not
+ * pinyin are not judged. Other languages return none: a Japanese reading can span several kanji.
+ */
+export function readingSyllableMismatches(lang: Lang, reading: readonly ReadingToken[] | undefined): number[] {
+  if (lang !== 'zh' || reading === undefined) return [];
+  const mismatches: number[] = [];
+  reading.forEach(([base, annotation], index) => {
+    if (annotation === null) return;
+    const han = base.match(/\p{Script=Han}/gu)?.length ?? 0;
+    if (han === 0) return;
+    const erhua = base.match(/儿/gu)?.length ?? 0;
+    const counts = pinyinSyllableCounts(annotation, erhua > 0);
+    if (counts === null) return;
+    for (let syllables = han - erhua; syllables <= han; syllables += 1) {
+      if (counts.has(syllables)) return;
+    }
+    mismatches.push(index);
+  });
+  return mismatches;
 }
 
 function assertHanAnnotated(reading: ReadingToken[], prefix: string, label: string): void {
@@ -868,6 +977,38 @@ export function phrasebookCountOverruns(group: PhrasebookGroup): PhrasebookCount
   return overruns;
 }
 
+/** Every kept card in one group whose reading fails `readingSyllableMismatches`, in display order. */
+export function phrasebookReadingMismatches(group: PhrasebookGroup): PhrasebookReadingMismatch[] {
+  const mismatched = (card: Card): boolean => card.type !== 'chunk'
+    && readingSyllableMismatches(card.lang, card.reading).length > 0;
+  const found: PhrasebookReadingMismatch[] = [];
+  group.thingsToSay.forEach((phrase, index) => {
+    if (mismatched(phrase.card)) found.push({ section: 'thingsToSay', index });
+  });
+  group.likelyExchanges.forEach((exchange, exchangeIndex) => exchange.lines.forEach((line, lineIndex) => (
+    line.responses.forEach((response, responseIndex) => {
+      if (mismatched(response.card)) found.push({ section: 'likelyExchanges', exchangeIndex, lineIndex, responseIndex });
+    })
+  )));
+  group.words.flatMap((family) => family.items).forEach((item, wordIndex) => {
+    if (mismatched(item.card)) found.push({ section: 'words', wordIndex });
+  });
+  group.exampleConversation.forEach((line, lineIndex) => {
+    if (mismatched(line.card)) found.push({ section: 'exampleConversation', lineIndex });
+  });
+  return found;
+}
+
+const READING_MISMATCH_LOCATION: Record<PhrasebookSection, string[]> = {
+  thingsToSay: ['index'],
+  likelyExchanges: ['exchangeIndex', 'lineIndex', 'responseIndex'],
+  words: ['wordIndex'],
+  exampleConversation: ['lineIndex'],
+};
+
+const readingMismatchIdentity = (groupIndex: number, mismatch: Record<string, unknown> & { section: PhrasebookSection }): string =>
+  JSON.stringify(['reading-mismatch', groupIndex, mismatch.section, ...READING_MISMATCH_LOCATION[mismatch.section].map((field) => mismatch[field])]);
+
 const overrunIdentity = (groupIndex: number, overrun: { section: string; exchangeIndex?: unknown; lineIndex?: unknown }): string =>
   JSON.stringify([groupIndex, overrun.section, overrun.exchangeIndex ?? null, overrun.lineIndex ?? null]);
 
@@ -888,6 +1029,10 @@ export function validatePhrasebookResponse(value: unknown): PhrasebookResponse {
   groups.forEach((group, groupIndex) => {
     for (const overrun of phrasebookCountOverruns(group)) overruns.set(overrunIdentity(groupIndex, overrun), overrun);
   });
+  const readingMismatches = new Set<string>();
+  groups.forEach((group, groupIndex) => {
+    for (const mismatch of phrasebookReadingMismatches(group)) readingMismatches.add(readingMismatchIdentity(groupIndex, mismatch));
+  });
   const sectionMissing = (groupIndex: number, section: string): string => JSON.stringify(['section-missing', groupIndex, section]);
   const seenFlags = new Set<string>();
   for (let index = 0; index < response.flags.length; index += 1) {
@@ -895,6 +1040,7 @@ export function validatePhrasebookResponse(value: unknown): PhrasebookResponse {
     const flag = objectValue(response.flags[index], prefix);
     const code = enumValue(flag.code, [
       'vocab-source-missing', 'count-overrun', 'content-dropped', 'word-family-merged', 'speaker-repeated', 'section-missing',
+      'reading-mismatch',
     ], `${prefix}.code`);
     const groupIndex = nonnegativeInteger(flag.groupIndex, `${prefix}.groupIndex`);
     const group = groups[groupIndex];
@@ -941,6 +1087,13 @@ export function validatePhrasebookResponse(value: unknown): PhrasebookResponse {
         throw new Error(`${prefix} must reference a turn that repeats the previous speaker`);
       }
       identity = JSON.stringify(['speaker-repeated', groupIndex, section, flag.exchangeIndex ?? null, lineIndex]);
+    } else if (code === 'reading-mismatch') {
+      const section = enumValue(flag.section, PHRASEBOOK_SECTIONS, `${prefix}.section`);
+      const location = READING_MISMATCH_LOCATION[section];
+      assertExactFields(flag, ['code', 'groupIndex', 'section', ...location], prefix);
+      location.forEach((field) => nonnegativeInteger(flag[field], `${prefix}.${field}`));
+      identity = readingMismatchIdentity(groupIndex, { ...flag, section });
+      if (!readingMismatches.has(identity)) throw new Error(`${prefix} must reference a card whose reading misses or adds syllables`);
     } else {
       assertExactFields(flag, ['code', 'groupIndex', 'section'], prefix);
       const section = enumValue(flag.section, PHRASEBOOK_SECTIONS, `${prefix}.section`);
@@ -1000,6 +1153,63 @@ export function validateContextResult(value: unknown): ContextResponse {
   validateContextArtwork(response.artwork, 'response.artwork');
   validateUsage(response.usage, 'response.usage');
   return value as ContextResponse;
+}
+
+function validateChecklistItems(
+  value: unknown,
+  prefix: string,
+  { unique = false }: { unique?: boolean } = {},
+): ChecklistItem[] {
+  if (!Array.isArray(value) || value.length < 1 || value.length > PHRASEBOOK_MAX_TOPICS) {
+    throw new Error(`${prefix} must contain 1 to ${PHRASEBOOK_MAX_TOPICS} topics`);
+  }
+  const seenLabels = unique ? new Set<string>() : null;
+  value.forEach((entry, index) => {
+    const itemPrefix = `${prefix}[${index}]`;
+    const item = objectValue(entry, itemPrefix);
+    assertExactFields(item, ['label', 'checked'], itemPrefix);
+    const label = requiredString(item.label, `${itemPrefix}.label`, MAX_GROUP_TITLE).trim();
+    if (seenLabels) {
+      if (seenLabels.has(label)) {
+        throw new Error(`${itemPrefix}.label duplicates an earlier topic`);
+      }
+      seenLabels.add(label);
+    }
+    if (typeof item.checked !== 'boolean') throw new Error(`${itemPrefix}.checked must be a boolean`);
+  });
+  return value as ChecklistItem[];
+}
+
+export function validateTopicsRequest(value: unknown): TopicsRequest {
+  const request = objectValue(value, 'request');
+  assertExactFields(request, ['seed', 'language', 'ability', 'answers', 'draftTopics'], 'request');
+  requiredString(request.seed, 'request.seed', 200);
+  enumValue(request.language, LANGS, 'request.language');
+  enumValue(request.ability, ABILITIES, 'request.ability');
+  const answers = objectValue(request.answers, 'request.answers');
+  const answerEntries = Object.entries(answers);
+  if (answerEntries.length > 5) {
+    throw new Error('request.answers must contain at most 5 entries');
+  }
+  const seenAnswerKeys = new Set<string>();
+  for (const [label, answer] of answerEntries) {
+    const trimmedLabel = requiredString(label, `request.answers key ${JSON.stringify(label)}`, 200).trim();
+    if (seenAnswerKeys.has(trimmedLabel)) {
+      throw new Error(`request.answers key ${JSON.stringify(label)} duplicates an earlier key`);
+    }
+    seenAnswerKeys.add(trimmedLabel);
+    requiredString(answer, `request.answers[${JSON.stringify(label)}]`, 500);
+  }
+  validateChecklistItems(request.draftTopics, 'request.draftTopics');
+  return value as TopicsRequest;
+}
+
+export function validateTopicsResponse(value: unknown): TopicsResponse {
+  const response = objectValue(value, 'response');
+  assertExactFields(response, ['checklist', 'usage'], 'response');
+  validateChecklistItems(response.checklist, 'response.checklist', { unique: true });
+  validateUsage(response.usage, 'response.usage');
+  return value as TopicsResponse;
 }
 
 export function validateStampSubjects(value: unknown, prefix = 'stamps'): StampSubject[] {
@@ -1248,6 +1458,8 @@ export function validateBreakdownResponse(
   const sourceText = request.source.snapshot.text;
   let cursor = 0;
   const missingSourceCandidates = new Set<string>();
+  const readingMismatches = new Set<string>();
+  const lang = request.source.snapshot.lang;
   for (let chunkIndex = 0; chunkIndex < response.chunks.length; chunkIndex += 1) {
     const prefix = `response.chunks[${chunkIndex}]`;
     const chunk = objectValue(response.chunks[chunkIndex], prefix);
@@ -1290,6 +1502,9 @@ export function validateBreakdownResponse(
         throw new Error(`${wordPrefix}.card.translation must be at most ${MAX_GLOSS} UTF-16 code units`);
       }
       assertGeneratedWordReading(candidate.card, `${wordPrefix}.card`);
+      if (readingSyllableMismatches(lang, candidate.card.reading).length > 0) {
+        readingMismatches.add(`${chunkIndex}:word:${wordIndex}`);
+      }
       if (candidate.sources === undefined) {
         missingSourceCandidates.add(`${chunkIndex}:${wordIndex}`);
       } else {
@@ -1347,7 +1562,12 @@ export function validateBreakdownResponse(
     }
     if (Object.hasOwn(chunk, 'grammar')) validateBreakdownGrammar(chunk.grammar, `${prefix}.grammar`);
     if (Object.hasOwn(chunk, 'examples')) {
-      validateBreakdownExamples(chunk.examples, request.source.snapshot.lang, `${prefix}.examples`);
+      validateBreakdownExamples(chunk.examples, lang, `${prefix}.examples`);
+      (chunk.examples as BreakdownExample[]).forEach((example, exampleIndex) => {
+        if (readingSyllableMismatches(lang, example.reading).length > 0) {
+          readingMismatches.add(`${chunkIndex}:example:${exampleIndex}`);
+        }
+      });
     }
   }
   assertIgnorableGap(sourceText.slice(cursor), 'response.chunks');
@@ -1357,10 +1577,19 @@ export function validateBreakdownResponse(
   for (let flagIndex = 0; flagIndex < response.flags.length; flagIndex += 1) {
     const prefix = `response.flags[${flagIndex}]`;
     const flag = objectValue(response.flags[flagIndex], prefix);
-    assertExactFields(flag, ['code', 'chunkIndex', 'wordIndex', 'reason'], prefix);
-    if (flag.code !== 'word-source-missing') {
-      throw new Error(`${prefix}.code must be "word-source-missing"`);
+    const code = enumValue(flag.code, ['word-source-missing', 'reading-mismatch'] as const, `${prefix}.code`);
+    if (code === 'reading-mismatch') {
+      const field = Object.hasOwn(flag, 'exampleIndex') ? 'exampleIndex' : 'wordIndex';
+      assertExactFields(flag, ['code', 'chunkIndex', field], prefix);
+      const chunkIndex = nonnegativeInteger(flag.chunkIndex, `${prefix}.chunkIndex`);
+      const itemIndex = nonnegativeInteger(flag[field], `${prefix}.${field}`);
+      const identity = `${chunkIndex}:${field === 'wordIndex' ? 'word' : 'example'}:${itemIndex}`;
+      if (!readingMismatches.delete(identity)) {
+        throw new Error(`${prefix} must reference a Word or example whose reading misses or adds syllables, once`);
+      }
+      continue;
     }
+    assertExactFields(flag, ['code', 'chunkIndex', 'wordIndex', 'reason'], prefix);
     const chunkIndex = nonnegativeInteger(flag.chunkIndex, `${prefix}.chunkIndex`);
     const wordIndex = nonnegativeInteger(flag.wordIndex, `${prefix}.wordIndex`);
     enumValue(flag.reason, ['omitted', 'unresolved'], `${prefix}.reason`);

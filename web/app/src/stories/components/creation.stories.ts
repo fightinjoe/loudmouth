@@ -84,6 +84,7 @@ export async function creationReachChecklist(): Promise<void> {
     if (getScenario().root.querySelector('.creation-checklist')) return;
     const label = getScenario().root.querySelector('.creation-question-label')?.textContent;
     await creationAnswer(label === ABILITY_QUESTION ? 'Basic' : undefined);
+    await creationElement('.creation-question, .creation-checklist');
   }
   await creationElement('.creation-checklist');
 }
@@ -109,8 +110,13 @@ const docs = (text: string) => ({ docs: { description: { story: text } } });
 
 export const FirstLanguage: Story = {
   ...creationScenario({}, {}),
-  parameters: docs('First run: no remembered language and an empty library. The dropdown opens expanded on Japanese over the situation; choosing a language closes it and is remembered. No request starts on selection.'),
-  play: async () => { await creationElement('.creation-panel-inner[data-language-open="true"]'); },
+  parameters: docs('First run: no remembered language and an empty library. The dropdown opens expanded with no language selected and hides the underlying situation and suggestions; choosing a language closes it and is remembered. No request starts on selection.'),
+  play: async () => {
+    await creationElement('.creation-panel-inner[data-language-open="true"]');
+    const options = [...getScenario().root.querySelectorAll('[data-action="creation/language"]')];
+    expect(options.length).toBeGreaterThan(0);
+    expect(options.every((option) => option.getAttribute('aria-pressed') === 'false')).toBe(true);
+  },
 };
 
 let releaseLibrary: (() => void) | undefined;
@@ -198,6 +204,29 @@ export const ChecklistPending: Story = {
   ...creationScenario({ outcomes: { '/phrasebook': 'pending' } }),
   parameters: docs('The topics checklist stays editable while speculative generation is pending. Toggle choices without another request; Create waits for Resolve plus the real minimum delay.'),
   play: async () => { await creationReachChecklist(); },
+};
+
+export const TopicsWait: Story = {
+  ...creationScenario({ outcomes: { '/topics': 'pending' }, setup: () => { setLastAbility('ja', 'basics'); } }),
+  parameters: docs('Pending post-context topic selection after the last clarifying question. Resolve/Fail uses the real HTTP and validation path; Back aborts /topics and returns to the last question.'),
+  play: async () => {
+    await creationSubmitTopic();
+    await creationAnswer();
+    await creationAnswer();
+    expect(await creationElement('.creation-status-copy')).toHaveTextContent('Choosing topics…');
+  },
+};
+
+export const TopicsError: Story = {
+  ...creationScenario({ outcomes: { '/topics': 'error' }, setup: () => { setLastAbility('ja', 'basics'); } }),
+  parameters: docs('HTTP /topics failure after the last question. Try again retries /topics with the preserved answers; Back returns to the last question.'),
+  play: async () => {
+    await creationSubmitTopic();
+    await creationAnswer();
+    await creationAnswer();
+    expect(await creationElement('.creation-panel [role="alert"]')).toBeVisible();
+    setOutcome('/topics', 'success');
+  },
 };
 
 export const ChecklistReady: Story = {

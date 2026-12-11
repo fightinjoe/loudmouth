@@ -22,7 +22,7 @@
   --phrasebook-bubble-top: color-mix(in oklab, var(--phrasebook-accent) 8%, white);
   --phrasebook-bubble-bottom: color-mix(in oklab, var(--phrasebook-accent) 24%, white);
   /* Where the white reading surface starts below the illustration. */
-  --phrasebook-content-top: 360px;
+  --phrasebook-content-top: 412px;
   /* Figma refinement: quiet card rows, speaker edges, icons, and breakdown highlight. */
   --textbook-card: hsl(var(--gray-50));
   --textbook-sheet: #eaecf1;
@@ -35,6 +35,24 @@
   --phrasebook-tabs-height: 41px;
   --card-tray-width: 64px;
 }
+
+/* Per-phrasebook base colors matching ARTWORK_PALETTE[color].base in api/src/schema/index.ts.
+   Re-declare derived tokens on the themed container so color-mix() recomputes against its accent. */
+[data-phrasebook-color] {
+  --phrasebook-accent-2: color-mix(in oklab, var(--phrasebook-accent) 80%, white);
+  --phrasebook-accent-soft: color-mix(in oklab, var(--phrasebook-accent) 24%, white);
+  --phrasebook-accent-wash: color-mix(in oklab, var(--phrasebook-accent) 8%, white);
+  --phrasebook-star-bg: color-mix(in oklab, var(--phrasebook-accent) 11%, white);
+  --phrasebook-star-line: color-mix(in oklab, var(--phrasebook-accent) 22%, white);
+  --phrasebook-bubble-top: color-mix(in oklab, var(--phrasebook-accent) 8%, white);
+  --phrasebook-bubble-bottom: color-mix(in oklab, var(--phrasebook-accent) 24%, white);
+}
+[data-phrasebook-color="red"]    { --phrasebook-accent: oklch(0.4781 0.0829 27); }
+[data-phrasebook-color="orange"] { --phrasebook-accent: oklch(0.4781 0.0829 55); }
+[data-phrasebook-color="yellow"] { --phrasebook-accent: oklch(0.4781 0.0829 100); }
+[data-phrasebook-color="green"]  { --phrasebook-accent: oklch(0.4781 0.0829 157.0585); }
+[data-phrasebook-color="blue"]   { --phrasebook-accent: oklch(0.4781 0.0829 255); }
+[data-phrasebook-color="purple"] { --phrasebook-accent: oklch(0.4781 0.0829 305); }
 
 body {
   background: var(--textbook-paper);

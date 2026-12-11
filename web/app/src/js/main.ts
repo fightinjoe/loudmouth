@@ -4,7 +4,22 @@ import { initializeLibrary } from "./db";
 import { isInstalledApp } from "./display-mode";
 import { requestPersistentStorage } from "./storage-persistence";
 
+function lockPortraitOrientation(): void {
+  try {
+    const orientation = window.screen?.orientation as
+      | (ScreenOrientation & { lock?: (lockType: string) => Promise<void> })
+      | undefined;
+    const result = orientation?.lock?.("portrait");
+    if (result && typeof result.catch === "function") {
+      void result.catch(() => {});
+    }
+  } catch {
+    // Orientation lock is unsupported or disallowed outside fullscreen/installed contexts.
+  }
+}
+
 async function start(): Promise<void> {
+  lockPortraitOrientation();
   const app = document.getElementById("app");
   if (!app) throw new Error("Missing application root");
   app.textContent = "Initializing library…";

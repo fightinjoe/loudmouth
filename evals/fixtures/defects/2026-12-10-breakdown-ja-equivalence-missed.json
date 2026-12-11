@@ -1,0 +1,207 @@
+{
+  "version": 1,
+  "id": "2026-12-10-breakdown-ja-equivalence-missed",
+  "endpoint": "/phrase-breakdown",
+  "capture": "2026-12-10T22-31-10.735Z-phrase-breakdown.json",
+  "capturedAt": "2026-12-10T22:31:10.735Z",
+  "recordedAt": "2026-12-10",
+  "model": "google/gemini-3.5-flash-lite",
+  "reportedBy": "assistant scan",
+  "summary": "The model left equivalentWordIndex null for two chunks that are exactly their Words (このまま, それとも), so each was shown twice.",
+  "prompts": {
+    "api/src/phrase-breakdown/prompt.txt": "736609aa3cd7a3de83155f96d4ece1984ba328ff1a3ea54a2e8787f4791d4c08"
+  },
+  "request": {
+    "schemaVersion": 2,
+    "source": {
+      "snapshot": {
+        "lang": "ja",
+        "text": "これはこのまま食べられますか、それとも調理が必ようですか？",
+        "translation": "Is this one ready to eat, or does it need cooking?",
+        "reading": [
+          [
+            "これはこのまま",
+            null
+          ],
+          [
+            "食",
+            "た"
+          ],
+          [
+            "べられますか、それとも",
+            null
+          ],
+          [
+            "調理",
+            "ちょうり"
+          ],
+          [
+            "が",
+            null
+          ],
+          [
+            "必",
+            "ひつ"
+          ],
+          [
+            "ようですか？",
+            null
+          ]
+        ],
+        "romanization": "Kore wa kono mama taberaremasu ka, soretomo chōri ga hitsuyō desu ka?"
+      },
+      "ref": {
+        "cardId": "d92242dd-55c8-449f-b69e-a773290bfc86",
+        "occurrenceId": "b1246b6a-a3d6-4107-8247-e9980be0da8a"
+      }
+    },
+    "context": {
+      "generation": {
+        "seed": "Bike camping in kyushu",
+        "ability": "conversational",
+        "answers": {
+          "Where are you sleeping each night?": "Wild camping",
+          "What kind of mechanical support do you need?": "None, fully self-reliant",
+          "How do you plan to handle meals?": "A mix of all three"
+        }
+      },
+      "groupTitle": "Buy food at a market"
+    }
+  },
+  "defects": [
+    {
+      "category": "equivalence-missed",
+      "location": "response",
+      "pointer": "/chunks/1/target",
+      "received": {
+        "kind": "chunk",
+        "card": {
+          "type": "chunk",
+          "lang": "ja",
+          "text": "このまま",
+          "translation": "as is",
+          "source": {
+            "snapshot": {
+              "lang": "ja",
+              "text": "これはこのまま食べられますか、それとも調理が必ようですか？",
+              "translation": "Is this one ready to eat, or does it need cooking?",
+              "reading": [
+                [
+                  "これはこのまま",
+                  null
+                ],
+                [
+                  "食",
+                  "た"
+                ],
+                [
+                  "べられますか、それとも",
+                  null
+                ],
+                [
+                  "調理",
+                  "ちょうり"
+                ],
+                [
+                  "が",
+                  null
+                ],
+                [
+                  "必",
+                  "ひつ"
+                ],
+                [
+                  "ようですか？",
+                  null
+                ]
+              ],
+              "romanization": "Kore wa kono mama taberaremasu ka, soretomo chōri ga hitsuyō desu ka?"
+            },
+            "ref": {
+              "cardId": "d92242dd-55c8-449f-b69e-a773290bfc86",
+              "occurrenceId": "b1246b6a-a3d6-4107-8247-e9980be0da8a"
+            },
+            "span": {
+              "start": 3,
+              "end": 7
+            }
+          },
+          "role": "adverbial modifier indicating unchanged state",
+          "explanation": "Describes doing something to an object while leaving it in its current condition."
+        }
+      },
+      "expected": {
+        "kind": "word",
+        "index": 0
+      },
+      "note": "Chunk このまま is exactly its Word このまま."
+    },
+    {
+      "category": "equivalence-missed",
+      "location": "response",
+      "pointer": "/chunks/3/target",
+      "received": {
+        "kind": "chunk",
+        "card": {
+          "type": "chunk",
+          "lang": "ja",
+          "text": "それとも",
+          "translation": "or",
+          "source": {
+            "snapshot": {
+              "lang": "ja",
+              "text": "これはこのまま食べられますか、それとも調理が必ようですか？",
+              "translation": "Is this one ready to eat, or does it need cooking?",
+              "reading": [
+                [
+                  "これはこのまま",
+                  null
+                ],
+                [
+                  "食",
+                  "た"
+                ],
+                [
+                  "べられますか、それとも",
+                  null
+                ],
+                [
+                  "調理",
+                  "ちょうり"
+                ],
+                [
+                  "が",
+                  null
+                ],
+                [
+                  "必",
+                  "ひつ"
+                ],
+                [
+                  "ようですか？",
+                  null
+                ]
+              ],
+              "romanization": "Kore wa kono mama taberaremasu ka, soretomo chōri ga hitsuyō desu ka?"
+            },
+            "ref": {
+              "cardId": "d92242dd-55c8-449f-b69e-a773290bfc86",
+              "occurrenceId": "b1246b6a-a3d6-4107-8247-e9980be0da8a"
+            },
+            "span": {
+              "start": 15,
+              "end": 19
+            }
+          },
+          "role": "conjunction introducing an alternative choice",
+          "explanation": "Used between questions or alternative possibilities."
+        }
+      },
+      "expected": {
+        "kind": "word",
+        "index": 0
+      },
+      "note": "Chunk それとも is exactly its Word それとも."
+    }
+  ]
+}

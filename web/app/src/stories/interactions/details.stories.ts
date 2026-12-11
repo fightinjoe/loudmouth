@@ -1,20 +1,19 @@
 import type { Meta, StoryObj } from '@storybook/html-vite';
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test';
-import { validateBreakdownRequest, validateBreakdownResponse } from '@catchphrase/card-schema';
 import { db, getReviewCards, restoreAllData, toggleCardStar } from '../../js/db';
 import { cardRequest, readCache } from '../../js/phrase-breakdown';
 import type { LibraryEntry } from '../../js/library-types';
 import { toImportJson } from '../../components/json-panel';
 import { appStory, getScenario, logScenarioEvent } from '../support/scenario';
 import { activePage, openTab } from '../support/phrasebook';
-import { breakdownResponse, fixtureBackup } from '../support/fixtures';
-import { allowLateResponse, requests, resolvePending, setOutcome, setResponseFactory } from '../support/transport';
+import { fixtureBackup } from '../support/fixtures';
+import { allowLateResponse, requests, resolvePending, setOutcome } from '../support/transport';
 import { speechEvents, ttsText } from '../support/speech';
 
 const meta = {
   title: 'Interactions/Details',
   tags: ['autodocs'],
-  parameters: { layout: 'fullscreen', docs: { story: { inline: false }, description: { component: 'Executable journeys through src/panes/content-pane-actions.ts and src/panes/details-pane.ts, with real Dexie, real phrase-breakdown cache/validators and request-specific fixture responses. Real mounted card buttons supply geometry and focus restoration. Speech is recorded, never audible. Pointer events here exercise production event handlers; native touch scrolling and physical-device timing require browser/device acceptance. Reduced motion uses the actual browser preference, not a CSS substitute. Reset scenario clears only this iframe’s sandbox.' } } },
+  parameters: { layout: 'fullscreen', docs: { story: { inline: false }, description: { component: 'Executable journeys through src/panes/content-pane-actions.ts and src/panes/details-pane.ts, with real Dexie, real phrase-breakdown cache/validators and request-specific fixture responses. Real mounted card buttons supply focus restoration. Speech is recorded, never audible. Pointer events here exercise production event handlers; native touch scrolling and physical-device timing require browser/device acceptance. Reduced motion uses the actual browser preference, not a CSS substitute. Reset scenario clears only this iframe’s sandbox.' } } },
 } satisfies Meta;
 export default meta;
 type Story = StoryObj;
@@ -81,11 +80,6 @@ async function target(kind: 'word' | 'chunk'): Promise<HTMLButtonElement> {
   });
   return button!;
 }
-async function allParts(): Promise<void> {
-  const toggle = query('[data-action="details/toggle-all"]');
-  if (toggle.getAttribute('aria-pressed') !== 'true') await userEvent.click(toggle);
-  await waitFor(() => expect(query('#details-explanations').children.length).toBeGreaterThan(1));
-}
 const reader = () => query('[data-region="textbook-reader"]');
 
 export const KeyboardFocusAndCloseRestoration: Story = {
@@ -99,6 +93,8 @@ export const KeyboardFocusAndCloseRestoration: Story = {
     await expect(originalScroll).toBeGreaterThan(0);
     await open();
     await ready();
+    await expect(origin.row).not.toHaveAttribute('data-details-origin');
+    await expect(root.querySelector('[data-action="details/regenerate"]')).toBeNull();
     await expect(query('#app-shell')).toHaveProperty('inert', true);
     const surface = query('.details-surface');
     const closeButton = query('.details-close');
@@ -195,22 +191,17 @@ export const SelectionPrimaryTargetsAndDurableStars: Story = {
   ...scene(),
   play: async () => {
     await open(); await ready();
-    const { data, app } = getScenario();
+    const { data, app, root } = getScenario();
     await expect(query('#details-explanations').children).toHaveLength(1);
+    await expect(root.querySelector('.details-tools, [data-region="details-count"], [data-action="details/toggle-all"]')).toBeNull();
     await expect(await target('word')).toHaveAttribute('aria-pressed', 'false');
-    const parts = getScenario().root.querySelectorAll<HTMLElement>('.details-phrase-part');
+    await userEvent.click(await target('word'));
+    await waitFor(async () => expect(await target('word')).toHaveAttribute('aria-pressed', 'true'));
+    const parts = root.querySelectorAll<HTMLElement>('.details-phrase-part');
     parts[1]!.focus();
     await fireEvent.keyDown(parts[1]!, { key: 'Enter' });
     await expect(query('#details-explanations .details-chunk-target')).toBeVisible();
     await expect(parts[1]).toHaveAttribute('aria-pressed', 'true');
-    await allParts();
-    await expect(query('[data-action="details/toggle-all"]')).toHaveTextContent('SHOW SELECTED');
-    await userEvent.click(query('[data-action="details/toggle-all"]'));
-    await expect(query('#details-explanations').children).toHaveLength(1);
-    await expect(query('#details-explanations .details-chunk-target')).toBeVisible();
-    await allParts();
-    await userEvent.click(await target('word'));
-    await waitFor(async () => expect(await target('word')).toHaveAttribute('aria-pressed', 'true'));
     await userEvent.click(await target('chunk'));
     await waitFor(async () => expect(await target('chunk')).toHaveAttribute('aria-pressed', 'true'));
     const review = await getReviewCards(data.deck!.id);
@@ -223,8 +214,9 @@ export const SelectionPrimaryTargetsAndDurableStars: Story = {
     await expect(savedChunk.card.source.snapshot.text).toBe(app.ui.get('details')?.entry.card.text);
     await close();
     await expect(query<HTMLButtonElement>('[data-action="content/review"]')).toBeEnabled();
-    await open(); await ready(); await allParts();
+    await open(); await ready();
     await expect(await target('word')).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(root.querySelectorAll<HTMLElement>('.details-phrase-part')[1]!);
     await expect(await target('chunk')).toHaveAttribute('aria-pressed', 'true');
     await expect(apiCount()).toBe(1);
     await close();
@@ -241,49 +233,11 @@ export const NoDeckCannotSave: Story = {
   play: async () => {
     const { opener, entry } = await phrase();
     getScenario().app.ui.transition('details/open', { opener, entry });
-    await ready(); await allParts();
+    await ready();
     await waitFor(() => expect(query('.details-save-unavailable')).toBeVisible());
     await expect(getScenario().root.querySelectorAll('.details-target-star')).toHaveLength(0);
     await expect(await getReviewCards(getScenario().data.deck!.id)).toHaveLength(0);
     logScenarioEvent('No owning deck: teaching remains readable, save controls are absent');
-  },
-};
-
-export const RegenerationRetainsTeachingAndSavedEvidence: Story = {
-  ...scene(),
-  play: async () => {
-    await open(); await ready(); await allParts();
-    await userEvent.click(await target('chunk'));
-    await waitFor(async () => expect(await target('chunk')).toHaveAttribute('aria-pressed', 'true'));
-    const deckId = getScenario().data.deck!.id;
-    const before = (await getReviewCards(deckId)).find((entry) => entry.card.type === 'chunk')!;
-    const teaching = query('#details-explanations').textContent;
-    setOutcome('/phrase-breakdown', 'pending');
-    await userEvent.click(query('[data-action="details/regenerate"]'));
-    await expect(query('[data-action="details/regenerate"]')).toBeDisabled();
-    await expect(query('#details-explanations').textContent).toBe(teaching);
-    setResponseFactory('/phrase-breakdown', (body) => {
-      const request = validateBreakdownRequest(body);
-      const response = breakdownResponse(request);
-      for (const chunk of response.chunks) {
-        chunk.explanation = 'Fresh teaching for this exact source, retained only in the analysis cache.';
-        if (chunk.target.kind === 'chunk') chunk.target.card.explanation = chunk.explanation;
-      }
-      return validateBreakdownResponse(response, request);
-    });
-    resolvePending('/phrase-breakdown');
-    await waitFor(() => expect(query('#details-explanations')).toHaveTextContent('Fresh teaching'));
-    await expect((await getReviewCards(deckId)).find((entry) => entry.cardId === before.cardId)?.card).toEqual(before.card);
-    setOutcome('/phrase-breakdown', 'error');
-    await userEvent.click(query('[data-action="details/regenerate"]'));
-    await waitFor(() => expect(query('.details-regenerate-error')).toBeVisible());
-    await expect(query('#details-explanations')).toHaveTextContent('Fresh teaching');
-    setOutcome('/phrase-breakdown', 'success');
-    await userEvent.click(within(query('.details-regenerate-error')).getByRole('button', { name: 'Retry' }));
-    await waitFor(() => expect(query('.details-regenerate-error')).not.toBeVisible());
-    await waitFor(() => expect(query('[data-action="details/regenerate"]')).toBeEnabled());
-    await expect((await getReviewCards(deckId)).find((entry) => entry.cardId === before.cardId)?.card).toEqual(before.card);
-    logScenarioEvent('Regeneration pending/error retains teaching; successful regeneration never overwrites saved Chunk teaching');
   },
 };
 

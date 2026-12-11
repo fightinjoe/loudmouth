@@ -33,24 +33,28 @@ export const CreateOpensCreationWithoutRequest: Story = {
 };
 
 export const MenuLanguageBrowseAndBack: Story = {
-  ...appStory({ library: 'multiple', initial: 'textbook' }),
+  ...appStory({ library: 'multiple', initial: 'textbook', starred: true }),
   play: async () => {
     await click('[data-action="content/menu"]');
     await waitFor(() => expect(getScenario().app.ui.get('shell').exposed).toBe('background'));
+    await click('[data-action="nav/select-tab"][data-nav-tab="languages"]');
     await click('[data-action="nav/browse-lang"][data-lang="ja"]');
-    await waitFor(() => expect(element('[data-region="browse-list"]')).toHaveTextContent('All saved cards'));
+    await waitFor(() => expect(element('[data-region="browse-list"]')).toHaveTextContent('Starred cards'));
     await expect(getScenario().app.ui.get('shell').exposed).toBe('foreground');
     await click('[data-action="content/browse-back"]');
     await waitFor(() => expect(getScenario().root.querySelector('[data-region="textbook-reader"]')).not.toBeNull());
     await expect(getScenario().app.ui.get('content').browse).toBeNull();
-    await click('[data-action="content/menu"]');
+    await expect(getScenario().app.ui.get('shell').exposed).toBe('background');
+    await click('[data-action="nav/select-tab"][data-nav-tab="languages"]');
     await click('[data-action="nav/browse-lang"][data-lang="ja"]');
     await click('[data-action="content/browse-select"][data-deck-id="lang:ja"]');
-    await waitFor(() => expect(element('[data-region="card-list"]')).toHaveTextContent('Chunks'));
+    await waitFor(() => expect(element('[data-region="deck-tabs"]')).toHaveTextContent('Conversations'));
+    await expect([...getScenario().root.querySelectorAll('.book-tab')].map((tab) => tab.textContent?.trim()))
+      .toEqual(['Words', 'Phrases', 'Exchanges', 'Conversations']);
     await expect(getScenario().root.querySelectorAll('.card-star')).toHaveLength(0);
     await expect(getScenario().root.querySelector('[data-action="content/review"]')).toBeNull();
     await expect(requests).toHaveLength(0);
-    logScenarioEvent('Menu, language browse, Back and read-only saved cards completed');
+    logScenarioEvent('Menu, language browse, Back and tabbed Starred cards completed');
   },
 };
 
@@ -59,28 +63,21 @@ export const ShelfKeyboardAndStoredBookOrdering: Story = {
   globals: { viewport: { value: 'narrow', isRotated: false } },
   play: async () => {
     await waitFor(() => expect(getScenario().root.querySelectorAll('.nav-book')).toHaveLength(6));
-    for (const selector of ['.nav-book-shelf', '.nav-language-shelf']) {
-      const shelf = element(selector);
-      shelf.focus();
-      await userEvent.keyboard('{End}');
-      await expect(shelf.scrollLeft).toBeGreaterThan(0);
-      await userEvent.keyboard('{Home}');
-      await expect(shelf.scrollLeft).toBe(0);
-      await userEvent.keyboard('{ArrowRight}');
-      await expect(shelf.scrollLeft).toBeGreaterThan(0);
-      await userEvent.keyboard('{ArrowLeft}');
-      await expect(shelf.scrollLeft).toBe(0);
-    }
+    const booksTab = element('#nav-tab-phrasebooks');
+    booksTab.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    await expect(element('#nav-pane')).toHaveAttribute('data-nav-tab', 'languages');
+    await userEvent.keyboard('{ArrowLeft}');
+    await expect(element('#nav-pane')).toHaveAttribute('data-nav-tab', 'phrasebooks');
     const books = [...getScenario().root.querySelectorAll<HTMLElement>('.nav-book')];
     const chosen = books[books.length - 1];
     const id = chosen.dataset.deckId!;
     const count = new Set((await getCards(id)).map((entry) => entry.cardId)).size;
-    await expect(chosen).toHaveTextContent(`${count} saved cards`);
+    await expect(count).toBeGreaterThan(0);
     await userEvent.click(chosen);
     await waitFor(() => expect(getScenario().app.ui.get('content').deck?.id).toBe(id));
     await click('[data-action="content/menu"]');
     await waitFor(() => expect(element('.nav-book').dataset.deckId).toBe(id));
-    await expect(element('.nav-book')).toHaveTextContent(`${count} saved cards`);
-    logScenarioEvent('Shelf keyboard and most-recent ordering preserved', id);
+    logScenarioEvent('Tab keyboard navigation and most-recent ordering preserved', id);
   },
 };

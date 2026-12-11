@@ -11,13 +11,17 @@ import {
   exportAllData,
   getCards,
   getCardsByLang,
+  getGroups,
   getReviewCards,
+  getStarredByLang,
   importCards,
   initializeLibrary,
   removeCardFromDeck,
   restoreAllData,
   setDeckIllustration,
   toggleCardStar,
+  toggleConversationStar,
+  toggleExchangeStar,
   updateDeckEntryOrder,
 } from "../js/db";
 import {
@@ -1096,5 +1100,52 @@ describe("stamp artwork storage", () => {
     backup.decks[0].illustration = invalid;
     await expect(restoreAllData(backup, store)).rejects.toThrow();
     expect(await exportAllData(store)).toEqual(before);
+  });
+});
+
+describe("exchange and conversation group starring and language starred query", () => {
+  it("toggles exchange and conversation stars, round-trips through backup, and collects starred items per language", async () => {
+    const first = await createBook("First Spanish");
+    const second = await createBook("Second Spanish");
+    const [firstGroup] = await getGroups(first.id, store);
+    const [secondGroup] = await getGroups(second.id, store);
+    const exchangeId = firstGroup.exchanges[0].id;
+
+    // Star an exchange and a conversation in the first book, and a phrase in both books.
+    const exStar = await toggleExchangeStar(first.id, firstGroup.id, exchangeId, store);
+    expect(exStar.starredAt).toEqual(expect.any(String));
+    const convStar = await toggleConversationStar(first.id, firstGroup.id, store);
+    expect(convStar.starredAt).toEqual(expect.any(String));
+
+    const firstEntries = await getCards(first.id, store);
+    const secondEntries = await getCards(second.id, store);
+    const sharedPhrase = firstEntries.find((entry) => entry.occurrence?.section === "thingsToSay");
+    await toggleCardStar(first.id, { cardId: sharedPhrase.cardId }, store);
+    await toggleCardStar(second.id, { cardId: sharedPhrase.cardId }, store);
+    expect(secondEntries.some((entry) => entry.cardId === sharedPhrase.cardId)).toBe(true);
+
+    // Backup round-trip preserves exchange and conversation stars.
+    const backup = await exportAllData(store);
+    const fresh = createDb({ indexedDB: new IDBFactory(), IDBKeyRange });
+    await fresh.open();
+    await restoreAllData(backup, fresh);
+    expect(await exportAllData(fresh)).toEqual(backup);
+
+    // Language starred query collects unique starred cards + starred exchange + starred conversation.
+    const langStarred = await getStarredByLang("es", fresh);
+    expect(langStarred.starredCount).toBe(3);
+    expect(langStarred.groups.map((group) => group.id)).toContain(firstGroup.id);
+    expect(langStarred.groups.map((group) => group.id)).toContain(secondGroup.id);
+    expect(langStarred.entries.some((entry) => entry.occurrence?.exchangeId === exchangeId)).toBe(true);
+    expect(langStarred.entries.some((entry) => entry.occurrence?.section === "exampleConversation" && entry.occurrence.groupId === firstGroup.id)).toBe(true);
+    expect((await getStarredByLang("ja", fresh)).starredCount).toBe(0);
+
+    // Toggling again unstars both.
+    const exUnstar = await toggleExchangeStar(first.id, firstGroup.id, exchangeId, fresh);
+    expect(exUnstar.starredAt).toBeNull();
+    const convUnstar = await toggleConversationStar(first.id, firstGroup.id, fresh);
+    expect(convUnstar.starredAt).toBeNull();
+    expect((await getStarredByLang("es", fresh)).starredCount).toBe(1);
+    fresh.close();
   });
 });

@@ -1,6 +1,7 @@
 import { SCHEMA_VERSION, cardIdentity, evidenceIdentity, validateCardBatch } from '@catchphrase/card-schema';
 import type { Candidate } from '@catchphrase/card-schema';
 import type { LibraryEntry } from '../js/library-types';
+import { wireSwipeDownDismiss } from './bottom-sheet';
 import { renderPaneHeader, headerIconButton, headerTitle } from './pane-header';
 
 export function toImportJson(entries: readonly LibraryEntry[]): string {
@@ -44,6 +45,7 @@ export function openJsonPanel(appEl: HTMLElement, title: string, jsonString: str
     window.clearTimeout(copyTimer);
     back?.removeEventListener('click',close);
     copy?.removeEventListener('click',copyJson);
+    disposeSwipe();
   }
 
   function finish(): void {
@@ -79,6 +81,8 @@ export function openJsonPanel(appEl: HTMLElement, title: string, jsonString: str
     stopResources();
     finish();
   }
+
+  const disposeSwipe = wireSwipeDownDismiss(panel, close);
 
   openingFrame = requestAnimationFrame(() => {
     openingFrame = undefined;

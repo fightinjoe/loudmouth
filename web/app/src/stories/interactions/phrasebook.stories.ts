@@ -106,7 +106,9 @@ export const MembershipStars: Story = {
     await waitFor(() => expect(starredTab()).toBeNull());
     await expect(copies().every((button) => button.getAttribute('aria-pressed') === 'false')).toBe(true);
     app.ui.transition('content/select-deck', { id: `lang:${data.deck!.lang}` });
-    await waitFor(() => expect(root.querySelector('[data-region="card-list"]')).not.toBeNull());
+    await waitFor(() => expect(root.querySelector('.phrasebook-title')).toHaveTextContent('Starred cards'));
+    await expect([...root.querySelectorAll('.book-tab')].map((button) => button.textContent?.trim()))
+      .toEqual(['Words', 'Phrases', 'Exchanges', 'Conversations']);
     await expect(root.querySelectorAll('.card-star')).toHaveLength(0);
     logScenarioEvent('Shared occurrences, independent books, persistent tab, last unstar in Starred and read-only browse completed');
   },
@@ -132,6 +134,10 @@ export const TabNavigation: Story = {
       await expect([...reader.querySelectorAll<HTMLElement>('.book-page')].filter((page) => page.checkVisibility()).map((page) => page.dataset.tab)).toEqual([tab]);
     };
     await shows('words');
+    for (const group of activePage().querySelectorAll<HTMLElement>('.book-group[data-group-state="collapsed"]')) {
+      const label = group.querySelector<HTMLElement>('.book-group-label')!;
+      await userEvent.click(label);
+    }
     reader.scrollTop = reader.scrollHeight;
     await frames(2);
     const pageTop = () => activePage().getBoundingClientRect().top - tabs.getBoundingClientRect().bottom;
@@ -243,13 +249,19 @@ export const InContext: Story = {
     const tab = entryTab(entry);
     await expect(link.closest('.starred-item')!.querySelector('.starred-context')).toHaveTextContent(topics().find((group) => group.id === entry.occurrence!.groupId)!.title);
     const target = () => reader.querySelector<HTMLElement>(`.book-page[data-tab="${tab}"] .card-row-wrapper[data-entry-key="${CSS.escape(entry.key)}"]`)!;
-    const toggle = target().closest('.book-group')!.querySelector<HTMLElement>('.book-group-label')!;
+    const targetGroup = target().closest<HTMLElement>('.book-group')!;
+    const toggle = targetGroup.querySelector<HTMLElement>('.book-group-label')!;
+    const starredGroup = link.closest<HTMLElement>('.book-group')!;
     await userEvent.click(tabButton(tab));
-    await userEvent.click(toggle);
+    while (targetGroup.dataset.groupState !== 'collapsed') await userEvent.click(toggle);
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(tabButton('starred'));
+    if (starredGroup.dataset.groupState === 'collapsed') {
+      await userEvent.click(starredGroup.querySelector<HTMLElement>('.book-group-label')!);
+    }
     await userEvent.click(link);
     await waitFor(() => expect(reader).toHaveAttribute('data-active-tab', tab));
+    await expect(targetGroup).toHaveAttribute('data-group-state', 'expanded');
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await expect(target()).toHaveClass(FLASH);
     await expect(reader.querySelectorAll(`.${FLASH}`)).toHaveLength(1);
@@ -263,46 +275,74 @@ export const InContext: Story = {
 
 export const ExchangeSpeakAll: Story = {
   ...appStory({ library: 'single', initial: 'textbook' }),
-  parameters: { docs: { description: { story: 'An exchange heading\'s speaker button cancels any speech, then plays the exchange turn by turn: the first response of each turn, never the alternatives.' } } },
+  parameters: { docs: { description: { story: 'An exchange heading\'s star and speaker buttons appear only when the group is expanded (star to the left of speaker). Speaking cancels any speech, then plays the exchange turn by turn: the first response of each turn, never the alternatives.' } } },
   play: async () => {
     const group = (await openTab('exchanges')).querySelector<HTMLElement>('.book-group')!;
+    const actions = group.querySelector<HTMLElement>('.book-group-actions')!;
+    await expect(actions).not.toBeVisible();
+    await userEvent.click(group.querySelector<HTMLElement>('.book-group-label')!);
+    await expect(group).toHaveAttribute('data-group-state', 'expanded');
+    await expect(actions).toBeVisible();
     const turns = [...group.querySelectorAll<HTMLElement>('.card-turn')];
     await expect(turns.some((turn) => turn.querySelectorAll('.card-row-wrapper').length > 1)).toBe(true);
     const expected = turns.map((turn) => entryFor(turn.querySelector<HTMLElement>('.card-row-wrapper')!).card);
     const before = speechEvents.length;
     await userEvent.click(group.querySelector<HTMLElement>('[data-action="content/speak-section"]')!);
     await expect(speechEvents.slice(before)).toEqual([{ kind: 'cancel' }, ...expected.map((card) => ({ kind: 'speak', text: ttsText(card), lang: card.lang }))]);
-    logScenarioEvent('Exchange played turn by turn');
+    const star = group.querySelector<HTMLElement>('[data-action="content/star-section"]')!;
+    await expect(star).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(star);
+    await waitFor(() => expect(star).toHaveAttribute('aria-pressed', 'true'));
+    await waitFor(() => expect(getScenario().root.querySelector('.book-tab[data-tab="starred"]')).not.toBeNull());
+    logScenarioEvent('Exchange played turn by turn and starred as a group');
   },
 };
 
 export const CollapseAndExpand: Story = {
   ...appStory({ library: 'single', initial: 'textbook' }),
-  parameters: { docs: { description: { story: 'A section heading collapses and expands its cards by click or keyboard. A collapsed section stays collapsed across tab switches and while stars change elsewhere in the phrasebook.' } } },
+  parameters: { docs: { description: { story: 'The first section on every tab defaults to peek and subsequent sections default to collapsed. Tapping a heading expands peek or collapsed groups and collapses expanded groups (peek is initial-only) by click or keyboard, and group state survives tab switches and star changes.' } } },
   play: async () => {
-    const group = (await openTab('words')).querySelector<HTMLElement>('.book-group')!;
+    const groups = [...(await openTab('words')).querySelectorAll<HTMLElement>('.book-group')];
+    const group = groups[0]!;
+    const second = groups[1]!;
     const toggle = group.querySelector<HTMLElement>('.book-group-label')!;
     const cards = group.querySelector<HTMLElement>('[data-region="section-cards"]')!;
     await expect(toggle).toHaveAttribute('aria-controls', cards.id);
+    await expect(group).toHaveAttribute('data-group-state', 'peek');
+    await expect(second).toHaveAttribute('data-group-state', 'collapsed');
+    await expect(cards).toBeVisible();
+    await expect(second.querySelector('[data-region="section-cards"]')).not.toBeVisible();
+
+    // peek -> expanded -> collapsed
     await userEvent.click(toggle);
+    await expect(group).toHaveAttribute('data-group-state', 'expanded');
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(toggle);
+    await expect(group).toHaveAttribute('data-group-state', 'collapsed');
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await expect(group).toHaveAttribute('data-collapsed');
     await expect(cards).not.toBeVisible();
+
+    // Keyboard Enter toggles collapsed -> expanded -> collapsed (never back into peek)
     toggle.focus();
     await userEvent.keyboard('{Enter}');
+    await expect(group).toHaveAttribute('data-group-state', 'expanded');
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     await expect(cards).toBeVisible();
     await userEvent.click(toggle);
+    await expect(group).toHaveAttribute('data-group-state', 'collapsed');
+
     const phrases = await openTab('phrases');
     await starFromKeyboard(phrases.querySelector<HTMLElement>('.card-star')!);
     await waitFor(() => expect(getScenario().root.querySelector('.book-tab[data-tab="starred"]')).not.toBeNull());
     await openTab('words');
     await expect(group.isConnected).toBe(true);
+    await expect(group).toHaveAttribute('data-group-state', 'collapsed');
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
     await expect(cards).not.toBeVisible();
     await userEvent.click(toggle);
+    await expect(group).toHaveAttribute('data-group-state', 'expanded');
     await expect(cards).toBeVisible();
-    logScenarioEvent('Collapse survives tab switches and star changes');
+    logScenarioEvent('Group collapse toggle (with initial-only peek) survives tab switches and star changes');
   },
 };
 

@@ -29,9 +29,9 @@ function mount(html: string): HTMLElement {
   return mountedStory((host) => {
     host.className = 'workbench-gallery';
     host.style.minHeight = '0';
-    // Keep the production two-row shelf geometry and tile selectors, without mounting an app shell.
-    host.innerHTML = `<section class="nav-pane" style="width:100%;max-width:480px;min-width:0;background:var(--textbook-paper);color:var(--fg-body)">
-      <div class="nav-book-shelf" role="region" aria-label="Phrasebook tile specimens">${html}</div>
+    // Keep the production vertical card list and selectors, without mounting an app shell.
+    host.innerHTML = `<section class="nav-pane" style="width:100%;max-width:480px;min-width:0;padding:12px 16px;background:var(--bg-canvas-empty);color:var(--fg-body)">
+      <div class="nav-book-list" role="region" aria-label="Phrasebook tile specimens">${html}</div>
     </section><output class="workbench-caption" aria-live="polite">Click a book to inspect its navigation payload.</output>`;
     const log = (event: Event): void => {
       const target = event.target instanceof Element ? event.target.closest<HTMLElement>('[data-action]') : null;

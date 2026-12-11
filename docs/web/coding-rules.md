@@ -143,7 +143,7 @@ if (Math.abs(dx) >= THRESHOLD) {
 Gestures live inside each pane's `bindEvents` (or the panel controller that owns the surface) and wire directly to **static handles** ([Pane Protocol Rule 6](pane-protocol.html#gestures)). Never wire a gesture to dynamic list items or anything else that re-renders. Each owner co-locates its gesture wiring next to the contract that owns the static handle:
 
 - `src/panes/content-pane-gestures.ts` — shell edge swipe, the left swipe that reveals a card row's star tray, and edit-mode reorder. Wired to the content pane's static root, shell handle, and reorder handle.
-- `src/components/bottom-sheet.ts` — swipe-down-to-dismiss on every action pane, starting from its `.sheet-handle` or `.pane-header`.
+- `src/components/bottom-sheet.ts` — swipe-down-to-dismiss on every action pane (including the JSON panel via the exported `wireSwipeDownDismiss`), starting from `.sheet-handle`, `.pane-header`, or anywhere in the sheet body (including the open creation language picker) when every scrollable ancestor is at `scrollTop <= 0`. Its `touchmove` is non-passive so an engaged dismiss drag prevents native overscroll without disrupting horizontal swipes or upward scrolling.
 - `src/panes/details-pane.ts` — swipe-down-to-dismiss on the breakdown sheet (`.details-surface`), only while its scroll area is at the top. Its `touchmove` is non-passive so an engaged dismiss drag can stop the content's native overscroll.
 
 All touch gestures follow the axis-lock, real-time tracking, and `data-dragging` suppression patterns above. They never call a transition during `touchmove` — only on `touchend`/`touchcancel`.

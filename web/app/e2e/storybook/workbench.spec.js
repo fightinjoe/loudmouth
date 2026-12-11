@@ -75,8 +75,9 @@ test('membership stars stay shared across occurrences but scoped to their book',
 
 test('language collections open without attempting to timestamp a virtual deck', async ({ page }) => {
   await openStory(page, 'interactions-library--menu-language-browse-and-back')
-  await expect(page.locator('[data-region="card-list"]')).toContainText('Chunks')
-  await expect(page.locator('[data-action="content/review"], .card-star')).toHaveCount(0)
+  await expect(page.locator('[data-region="deck-tabs"] [role="tab"]')).toHaveText(['Words', 'Phrases', 'Exchanges', 'Conversations'])
+  await expect(page.locator('[data-region="deck-pages"]')).toContainText('Saved chunks')
+  await expect(page.locator('[data-action="content/review"], .card-star, .book-group-star')).toHaveCount(0)
   expect((await libraryRows(page, 'decks')).every(deck => !deck.id.startsWith('lang:'))).toBe(true)
 })
 

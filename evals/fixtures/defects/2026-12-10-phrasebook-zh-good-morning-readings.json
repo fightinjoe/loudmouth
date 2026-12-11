@@ -1,0 +1,259 @@
+{
+  "version": 1,
+  "id": "2026-12-10-phrasebook-zh-good-morning-readings",
+  "endpoint": "/phrasebook",
+  "capture": "2026-12-11T00-35-13.925Z-phrasebook.json",
+  "capturedAt": "2026-12-11T00:35:13.925Z",
+  "recordedAt": "2026-12-10",
+  "model": "deepseek/deepseek-v4.1-flash + google/gemini-3.5-flash-lite",
+  "reportedBy": "assistant scan",
+  "summary": "Chinese translation merged hanzi under one pinyin syllable (怎么 me, 一下 xià, 了吗 ma twice), dropping a syllable each.",
+  "prompts": {
+    "api/src/phrasebook/prompt.txt": "82aaddfaa954f4f9d28a29d33ecf275ae03654d8ca72a67a42865ff9794b5520",
+    "api/src/phrasebook/translate-prompt.txt": "7cfc02db521b6ca1c1a0f14dbe9e4ab9e0ca5eec114a735b4a90d93892f25f60",
+    "api/src/phrasebook/reading-rules-zh.txt": "6a4ed53b7a3ca232924f215c1a2f186ab6683e4f9b754bdb4340988ad4c0b3d4",
+    "api/src/phrasebook/reading-rules-ja.txt": "f83bfc43497fbfdd13bf900ff42e99ad568b25ba4e04b1a2292deea5032d6b2c"
+  },
+  "request": {
+    "seed": "Saying good morning and good night",
+    "language": "zh",
+    "ability": "none",
+    "answers": {
+      "Who are you speaking with?": "Family members",
+      "What time of day are you waking up?": "Early morning"
+    },
+    "checklist": [
+      "Say early morning greeting",
+      "Ask how they slept",
+      "Wish a good day",
+      "Say good night",
+      "Say sweet dreams"
+    ]
+  },
+  "defects": [
+    {
+      "category": "reading-mismatch",
+      "location": "response",
+      "pointer": "/groups/1/thingsToSay/3/card",
+      "received": {
+        "type": "phrase",
+        "lang": "zh",
+        "text": "我没怎么睡好。",
+        "translation": "I didn't sleep much.",
+        "reading": [
+          [
+            "我",
+            "wǒ"
+          ],
+          [
+            "没",
+            "méi"
+          ],
+          [
+            "怎么",
+            "me"
+          ],
+          [
+            "睡",
+            "shuì"
+          ],
+          [
+            "好",
+            "hǎo"
+          ],
+          [
+            "。",
+            null
+          ]
+        ]
+      },
+      "detector": "readingSyllableMismatches",
+      "note": "Found by readingSyllableMismatches (api/src/schema/index.ts): a Chinese reading token without one pinyin syllable per Han character."
+    },
+    {
+      "category": "reading-mismatch",
+      "location": "response",
+      "pointer": "/groups/1/exampleConversation/5/card",
+      "received": {
+        "type": "phrase",
+        "lang": "zh",
+        "text": "你看起来很疲惫。希望你今天能好好休息一下。",
+        "translation": "You look tired. I hope you can rest today.",
+        "reading": [
+          [
+            "你",
+            "nǐ"
+          ],
+          [
+            "看",
+            "kàn"
+          ],
+          [
+            "起",
+            "qǐ"
+          ],
+          [
+            "来",
+            "lái"
+          ],
+          [
+            "很",
+            "hěn"
+          ],
+          [
+            "疲",
+            "pí"
+          ],
+          [
+            "惫",
+            "bèi"
+          ],
+          [
+            "。",
+            null
+          ],
+          [
+            "希",
+            "xī"
+          ],
+          [
+            "望",
+            "wàng"
+          ],
+          [
+            "你",
+            "nǐ"
+          ],
+          [
+            "今",
+            "jīn"
+          ],
+          [
+            "天",
+            "tiān"
+          ],
+          [
+            "能",
+            "néng"
+          ],
+          [
+            "好",
+            "hǎo"
+          ],
+          [
+            "好",
+            "hǎo"
+          ],
+          [
+            "休",
+            "xiū"
+          ],
+          [
+            "息",
+            "xi"
+          ],
+          [
+            "一下",
+            "xià"
+          ],
+          [
+            "。",
+            null
+          ]
+        ]
+      },
+      "detector": "readingSyllableMismatches",
+      "note": "Found by readingSyllableMismatches (api/src/schema/index.ts): a Chinese reading token without one pinyin syllable per Han character."
+    },
+    {
+      "category": "reading-mismatch",
+      "location": "response",
+      "pointer": "/groups/4/likelyExchanges/1/lines/0/responses/0/card",
+      "received": {
+        "type": "phrase",
+        "lang": "zh",
+        "text": "要去睡觉了吗？",
+        "translation": "Are you going to bed?",
+        "reading": [
+          [
+            "要",
+            "yào"
+          ],
+          [
+            "去",
+            "qù"
+          ],
+          [
+            "睡",
+            "shuì"
+          ],
+          [
+            "觉",
+            "jiào"
+          ],
+          [
+            "了吗",
+            "ma"
+          ],
+          [
+            "？",
+            null
+          ]
+        ]
+      },
+      "detector": "readingSyllableMismatches",
+      "note": "Found by readingSyllableMismatches (api/src/schema/index.ts): a Chinese reading token without one pinyin syllable per Han character."
+    },
+    {
+      "category": "reading-mismatch",
+      "location": "response",
+      "pointer": "/groups/4/exampleConversation/1/card",
+      "received": {
+        "type": "phrase",
+        "lang": "zh",
+        "text": "晚安，你现在要去睡觉了吗？",
+        "translation": "Good night. Are you going to bed now?",
+        "reading": [
+          [
+            "晚",
+            "wǎn"
+          ],
+          [
+            "安",
+            "ān"
+          ],
+          [
+            "，",
+            null
+          ],
+          [
+            "你",
+            "nǐ"
+          ],
+          [
+            "现在",
+            "xiànzài"
+          ],
+          [
+            "要去",
+            "yàoqù"
+          ],
+          [
+            "睡觉",
+            "shuìjiào"
+          ],
+          [
+            "了吗",
+            "ma"
+          ],
+          [
+            "？",
+            null
+          ]
+        ]
+      },
+      "detector": "readingSyllableMismatches",
+      "note": "Found by readingSyllableMismatches (api/src/schema/index.ts): a Chinese reading token without one pinyin syllable per Han character."
+    }
+  ]
+}

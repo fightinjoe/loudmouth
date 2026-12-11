@@ -2,14 +2,15 @@ import { cardIdentity } from "@catchphrase/card-schema";
 import type {
   BreakdownChunk,
   Candidate,
+  Lang,
   ReadingToken,
   Snapshot,
 } from "@catchphrase/card-schema";
 import type { DetailsReadyState, DetailsState } from "../panes/details-pane";
 import { escapeHTML } from "../js/utils";
 import { icon } from "./icon";
-import { renderCardCopy, renderRuby, type CardCopy } from "./card";
-import { readingTokens, renderRange } from "./source-context";
+import { hasReadingMismatch, renderCardCopy, renderReadingWarning, renderRuby, type CardCopy } from "./card";
+import { rangeHasReadingMismatch, readingTokens, renderRange } from "./source-context";
 
 function sourceSnapshot(slice: DetailsState): Snapshot {
   const card = slice.entry.card;
@@ -39,7 +40,7 @@ function renderPhrase(slice: DetailsState): string {
     html += renderRange(snapshot, offset, chunk.start, tokens);
     html += `<span class="details-phrase-part" role="button" tabindex="0"
       data-action="details/select-part" data-index="${index}"
-      aria-label="${escapeHTML(chunk.text)}" aria-pressed="${slice.all || slice.selectedIndex === index}"
+      aria-label="${escapeHTML(chunk.text)}" aria-pressed="${slice.selectedIndex === index}"
       aria-controls="details-explanations">${renderRange(snapshot, chunk.start, chunk.end, tokens)}</span>`;
     offset = chunk.end;
   });
@@ -51,10 +52,12 @@ export function renderSource(slice: DetailsState): string {
   const reading = slice.showReadings && slice.readingDisplay === "romanization"
     ? snapshot.romanization ?? ""
     : "";
+  const tokens = readingTokens(snapshot, slice.showReadings && slice.readingDisplay === "reading");
   return `<div class="details-source-card card-row flex-row items-start">
     <div class="card-term flex-col flex-1 min-w-0">
       <span class="card-term-target fg-body" lang="${escapeHTML(snapshot.lang)}">${renderPhrase(slice)}</span>
       ${reading ? `<span class="card-term-reading">${escapeHTML(reading)}</span>` : ""}
+      ${renderReadingWarning(rangeHasReadingMismatch(tokens, 0, snapshot.text.length))}
       ${slice.showEnglish
         ? `<span class="card-term-english">${escapeHTML(snapshot.translation)}</span>`
         : ""}
@@ -118,9 +121,13 @@ function renderCard(className: string, copy: CardCopy, controls: string, primary
 function readable(
   slice: DetailsReadyState,
   item: { text: string; reading?: ReadingToken[]; romanization?: string },
-): Pick<CardCopy, "target" | "reading"> {
+  lang: Lang,
+): Pick<CardCopy, "target" | "reading" | "readingWarning"> {
   if (slice.showReadings && slice.readingDisplay === "reading" && item.reading) {
-    return { target: renderRuby(item.reading) };
+    return {
+      target: renderRuby(item.reading, lang),
+      readingWarning: hasReadingMismatch(lang, item.reading),
+    };
   }
   return {
     target: escapeHTML(item.text),
@@ -141,7 +148,7 @@ function renderWord(
   const word = candidate.card;
   const primary = chunk.target.kind === "word" && chunk.target.index === wordIndex;
   return renderCard("details-word", {
-    ...readable(slice, word),
+    ...readable(slice, word, word.lang),
     lang: word.lang,
     translation: `${word.translation} (${word.partOfSpeech})`,
     // A Word that is the whole chunk carries the chunk's teaching.
@@ -157,11 +164,10 @@ function renderChunkTarget(
   chunkIndex: number,
 ): string {
   if (chunk.target.kind !== "chunk") return "";
+  const tokens = readingTokens(snapshot, slice.showReadings && slice.readingDisplay === "reading");
   return renderCard("details-chunk-target", {
-    target: renderRange(snapshot, chunk.start, chunk.end, readingTokens(
-      snapshot,
-      slice.showReadings && slice.readingDisplay === "reading",
-    )),
+    target: renderRange(snapshot, chunk.start, chunk.end, tokens),
+    readingWarning: rangeHasReadingMismatch(tokens, chunk.start, chunk.end),
     lang: snapshot.lang,
     translation: chunk.gloss,
     description: `${chunk.role} — ${chunk.explanation}`,
@@ -185,7 +191,7 @@ export function renderExplanations(
       ? ""
       : renderWord(slice, chunk, chunkIndex, wordIndex)).join("");
     const examples = (chunk.examples ?? []).map((example, exampleIndex) => renderCard("details-example", {
-      ...readable(slice, example),
+      ...readable(slice, example, snapshot.lang),
       lang: snapshot.lang,
       translation: example.translation,
     }, speakControl("example", chunkIndex, example.translation, exampleIndex))).join("");
@@ -206,23 +212,8 @@ export function renderExplanations(
 }
 
 export function renderReadyBody(slice: DetailsReadyState): string {
-  const count = slice.breakdown.chunks.length;
   return `<div id="details-explanations" class="details-explanations" aria-live="polite"></div>
     ${slice.deck
       ? ""
-      : '<p class="details-save-unavailable">Open a phrasebook to star learning items.</p>'}
-    <div class="details-tools">
-      <span data-region="details-count"></span>
-      <span class="details-tool-actions">
-        ${count > 1
-          ? '<button type="button" data-action="details/toggle-all" aria-controls="details-explanations"></button>'
-          : ""}
-        <button type="button" data-action="details/regenerate"
-          ${slice.regenerating ? 'disabled aria-busy="true"' : ""}>${slice.regenerating ? "REGENERATING…" : "REGENERATE"}</button>
-      </span>
-    </div>
-    <div class="details-regenerate-error" role="alert" ${slice.error ? "" : "hidden"}>
-      <span>${escapeHTML(slice.error ?? "")}</span>
-      <button type="button" data-action="details/retry">Retry</button>
-    </div>`;
+      : '<p class="details-save-unavailable">Open a phrasebook to star learning items.</p>'}`;
 }

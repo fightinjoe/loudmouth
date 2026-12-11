@@ -8,6 +8,7 @@ const log = require('../log');
 const {
   SCHEMA_VERSION,
   normalizeIdentityText,
+  readingSyllableMismatches,
   validateBreakdownRequest,
   validateBreakdownResponse,
   validateCandidate,
@@ -153,6 +154,36 @@ function usesReadings(lang) {
   return lang === 'ja' || lang === 'zh';
 }
 
+function hasHanCharacters(text) {
+  return /[\p{Script=Han}々〆]/u.test(text);
+}
+
+function isEmptyReading(value) {
+  if (value === undefined || value === null) return true;
+  if (!Array.isArray(value)) return false;
+  if (value.length === 0) return true;
+  return value.every(
+    (entry) => Array.isArray(entry)
+      && entry.length === 2
+      && (entry[0] === null || entry[0] === '')
+      && (entry[1] === null || entry[1] === ''),
+  );
+}
+
+function resolveReading(item, text, lang, field, kind, hanErrorMessage) {
+  if (!hasHanCharacters(text) && isEmptyReading(item.reading)) {
+    return validateReadingTokens([[text, null]], text, field);
+  }
+  if (!Object.hasOwn(item, 'reading')) {
+    throw new Error(`${field} is required for generated ${lang} ${kind}`);
+  }
+  const reading = validateReadingTokens(item.reading, text, field);
+  if (reading.some(([base, annotation]) => annotation === null && /\p{Script=Han}/u.test(base))) {
+    throw new Error(hanErrorMessage);
+  }
+  return reading;
+}
+
 function deriveRomanization(lang, reading, supplied) {
   const bounded = typeof supplied === 'string' && supplied.length <= 2000 ? supplied : undefined;
   const result = lang === 'ja' && reading !== undefined
@@ -189,13 +220,14 @@ function buildWordCandidate(item, itemIndex, chunk, request) {
     senseKey: item.senseKey,
   };
   if (usesReadings(card.lang)) {
-    if (!Object.hasOwn(item, 'reading')) {
-      throw new Error(`${prefix}.reading is required for generated ${card.lang} words`);
-    }
-    card.reading = validateReadingTokens(item.reading, text, `${prefix}.reading`);
-    if (card.reading.some(([base, annotation]) => annotation === null && /\p{Script=Han}/u.test(base))) {
-      throw new Error(`${prefix}.reading must annotate every dictionary-form Han character`);
-    }
+    card.reading = resolveReading(
+      item,
+      text,
+      card.lang,
+      `${prefix}.reading`,
+      'words',
+      `${prefix}.reading must annotate every dictionary-form Han character`,
+    );
   }
 
   const romanization = deriveRomanization(card.lang, card.reading, item.romanization);
@@ -280,13 +312,14 @@ function buildExample(item, itemPrefix, lang) {
     ),
   };
   if (usesReadings(lang)) {
-    if (!Object.hasOwn(item, 'reading')) {
-      throw new Error(`${itemPrefix}.reading is required for generated ${lang} examples`);
-    }
-    example.reading = validateReadingTokens(item.reading, text, `${itemPrefix}.reading`);
-    if (example.reading.some(([base, annotation]) => annotation === null && /\p{Script=Han}/u.test(base))) {
-      throw new Error(`${itemPrefix}.reading must annotate every example Han character`);
-    }
+    example.reading = resolveReading(
+      item,
+      text,
+      lang,
+      `${itemPrefix}.reading`,
+      'examples',
+      `${itemPrefix}.reading must annotate every example Han character`,
+    );
   }
   const romanization = deriveRomanization(lang, example.reading, item.romanization);
   if (romanization !== undefined) {
@@ -404,12 +437,30 @@ function validatePhraseBreakdownResponse(raw, requestValue, dropped = []) {
       }
       return candidate;
     });
+    // Kept and flagged: the web marks the reading instead of losing the Word or example.
+    const lang = request.source.snapshot.lang;
+    words.forEach((candidate, wordIndex) => {
+      if (readingSyllableMismatches(lang, candidate.card.reading).length > 0) {
+        flags.push({ code: 'reading-mismatch', chunkIndex: chunks.length, wordIndex });
+      }
+    });
+    (examples ?? []).forEach((example, exampleIndex) => {
+      if (readingSyllableMismatches(lang, example.reading).length > 0) {
+        flags.push({ code: 'reading-mismatch', chunkIndex: chunks.length, exampleIndex });
+      }
+    });
 
     let target;
-    // An unsupported equivalence claim cannot replace the exact source Chunk.
-    const equivalent = value.equivalentWordIndex !== null
-      && isEquivalentWord(value.equivalentWordIndex, words, aligned, sourceText);
-    if (!equivalent) {
+    // An unsupported equivalence claim cannot replace the exact source Chunk. A null claim is checked too: the
+    // model often leaves it null for a chunk that is exactly one of its Words (见到 / 见到), which would show
+    // the same item twice. The first Word that passes the same strict test becomes the target.
+    const equivalentIndex = value.equivalentWordIndex !== null
+      ? (isEquivalentWord(value.equivalentWordIndex, words, aligned, sourceText) ? value.equivalentWordIndex : null)
+      : (() => {
+        const found = words.findIndex((_word, wordIndex) => isEquivalentWord(wordIndex, words, aligned, sourceText));
+        return found < 0 ? null : found;
+      })();
+    if (equivalentIndex === null) {
       target = {
         kind: 'chunk',
         card: {
@@ -428,7 +479,7 @@ function validatePhraseBreakdownResponse(raw, requestValue, dropped = []) {
       };
       validateCandidate({ card: target.card }, `chunks[${index}].target`);
     } else {
-      target = { kind: 'word', index: value.equivalentWordIndex };
+      target = { kind: 'word', index: equivalentIndex };
     }
 
     chunks.push({
@@ -496,6 +547,10 @@ async function performPhraseBreakdown(
     // Only the count is logged: logs never carry model output, and the reasons name its fields.
     if (dropped.length) {
       log.warn({ event: 'breakdown_extras_dropped', route: 'phrase-breakdown', llm: backendName, count: dropped.length, failureLevel: 1 });
+    }
+    const readingMismatches = response.flags.filter((flag) => flag.code === 'reading-mismatch').length;
+    if (readingMismatches) {
+      log.warn({ event: 'breakdown_reading_mismatch', route: 'phrase-breakdown', llm: backendName, count: readingMismatches, failureLevel: 1 });
     }
     log.info({ event: 'usage', route: 'phrase-breakdown', llm: backendName, ...usage, failureLevel: response.flags.length > 0 || dropped.length > 0 ? 1 : 0 });
     return response;

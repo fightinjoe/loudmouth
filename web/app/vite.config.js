@@ -67,8 +67,8 @@ export default defineConfig(({ mode, command }) => {
           name: 'HatchPhrase',
           short_name: 'HatchPhrase',
           display: 'standalone',
+          orientation: 'portrait',
           background_color: '#f5f1e6',
-          theme_color: '#f5f1e6',
           start_url: '/',
           handle_links: 'preferred',
           icons: [

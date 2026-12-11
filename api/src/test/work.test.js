@@ -9,9 +9,11 @@ const { performPhrasebookImage } = require('../phrasebook-image');
 const { parseRouteInput, buildWorkPlan, getPricingStatus, TRANSLATION_SOURCE_BYTES } = require('../protection/policy');
 const { PRICING, callBoundMicros, INPUT_FRAMING_TOKENS } = require('../pricing');
 const { buildContextPrompt } = require('../context/prompt');
+const { buildTopicsPrompt } = require('../topics/prompt');
 const { buildPhrasebookGenerationPrompt, buildPhrasebookTranslationPrompt } = require('../phrasebook/prompt');
 const { performPhrasebook, generationTasks, buildGenerationResponseJsonSchema } = require('../phrasebook');
 const { performContext } = require('../context');
+const { performTopics } = require('../topics');
 const { performPhrasebookTitle } = require('../phrasebook-title');
 const { performPhraseBreakdown } = require('../phrase-breakdown');
 const { REQUESTS } = require('../../scripts/staging-acceptance');
@@ -79,6 +81,12 @@ test('policy reuses parsers, admits every call the retry policy allows, reserves
   const contextBytes = measureInput(buildContextPrompt({ seed: 'Dinner', language: 'ja' }));
   assert.equal(context.backendLimits[model].maxInputBytes, contextBytes);
   assert.equal(context.reserveMicros, Math.ceil(1.25 * callBoundMicros({ inputBytes: contextBytes, maxOutputTokens: 2000, ...PRICING[model] })));
+  const topicsInput = { seed: 'Dinner', language: 'ja', ability: 'basics', answers: { Who: 'Friends' }, draftTopics: [{ label: 'Order food', checked: true }] };
+  const topics = buildWorkPlan('/topics', topicsInput);
+  assert.equal(topics.weight, 3);
+  const topicsBytes = measureInput(buildTopicsPrompt(topicsInput));
+  assert.equal(topics.backendLimits[model].maxInputBytes, topicsBytes);
+  assert.equal(topics.reserveMicros, Math.ceil(1.25 * callBoundMicros({ inputBytes: topicsBytes, maxOutputTokens: 600, ...PRICING[model] })));
   assert.equal(buildWorkPlan('/phrasebook-title', { seed: 'Dinner' }).weight, 2);
   assert.equal(buildWorkPlan('/phrase-breakdown', parseRouteInput('/phrase-breakdown', REQUESTS['/phrase-breakdown']).value).weight, 5);
   assert.throws(() => buildWorkPlan('/phrase-breakdown', {}), { code: 'ADMISSION_UNAVAILABLE' });
@@ -312,6 +320,7 @@ function largestRequest(route, char, language) {
   return {
     '/phrasebook-title': { seed: text(200) },
     '/context': { seed: text(200), language, ability: 'conversational' },
+    '/topics': { seed: text(200), language, ability: 'conversational', answers, draftTopics: Array.from({ length: 6 }, (_, i) => ({ label: text(118) + i, checked: true })) },
     '/phrasebook': { seed: text(200), language, ability: 'conversational', answers, checklist: Array.from({ length: 6 }, (_, i) => text(118) + i) },
     '/phrase-breakdown': { schemaVersion: 2, source: { snapshot: { lang: language, text: char === '"' ? text(1999) + 'a' : text(2000), translation: text(2000) } },
       context: { generation: { seed: text(200), ability: 'basics', answers }, groupTitle: text(500), speaker: 'you' } },
@@ -363,7 +372,7 @@ test('a call whose measured input exceeds its admitted limit is refused before t
 
 test('every single-call route measures its real prompt within the reserve, for maximum-length inputs in every language', async t => {
   environment(t, { LLM_BACKEND_DEFAULT: model });
-  const routes = { '/context': performContext, '/phrasebook-title': performPhrasebookTitle, '/phrase-breakdown': performPhraseBreakdown };
+  const routes = { '/context': performContext, '/topics': performTopics, '/phrasebook-title': performPhrasebookTitle, '/phrase-breakdown': performPhraseBreakdown };
   for (const [route, perform] of Object.entries(routes)) {
     for (const { language, char, label } of cases()) {
       const parsed = parseRouteInput(route, largestRequest(route, char, language));

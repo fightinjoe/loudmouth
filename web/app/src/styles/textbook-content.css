@@ -8,31 +8,34 @@
 }
 #content-pane [data-region="content-body"] { position: relative; min-height: 0; }
 
-/* ── Title layer: bubble, slim bar, controls ──
-   The bubble is wider than the pane; clipping keeps it from widening the scroll area. */
-.phrasebook-titlebar { position: absolute; top: 0; left: 0; right: 0; z-index: 20; height: calc(248px + env(safe-area-inset-top)); overflow: hidden; pointer-events: none; }
-.phrasebook-bubble-wrap { position: absolute; inset: 0; transition: opacity .18s ease-out, transform .18s ease-out; }
-.phrasebook-bubble { position: absolute; left: -3%; top: calc(env(safe-area-inset-top) - 8px); width: 106%; height: 248px; pointer-events: auto; }
+/* ── Title layer: slim bar, controls; floating bubble lives inside .phrasebook-lead ──
+   The bar is click-through so scrolling and taps reach the reader beneath; only the controls accept pointer events. */
+.phrasebook-titlebar { position: absolute; top: 0; left: 0; right: 0; z-index: 20; height: var(--phrasebook-titlebar-height); pointer-events: none; }
+.phrasebook-bubble-wrap {
+  position: absolute; left: 50%; top: calc(env(safe-area-inset-top) + 84px); z-index: 2;
+  width: min(396px, calc(100% - 8px)); height: 244px;
+  transform: translateX(-50%); opacity: 1;
+  pointer-events: none;
+}
+.phrasebook--collapsed .phrasebook-bubble-wrap { opacity: 0; }
+.phrasebook-bubble { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .phrasebook-bubble-top { stop-color: var(--phrasebook-bubble-top); }
 .phrasebook-bubble-bottom { stop-color: var(--phrasebook-bubble-bottom); }
 .phrasebook-title {
-  position: absolute; left: 32px; right: 32px; top: calc(env(safe-area-inset-top) + 60px); margin: 0;
-  transform: rotate(-4deg); pointer-events: auto;
-  font: 600 clamp(22px, 7vw, 32px)/1.25 var(--textbook-heading); color: var(--phrasebook-accent); text-align: center;
-  overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+  position: absolute; left: 36px; right: 36px; top: 95px; margin: 0;
+  transform: translateY(-50%) rotate(-4deg);
+  font: 600 clamp(20px, 6.2vw, 28px)/1.2 var(--textbook-heading); color: var(--phrasebook-accent); text-align: center;
+  overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
 }
 .phrasebook-minibar {
   position: absolute; left: 0; right: 0; top: 0; height: var(--phrasebook-titlebar-height);
   display: flex; align-items: flex-end; justify-content: center; padding: 0 64px 18px;
-  background: var(--bg-surface); opacity: 0; transition: opacity .18s ease-out;
+  background: var(--bg-surface); opacity: 0;
   font: 400 22px/28px var(--font-family-condensed); color: var(--fg-body); text-align: center;
 }
-.phrasebook-minibar span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; overflow-wrap: anywhere; }
-.phrasebook--collapsed .phrasebook-bubble-wrap { opacity: 0; transform: translateY(-24px); }
-.phrasebook--collapsed .phrasebook-bubble,
-.phrasebook--collapsed .phrasebook-title { pointer-events: none; }
 .phrasebook--collapsed .phrasebook-minibar { opacity: 1; }
-.phrasebook-controls { position: absolute; left: 12px; right: 12px; top: calc(env(safe-area-inset-top) + 8px); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.phrasebook-minibar span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; overflow-wrap: anywhere; }
+.phrasebook-controls { position: absolute; left: 16px; right: 16px; top: calc(env(safe-area-inset-top) + 12px); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .phrasebook-tools { display: flex; align-items: center; gap: 4px; }
 .phrasebook-controls .icon-button {
   min-width: 44px; min-height: 44px; border-radius: 50%; background: var(--bg-surface); color: var(--textbook-icon);
@@ -49,19 +52,17 @@
 /* ── Scroller: illustration lead, sticky tabs, white reading surface ── */
 .phrasebook-reader { position: relative; flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; overflow-anchor: none; scrollbar-width: none; }
 .phrasebook-reader::-webkit-scrollbar { display: none; }
-.phrasebook-lead { position: relative; height: calc(var(--phrasebook-content-top) + env(safe-area-inset-top)); }
+.phrasebook-lead { position: relative; height: calc(var(--phrasebook-content-top) + env(safe-area-inset-top)); overflow: hidden; contain: layout paint; background: var(--bg-surface); }
 .phrasebook-art {
-  position: absolute; left: 0; top: 0; width: 100%; height: calc(100% + 28px); overflow: hidden; pointer-events: none;
-  -webkit-mask: url("/textbook/header-mask.svg") calc(50% + 33px) 100% / 833.795px 321.066px no-repeat;
-  mask: url("/textbook/header-mask.svg") calc(50% + 33px) 100% / 833.795px 321.066px no-repeat;
+  position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; background: var(--bg-surface); will-change: transform;
 }
 .textbook-pattern { position: absolute; inset: 0; background-repeat: repeat; background-size: 746px auto; background-position: center top; }
 .textbook-pattern.textbook-cover { background-repeat: no-repeat; background-size: cover; background-position: center; }
-/* Stamp artwork: the browser repeats one SVG pattern tile across the header on plain paper. */
-.textbook-stamps { background: var(--textbook-paper); }
+/* Stamp artwork: the browser repeats one SVG pattern tile across the header on white. */
+.textbook-stamps { background: var(--bg-surface); }
 .textbook-stamps .stamp-tile { display: block; width: 100%; height: 100%; }
 .phrasebook-language {
-  position: absolute; right: 24px; top: calc(env(safe-area-inset-top) + 195px);
+  position: absolute; right: 20px; top: calc(env(safe-area-inset-top) + 314px); z-index: 3;
   padding: 4px 12px; border: 2px solid var(--bg-surface); border-radius: 30px; background: var(--phrasebook-accent-soft);
   color: var(--phrasebook-accent); font: 500 14px/18px var(--font-family-condensed); text-transform: uppercase;
 }
@@ -100,23 +101,36 @@
 .book-page-empty { margin: 0; padding: 10px; font-size: 15px; line-height: 1.5; }
 .book-page:has(.book-group) .book-page-empty { display: none; }
 
-/* Group headings pin under the tabs while their cards scroll, and collapse them. */
+/* Group headings pin under the tabs while their cards scroll; peek is initial-only and toggles expanded / collapsed. */
 .book-group { min-width: 0; }
 .book-group-heading {
   position: sticky; top: calc(var(--phrasebook-titlebar-height) + var(--phrasebook-tabs-height)); z-index: 5;
   display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; margin-bottom: 8px;
-  padding: 0 16px 0 8px; background: var(--bg-surface);
+  padding: 0 8px; background: var(--bg-surface);
 }
-.book-group-title { min-width: 0; margin: 0; }
+.book-group-title { flex: 1; min-width: 0; margin: 0; }
 .book-group-label {
-  display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0; border: 0; background: none;
+  width: 100%; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0; border: 0; background: none;
   color: var(--phrasebook-accent); font: 500 14px/18px var(--font-family-condensed); text-align: left; text-transform: uppercase; overflow-wrap: anywhere;
 }
-.book-group-chevron { flex: none; width: 16px; height: 16px; color: var(--textbook-icon); transform: rotate(90deg); transition: transform .15s ease; }
-.book-group-label[aria-expanded="false"] .book-group-chevron { transform: none; }
-.book-group[data-collapsed] .card-stack { display: none; }
-.book-group[data-collapsed] .book-group-heading { margin-bottom: 0; }
-.book-group-speak { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--textbook-icon); }
+.book-group-label .book-group-icon { flex: none; width: 16px; height: 16px; color: var(--textbook-icon); }
+.book-group-label .book-group-chevron { transition: transform .15s ease; }
+.book-group[data-group-state="expanded"] .book-group-chevron { transform: rotate(180deg); }
+.book-group-body { position: relative; }
+.book-group-fade {
+  display: none; position: absolute; left: 0; right: 0; top: 204px; height: 81px; border: 0; padding: 0;
+  background: linear-gradient(to bottom, rgb(255 255 255 / 0), var(--bg-surface)); cursor: pointer; z-index: 2;
+}
+.book-group[data-group-state="collapsed"] .book-group-body { display: none; }
+.book-group[data-group-state="collapsed"] .book-group-heading { margin-bottom: 0; }
+.book-group[data-group-state="peek"] .book-group-body { position: relative; max-height: 285px; overflow: hidden; border-radius: 20px; }
+.book-group[data-group-state="peek"] .book-group-fade { display: block; }
+.book-group-actions { display: none; flex: none; align-items: center; }
+.book-group[data-group-state="expanded"] .book-group-actions { display: flex; }
+.book-group-speak,
+.book-group-star { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--textbook-icon); }
+.book-group-star[data-selected="true"] { color: var(--textbook-blue); }
+#content-pane[data-edit-mode] .book-group-actions { display: none; }
 #content-pane .card-term-target,
 #content-pane .card-term-english,
 #content-pane .card-term-reading { white-space: normal; overflow-wrap: anywhere; }
@@ -143,11 +157,13 @@
 .card-stack--reordering .card-row-wrapper:not(.card-row-reorder-placeholder) { transition: transform 150ms ease; }
 
 @media (min-width: 800px) {
-  .phrasebook-titlebar { left: max(0px, calc(50% - 310px)); right: max(0px, calc(50% - 310px)); }
+  .phrasebook-controls { left: max(16px, calc(50% - 294px)); right: max(16px, calc(50% - 294px)); }
+  .phrasebook-minibar { padding-inline: max(64px, calc(50% - 246px)); }
   .book-page { max-width: 720px; margin: 0 auto; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .phrasebook-bubble-wrap, .phrasebook-minibar, .phrasebook-controls .icon-button,
+  .phrasebook-art { transform: none !important; will-change: auto; }
+  .phrasebook-controls .icon-button,
   .book-group-chevron, .card-stack--reordering .card-row-wrapper { transition: none; }
   .card-flash { animation: none; box-shadow: inset 0 0 0 3px var(--phrasebook-accent); }
 }

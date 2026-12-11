@@ -6,6 +6,7 @@
 //   node scripts/todo.mjs add --ledger <ledger> [--section <path> [--create]] --record <slug> --description <row>
 //        [--status open] [--date YYYY-MM-DD]
 //   node scripts/todo.mjs move --from <ledger> --slug <slug> --to <ledger> [--section <path> [--create]]
+//        (the same ledger for --from and --to moves the record's rows to --section, which is then required)
 //   node scripts/todo.mjs milestone --slug <slug> --title <title> --summary <line> --description <text after the bold title>
 //        --intro <text> [--status planned] [--date YYYY-MM-DD]
 //   node scripts/todo.mjs milestone --launch "<Adjective Insect>" [--slug <slug>] --summary <line> --description <text>
@@ -253,8 +254,19 @@ function move(argv) {
   const { values: v } = parseArgs({ args: argv, options: { ...SECTION, from: { type: 'string' }, to: { type: 'string' }, slug: { type: 'string' } } });
   const from = ledger(v.from);
   const to = ledger(v.to);
-  if (from.name === to.name) fail('--from and --to are the same ledger');
   const slug = slugArg('slug', v.slug);
+  if (from.name === to.name) {
+    // Regroup within one ledger: the record stays; its rows move to --section.
+    if (v.section === undefined) fail('moving within one ledger needs --section');
+    if (!existsSync(join(TODO, from.name, `${slug}.md`))) fail(`${rel(join(TODO, from.name, `${slug}.md`))} does not exist`);
+    const { text, rows } = removeRows(from.text, `${from.name}/${slug}.md`, rel(from.path));
+    let updated = text;
+    for (const row of rows.toReversed()) updated = insertRow(updated, row, rel(from.path), v.section, v.create);
+    writeFileSync(from.path, updated);
+    console.log(`moved the rows of ${from.name}/${slug}.md to "${v.section}" in ${rel(from.path)}`);
+    checkDocs();
+    return;
+  }
   const oldAbs = join(TODO, from.name, `${slug}.md`);
   const newAbs = join(TODO, to.name, `${slug}.md`);
   if (!existsSync(oldAbs)) fail(`${rel(oldAbs)} does not exist`);

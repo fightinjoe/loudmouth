@@ -3,7 +3,24 @@ import type { ArtworkColor, OklchColor, SpriteSlot, StampArtwork, StampPlacement
 import { escapeHTML } from "../js/utils";
 
 /** Displayed height of the tallest stamp, in CSS px; every stamp shares the one scale. */
-export const STAMP_DISPLAY_HEIGHT = 100;
+export const STAMP_DISPLAY_HEIGHT = 78;
+
+/** Fraction of a lattice cell width that odd rows shift horizontally. */
+export const STAMP_ROW_STAGGER = 0.29;
+
+/** Deterministic per-cell optical jitter wrapped mod `count` so tile seams match cleanly. */
+export function stampCellJitter(row: number, column: number, count: number): { dx: number; dy: number; rot: number } {
+  const mRow = ((row % count) + count) % count;
+  const mCol = ((column % count) + count) % count;
+  let h = Math.imul(mRow + 37, 374761393) ^ Math.imul(mCol + 91, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  const u1 = ((h >>> 0) % 1000) / 1000 * 2 - 1;
+  h = Math.imul(h ^ (h >>> 15), 2246822519);
+  const u2 = ((h >>> 0) % 1000) / 1000 * 2 - 1;
+  h = Math.imul(h ^ (h >>> 16), 3266489917);
+  const u3 = ((h >>> 0) % 1000) / 1000 * 2 - 1;
+  return { dx: u1 * 0.04, dy: u2 * 0.04, rot: u3 * 4.5 };
+}
 
 /** A ready stamp illustration's rendering inputs. */
 export interface StampArt {
@@ -47,9 +64,10 @@ function stampInk(id: string, color: ArtworkColor, stamp: StampPlacement, index:
 }
 
 /**
- * The staggered stamp lattice as one SVG pattern: odd rows shift half a cell, and the stamp in row r,
- * column c is stamps[(3r + c) mod n], so the pattern repeats every n cells across and n rows down. The
- * browser repeats the tile, so it fills any size at a fixed cost.
+ * The staggered stamp lattice as one SVG pattern: odd rows shift by STAMP_ROW_STAGGER of a cell,
+ * each cell gets deterministic subtle optical jitter wrapped mod n, and the stamp in row r,
+ * column c is stamps[(3r + c) mod n], so the pattern repeats every n cells across and n rows down.
+ * The browser repeats the tile, so it fills any size at a fixed cost.
  */
 export function renderStampTile({ requestId, color, artwork }: StampArt): string {
   const id = svgId("stamp-tile", requestId);
@@ -58,18 +76,27 @@ export function renderStampTile({ requestId, color, artwork }: StampArt): string
   const width = cellWidth * count;
   const height = cellHeight * count;
   const tallest = Math.max(...stamps.map((stamp) => stamp.height));
-  // Stamps may overhang their cells; instances from neighbouring repeats draw the overhang across the seams.
-  const reachX = Math.min(2, Math.ceil(Math.max(...stamps.map((stamp) => stamp.width)) / cellWidth));
-  const reachY = Math.min(2, Math.ceil(tallest / cellHeight));
+  // Stamps may overhang their cells (including jitter & tilt); neighbouring repeats draw the overhang across the seams.
+  const maxDiag = Math.max(...stamps.map((stamp) => Math.hypot(stamp.width, stamp.height)));
+  const reachX = Math.min(2, Math.ceil(maxDiag / cellWidth));
+  const reachY = Math.min(2, Math.ceil(maxDiag / cellHeight));
   const uses: string[] = [];
   for (let row = -reachY; row < count + reachY; row++) {
+    const rowShift = row & 1 ? cellWidth * STAMP_ROW_STAGGER : 0;
     for (let column = -reachX - 1; column < count + reachX; column++) {
       const index = (((row * 3 + column) % count) + count) % count;
       const stamp = stamps[index];
-      const x = column * cellWidth + (row & 1 ? cellWidth / 2 : 0) + (cellWidth - stamp.width) / 2;
-      const y = row * cellHeight + (cellHeight - stamp.height) / 2;
-      if (x < width && x + stamp.width > 0 && y < height && y + stamp.height > 0) {
-        uses.push(`<use href="#${id}-s${index}" x="${decimal(x)}" y="${decimal(y)}"/>`);
+      const jitter = stampCellJitter(row, column, count);
+      const cx = column * cellWidth + rowShift + cellWidth / 2 + jitter.dx * cellWidth;
+      const cy = row * cellHeight + cellHeight / 2 + jitter.dy * cellHeight;
+      const x = cx - stamp.width / 2;
+      const y = cy - stamp.height / 2;
+      const rad = (Math.abs(jitter.rot) * Math.PI) / 180;
+      const halfW = (stamp.width * Math.cos(rad) + stamp.height * Math.sin(rad)) / 2;
+      const halfH = (stamp.width * Math.sin(rad) + stamp.height * Math.cos(rad)) / 2;
+      if (cx - halfW < width && cx + halfW > 0 && cy - halfH < height && cy + halfH > 0) {
+        const transform = jitter.rot ? ` transform="rotate(${decimal(jitter.rot)} ${decimal(cx)} ${decimal(cy)})"` : "";
+        uses.push(`<use href="#${id}-s${index}" x="${decimal(x)}" y="${decimal(y)}"${transform}/>`);
       }
     }
   }

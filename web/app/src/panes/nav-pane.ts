@@ -1,25 +1,27 @@
-import { getCards, getCardsByLang, getDecks, getLangs, updateDeckAccessTime } from '../js/db';
+import { getCards, getCardsByLang, getDecks, getLangs, getStarredByLang, updateDeckAccessTime } from '../js/db';
 import { LANG_FLAGS, LANG_NAMES, isContentLanguage } from '../js/lang';
 import { setAttrSafe, setListHTMLSafe } from '../js/uiState';
 import { renderPhrasebookRow } from '../components/phrasebook-row';
 import { renderBook, handleBookImageError } from '../components/book';
 import { renderLanguage } from '../components/language';
+import { renderSpeechBubble } from '../components/speech-bubble';
 import type { Lang } from '@catchphrase/card-schema';
 import type { Deck } from '../js/library-types';
 import type { AppHost, AppTransitions } from '../js/app-types';
 
+export type NavTab = 'phrasebooks' | 'languages';
 type NavItem = {kind:'recent';deck:Deck;subtitle:string}
   | {kind:'lang';lang:Lang;flag:string;name:string;subtitle:string};
-export interface NavSlice {items:NavItem[];reloadAt:number}
+export interface NavSlice {items:NavItem[];tab:NavTab;reloadAt:number}
 
 const cardCount = (count:number):string => `${count} saved card${count===1?'':'s'}`;
+const starredCardCount = (count:number):string => `${count} starred card${count===1?'':'s'}`;
 
-function renderCreateCell():string {
-  return '<button type="button" class="nav-create-cell" data-action="nav/open-new-phrasebook"><span>Create<br>phrasebook</span></button>';
+function isNavTab(value:string|undefined):value is NavTab {
+  return value === 'phrasebooks' || value === 'languages';
 }
 function renderBooks(items:NavItem[]):string {
-  const books = items.filter(item=>item.kind==='recent');
-  return books.map((item,index)=>`${renderBook(item)}${index===0?renderCreateCell():''}`).join('') || renderCreateCell();
+  return items.filter(item=>item.kind==='recent').map(item=>renderBook(item)).join('');
 }
 function renderLanguages(items:NavItem[]):string {
   return items.filter(item=>item.kind==='lang').map(item=>renderLanguage(item)).join('');
@@ -42,9 +44,9 @@ async function loadNavItems():Promise<NavItem[]> {
 
 export async function loadLangBrowse(lang:Lang):Promise<{title:string;groupsHtml:string}> {
   const decks = (await getDecks(lang)).sort((a,b)=>a.name.localeCompare(b.name));
-  const saved = await getCardsByLang(lang);
-  const rows = saved.length ? [renderPhrasebookRow({
-    title:'All saved cards',subtitle:cardCount(saved.length),chevron:true,
+  const { starredCount } = await getStarredByLang(lang);
+  const rows = (decks.length || starredCount > 0) ? [renderPhrasebookRow({
+    title:'Starred cards',subtitle:starredCardCount(starredCount),chevron:true,
     rowAction:'content/browse-select',rowData:{deckId:`lang:${lang}`},
   })] : [];
   for (const deck of decks) {
@@ -54,33 +56,238 @@ export async function loadLangBrowse(lang:Lang):Promise<{title:string;groupsHtml
   return {title:`${LANG_FLAGS[lang]} ${LANG_NAMES[lang]}`.trim(),groupsHtml:`<div class="deck-picker-lang-group">${rows.join('')}</div>`};
 }
 
-const initialState:NavSlice = {items:[],reloadAt:0};
+function renderNavTitleBubble(idPrefix = 'nav-bubble'):string {
+  return renderSpeechBubble({
+    className: 'nav-title-bubble',
+    idPrefix,
+    topStopColor: '#FCFAE8',
+    bottomStopColor: '#F9F5D2',
+  });
+}
+
+const OVERSCROLL_MAX_TRAVEL = 120;
+const OVERSCROLL_SLOPE = 0.9;
+const OVERSCROLL_PARALLAX = 0.5;
+const OVERSCROLL_AXIS_LOCK_PX = 4;
+const WHEEL_DELTA_SCALE = 0.85;
+const WHEEL_MAX_RAW = 520;
+const WHEEL_SNAP_BACK_MS = 145;
+
+function overscrollRubberBand(raw:number,maxTravel = OVERSCROLL_MAX_TRAVEL):number {
+  if (!raw) return 0;
+  const abs = Math.abs(raw);
+  return Math.sign(raw) * (abs * OVERSCROLL_SLOPE * maxTravel) / (maxTravel + abs * OVERSCROLL_SLOPE);
+}
+
+function prefersReducedMotion():boolean {
+  return typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+function wireEmptyOverscroll(pane:HTMLElement,onRelease?:()=>void):{setEnabled:(enabled:boolean)=>void;dispose:()=>void} {
+  const paperLayer = pane.querySelector<HTMLElement>('.nav-paper-layer');
+  const titleEl = pane.querySelector<HTMLElement>('.nav-title');
+  const welcomeEl = pane.querySelector<HTMLElement>('.nav-welcome');
+  let attached = false;
+  let startX:number|null = null;
+  let startY:number|null = null;
+  let axis:'v'|'h'|null = null;
+  let wheelRawY = 0;
+  let wheelTimer:number|undefined;
+
+  const isActive = ():boolean => pane.dataset.state === 'empty' && !prefersReducedMotion();
+
+  const apply = (fg:number):void => {
+    const bg = fg * OVERSCROLL_PARALLAX;
+    const fgPx = `${fg.toFixed(2)}px`;
+    const bgPx = `${bg.toFixed(2)}px`;
+    if (paperLayer) paperLayer.style.transform = `translate3d(0, ${bgPx}, 0)`;
+    if (titleEl) titleEl.style.transform = `translate3d(-50%, ${fgPx}, 0)`;
+    if (welcomeEl) welcomeEl.style.transform = `translate3d(0, ${fgPx}, 0)`;
+  };
+
+  const clear = ():void => {
+    delete pane.dataset.dragging;
+    if (paperLayer) paperLayer.style.transform = '';
+    if (titleEl) titleEl.style.transform = '';
+    if (welcomeEl) welcomeEl.style.transform = '';
+    onRelease?.();
+  };
+
+  const clearWheelTimer = ():void => {
+    if (wheelTimer !== undefined) {
+      window.clearTimeout(wheelTimer);
+      wheelTimer = undefined;
+    }
+  };
+
+  const cancel = ():void => {
+    clearWheelTimer();
+    const hadState = startX !== null || wheelRawY !== 0 || pane.dataset.dragging !== undefined
+      || Boolean(paperLayer?.style.transform || titleEl?.style.transform || welcomeEl?.style.transform);
+    startX = null;
+    startY = null;
+    axis = null;
+    wheelRawY = 0;
+    if (hadState) clear();
+  };
+
+  const onTouchStart = (event:TouchEvent):void => {
+    if (!isActive() || event.touches.length !== 1) return;
+    const touch = event.touches[0];
+    if (!touch) return;
+    clearWheelTimer();
+    wheelRawY = 0;
+    startX = touch.clientX;
+    startY = touch.clientY;
+    axis = null;
+  };
+
+  const onTouchMove = (event:TouchEvent):void => {
+    if (startX === null || startY === null) return;
+    if (!isActive()) {
+      cancel();
+      return;
+    }
+    const touch = event.touches[0];
+    if (!touch) return;
+    const dx = touch.clientX - startX;
+    const dy = touch.clientY - startY;
+    if (!axis) {
+      if (Math.abs(dx) < OVERSCROLL_AXIS_LOCK_PX && Math.abs(dy) < OVERSCROLL_AXIS_LOCK_PX) return;
+      axis = Math.abs(dx) > Math.abs(dy) ? 'h' : 'v';
+      if (axis === 'v') pane.dataset.dragging = '';
+    }
+    if (axis !== 'v') return;
+    if (event.cancelable) event.preventDefault();
+    apply(overscrollRubberBand(dy));
+  };
+
+  const onTouchEnd = ():void => {
+    if (startX === null) return;
+    const wasVertical = axis === 'v';
+    startX = null;
+    startY = null;
+    axis = null;
+    if (wasVertical) clear();
+  };
+
+  const onWheel = (event:WheelEvent):void => {
+    if (!isActive()) return;
+    if (Math.abs(event.deltaY) <= Math.abs(event.deltaX) || Math.abs(event.deltaY) < 0.5) return;
+    if (event.cancelable) event.preventDefault();
+    pane.dataset.dragging = '';
+    wheelRawY = Math.max(-WHEEL_MAX_RAW,Math.min(WHEEL_MAX_RAW,wheelRawY - event.deltaY * WHEEL_DELTA_SCALE));
+    apply(overscrollRubberBand(wheelRawY));
+    clearWheelTimer();
+    wheelTimer = window.setTimeout(()=>{
+      wheelTimer = undefined;
+      wheelRawY = 0;
+      clear();
+    },WHEEL_SNAP_BACK_MS);
+  };
+
+  // Only keep non-passive touch/wheel listeners attached on the empty landing screen so
+  // populated library scrolling stays 100% compositor-native with zero main-thread blocking.
+  const setEnabled = (enabled:boolean):void => {
+    if (enabled === attached) return;
+    attached = enabled;
+    if (enabled) {
+      pane.addEventListener('touchstart',onTouchStart,{passive:true});
+      pane.addEventListener('touchmove',onTouchMove,{passive:false});
+      pane.addEventListener('touchend',onTouchEnd,{passive:true});
+      pane.addEventListener('touchcancel',onTouchEnd,{passive:true});
+      pane.addEventListener('wheel',onWheel,{passive:false});
+    } else {
+      pane.removeEventListener('touchstart',onTouchStart);
+      pane.removeEventListener('touchmove',onTouchMove);
+      pane.removeEventListener('touchend',onTouchEnd);
+      pane.removeEventListener('touchcancel',onTouchEnd);
+      pane.removeEventListener('wheel',onWheel);
+      cancel();
+    }
+  };
+
+  setEnabled(pane.dataset.state === 'empty');
+
+  return {
+    setEnabled,
+    dispose() {
+      setEnabled(false);
+    },
+  };
+}
+
+const NAV_BACKGROUND_URL = '/textbook/home-frogs.png';
+type NavVisualState = 'empty' | 'populated';
+const NAV_HEADER_COLLAPSE_PX = 150;
+const NAV_HEADER_EXPAND_PX = 110;
+const NAV_HEADER_FADE_SPAN = 120;
+
+const decodedBackgrounds = new Set<string>();
+
+/** Clears the in-memory decoded background cache (used by tests). */
+export function resetNavBackgroundCache(): void {
+  decodedBackgrounds.clear();
+}
+
+function resolveNavTab(current:NavTab,items:NavItem[]):NavTab {
+  const hasBooks = items.some(item=>item.kind==='recent');
+  const hasLangs = items.some(item=>item.kind==='lang');
+  if (current==='phrasebooks' && !hasBooks && hasLangs) return 'languages';
+  if (current==='languages' && !hasLangs && hasBooks) return 'phrasebooks';
+  return current;
+}
+
+const initialState:NavSlice = {items:[],tab:'phrasebooks',reloadAt:0};
 const navPane = {
   namespace:'nav' as const,
   initialState,
   transitions:{
     'nav/reload':slice=>({...slice,reloadAt:slice.reloadAt+1}),
-    'nav/refresh':(slice,{items})=>({...slice,items}),
+    'nav/refresh':(slice,{items})=>({...slice,items,tab:resolveNavTab(slice.tab,items)}),
+    'nav/set-tab':(slice,{tab})=>slice.tab===tab?slice:{...slice,tab},
   } satisfies AppTransitions,
   render(initial:NavSlice):string {
-    return `<div id="nav-pane" class="nav-pane" data-state="${initial.items.length?'populated':'empty'}" data-error="false">
-      <div class="nav-paper" aria-hidden="true"></div>
-      <header class="nav-title"><div class="nav-title-copy"><h1>HatchPhrase</h1><p>Custom phrasebooks<br>for real situations</p></div></header>
+    const state:NavVisualState = initial.items.length?'populated':'empty';
+    const tab = resolveNavTab(initial.tab,initial.items);
+    const bgLoaded = decodedBackgrounds.has(NAV_BACKGROUND_URL);
+    return `<div id="nav-pane" class="nav-pane" data-state="${state}" data-nav-tab="${tab}" data-bg-loaded="${bgLoaded?'true':'false'}" data-error="false">
+      <div class="nav-paper" aria-hidden="true"><div class="nav-paper-layer"></div></div>
+      <header class="nav-title">${renderNavTitleBubble('nav-bubble')}<div class="nav-title-copy"><h1>HatchPhrase</h1><p>Custom phrasebooks<br>for real situations</p></div></header>
+      <div class="nav-minibar" aria-hidden="true"><span>HatchPhrase</span></div>
       <div class="nav-scroll" data-region="nav-list" tabindex="0" aria-label="Your phrasebook library">
         <div class="nav-error"><p role="alert" data-region="nav-error"></p><button type="button" data-action="nav/retry">Reload library</button></div>
         <div class="nav-welcome">
           <button type="button" class="nav-primary nav-create" data-action="nav/open-new-phrasebook">Create phrasebook</button>
         </div>
         <div class="nav-library">
-          <section class="nav-library-section" aria-labelledby="nav-books-title"><h2 id="nav-books-title">Phrasebooks</h2>
-            <p class="nav-shelf-help">Most recently opened first. Swipe or scroll sideways for every book.</p>
-            <div class="nav-book-shelf" data-region="nav-books" tabindex="0" role="region" aria-label="All phrasebooks, two-row horizontal shelf">${renderBooks(initial.items)}</div>
-          </section>
-          <section class="nav-library-section" aria-labelledby="nav-languages-title"><h2 id="nav-languages-title">Languages</h2>
-            <div class="nav-language-shelf" data-region="nav-languages" tabindex="0" role="region" aria-label="Browse saved cards by language">${renderLanguages(initial.items)}</div>
-          </section>
-          <div class="nav-library-actions"><button type="button" class="nav-primary" data-action="nav/open-new-phrasebook">Create another phrasebook</button></div>
+          <div class="nav-lead">
+            <div class="nav-lead-art" aria-hidden="true"><div class="nav-lead-frogs"></div></div>
+            <div class="nav-lead-bubble">
+              ${renderNavTitleBubble('nav-lead-bubble')}
+              <div class="nav-title-copy"><h1>HatchPhrase</h1><p>Custom phrasebooks<br>for real situations</p></div>
+            </div>
+          </div>
+          <div class="nav-tabs" data-region="nav-tabs" role="tablist" aria-label="Library sections">
+            <button type="button" id="nav-tab-phrasebooks" class="nav-tab" role="tab" data-action="nav/select-tab" data-nav-tab="phrasebooks" aria-selected="${tab==='phrasebooks'}" aria-controls="nav-panel-phrasebooks" tabindex="${tab==='phrasebooks'?'0':'-1'}">Phrasebooks</button>
+            <button type="button" id="nav-tab-languages" class="nav-tab" role="tab" data-action="nav/select-tab" data-nav-tab="languages" aria-selected="${tab==='languages'}" aria-controls="nav-panel-languages" tabindex="${tab==='languages'?'0':'-1'}">Languages</button>
+          </div>
+          <div class="nav-pages">
+            <section id="nav-panel-phrasebooks" class="nav-page" data-nav-page="phrasebooks" role="tabpanel" aria-labelledby="nav-tab-phrasebooks">
+              <div class="nav-book-list" data-region="nav-books">${renderBooks(initial.items)}</div>
+              <p class="nav-page-empty">No phrasebooks yet.</p>
+            </section>
+            <section id="nav-panel-languages" class="nav-page" data-nav-page="languages" role="tabpanel" aria-labelledby="nav-tab-languages">
+              <div class="nav-language-list" data-region="nav-languages">${renderLanguages(initial.items)}</div>
+              <p class="nav-page-empty">No languages yet.</p>
+            </section>
+          </div>
         </div>
+      </div>
+      <div class="nav-library-actions">
+        <button type="button" class="nav-primary nav-create" data-action="nav/open-new-phrasebook">Create phrasebook</button>
       </div>
     </div>`;
   },
@@ -88,33 +295,169 @@ const navPane = {
     const {ui,delegate} = host;
     if (!delegate) throw new Error('Navigation requires a click delegate');
     const pane = rootEl.matches('#nav-pane') ? rootEl : rootEl.querySelector<HTMLElement>('#nav-pane');
+    const scrollEl = rootEl.querySelector<HTMLElement>('[data-region="nav-list"]');
     const books = rootEl.querySelector<HTMLElement>('[data-region="nav-books"]');
     const languages = rootEl.querySelector<HTMLElement>('[data-region="nav-languages"]');
+    const tabsEl = rootEl.querySelector<HTMLElement>('[data-region="nav-tabs"]');
+    const leadEl = rootEl.querySelector<HTMLElement>('.nav-lead');
+    const leadArtEl = rootEl.querySelector<HTMLElement>('.nav-lead-art');
+    const leadBubbleEl = rootEl.querySelector<HTMLElement>('.nav-lead-bubble');
+    const minibarEl = rootEl.querySelector<HTMLElement>('.nav-minibar');
     const errorMessage = rootEl.querySelector<HTMLElement>('[data-region="nav-error"]');
     let disposed = false;
     let inflight = 0;
     let navRequest = 0;
+    let bgRequest = 0;
+    let activeBgImage:HTMLImageElement|null = null;
+    let scrollFrame = 0;
+    let cachedSnapY:number|null = null;
+    const clearActiveBgImage = ():void => {
+      if (!activeBgImage) return;
+      activeBgImage.onload = null;
+      activeBgImage.onerror = null;
+      activeBgImage = null;
+    };
+    const loadBackground = ():void => {
+      if (!pane) return;
+      if (decodedBackgrounds.has(NAV_BACKGROUND_URL)) {
+        ++bgRequest;
+        clearActiveBgImage();
+        setAttrSafe(pane,'bgLoaded','true');
+        return;
+      }
+      if (activeBgImage) return;
+      const token = ++bgRequest;
+      if (typeof Image !== 'function') {
+        setAttrSafe(pane,'bgLoaded','true');
+        return;
+      }
+      const img = new Image();
+      activeBgImage = img;
+      let settled = false;
+      const markReady = (cache:boolean):void => {
+        if (settled) return;
+        settled = true;
+        if (activeBgImage===img) activeBgImage = null;
+        if (cache) decodedBackgrounds.add(NAV_BACKGROUND_URL);
+        if (!disposed && token===bgRequest) setAttrSafe(pane,'bgLoaded','true');
+      };
+      const decodeAndReveal = ():void => {
+        if (typeof img.decode === 'function') {
+          void img.decode().then(()=>markReady(true),()=>markReady(true));
+        } else {
+          markReady(true);
+        }
+      };
+      img.onload = decodeAndReveal;
+      img.onerror = ()=>markReady(false);
+      img.src = NAV_BACKGROUND_URL;
+      if (img.complete && img.naturalWidth > 0) {
+        markReady(true);
+      } else if (!settled) {
+        setAttrSafe(pane,'bgLoaded','false');
+      }
+    };
     const showError = (error:unknown):void => {
       if (disposed) return;
       if (errorMessage) errorMessage.textContent = error instanceof Error ? error.message : String(error);
       pane?.setAttribute('data-error','true');
     };
-    const keyboardShelf = (event:KeyboardEvent):void => {
-      const shelf = event.target;
-      if (!(shelf instanceof HTMLElement) || !shelf.matches('.nav-book-shelf,.nav-language-shelf')) return;
-      if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
-      event.preventDefault();
-      if (event.key==='Home') shelf.scrollLeft = 0;
-      else if (event.key==='End') shelf.scrollLeft = shelf.scrollWidth;
-      else shelf.scrollLeft += (event.key==='ArrowRight'?1:-1)*shelf.clientWidth*0.75;
+    const measureSnapY = ():number => {
+      if (cachedSnapY !== null) return cachedSnapY;
+      const leadHeight = leadEl?.offsetHeight ?? 0;
+      const tabsTop = tabsEl ? (parseFloat(getComputedStyle(tabsEl).top) || 0) : 0;
+      cachedSnapY = Math.max(NAV_HEADER_COLLAPSE_PX, Math.round(leadHeight - tabsTop));
+      return cachedSnapY;
     };
-    rootEl.addEventListener('keydown',keyboardShelf);
+    const updateScrollMotion = ():void => {
+      if (!pane || !scrollEl) return;
+      if (pane.dataset.state !== 'populated') {
+        pane.classList.remove('nav-pane--collapsed');
+        if (leadArtEl) leadArtEl.style.transform = '';
+        if (leadBubbleEl) leadBubbleEl.style.opacity = '';
+        if (minibarEl) minibarEl.style.opacity = '';
+        return;
+      }
+      const y = Math.max(0, scrollEl.scrollTop);
+      const snapY = measureSnapY();
+      const collapsed = pane.classList.contains('nav-pane--collapsed');
+      const collapseAt = Math.min(NAV_HEADER_COLLAPSE_PX, snapY);
+      const expandAt = Math.min(NAV_HEADER_EXPAND_PX, Math.max(0, collapseAt - 40));
+      const nextCollapsed = collapsed ? y >= expandAt : y > collapseAt;
+      if (nextCollapsed !== collapsed) pane.classList.toggle('nav-pane--collapsed', nextCollapsed);
+      if (leadArtEl) {
+        leadArtEl.style.transform = !prefersReducedMotion() && y > 0
+          ? `translate3d(0, ${(y * OVERSCROLL_PARALLAX).toFixed(1)}px, 0)`
+          : '';
+      }
+      const fadeStart = Math.max(0, snapY - NAV_HEADER_FADE_SPAN);
+      const progress = Math.max(0, Math.min(1, (y - fadeStart) / Math.max(1, snapY - fadeStart)));
+      // Fade the speech bubble out completely before bringing in the slim minibar so titles never overlap.
+      const bubbleOpacity = Math.max(0, Math.min(1, 1 - progress / 0.55));
+      const minibarOpacity = Math.max(0, Math.min(1, (progress - 0.5) / 0.5));
+      if (minibarEl) minibarEl.style.opacity = minibarOpacity <= 0 ? '0' : minibarOpacity >= 1 ? '1' : minibarOpacity.toFixed(3);
+      if (leadBubbleEl) {
+        leadBubbleEl.style.opacity = bubbleOpacity <= 0 ? '0' : bubbleOpacity >= 1 ? '1' : bubbleOpacity.toFixed(3);
+      }
+    };
+    const onScroll = ():void => {
+      if (scrollFrame || !pane || pane.dataset.state !== 'populated') return;
+      scrollFrame = requestAnimationFrame(()=>{
+        scrollFrame = 0;
+        if (!disposed) updateScrollMotion();
+      });
+    };
+    const onResize = ():void => {
+      cachedSnapY = null;
+      if (!disposed) updateScrollMotion();
+    };
+    const syncTabs = (tab:NavTab):void => {
+      if (pane) setAttrSafe(pane,'navTab',tab);
+      tabsEl?.querySelectorAll<HTMLButtonElement>('[role="tab"]').forEach(button=>{
+        const selected = button.dataset.navTab === tab;
+        button.setAttribute('aria-selected',String(selected));
+        button.tabIndex = selected ? 0 : -1;
+      });
+    };
+    const keyboardTabs = (event:KeyboardEvent):void => {
+      const target = event.target;
+      if (!(target instanceof HTMLElement) || !tabsEl?.contains(target)) return;
+      const buttons = [...tabsEl.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+      const current = buttons.indexOf(target.closest('[role="tab"]') as HTMLButtonElement);
+      if (current === -1) return;
+      const nextIndex = event.key==='ArrowRight' ? (current+1)%buttons.length
+        : event.key==='ArrowLeft' ? (current-1+buttons.length)%buttons.length
+        : event.key==='Home' ? 0
+        : event.key==='End' ? buttons.length-1
+        : -1;
+      if (nextIndex === -1) return;
+      event.preventDefault();
+      const nextButton = buttons[nextIndex];
+      const nextTab = nextButton?.dataset.navTab;
+      if (isNavTab(nextTab)) {
+        ui.transition('nav/set-tab',{tab:nextTab});
+        nextButton.focus();
+      }
+    };
+    const overscroll = pane ? wireEmptyOverscroll(pane,()=>{
+      if (decodedBackgrounds.has(NAV_BACKGROUND_URL)) setAttrSafe(pane,'bgLoaded','true');
+    }) : null;
+    rootEl.addEventListener('keydown',keyboardTabs);
     rootEl.addEventListener('error',handleBookImageError,true);
+    scrollEl?.addEventListener('scroll',onScroll,{passive:true});
+    window.addEventListener('resize',onResize);
     const unsubItems = ui.subscribe('nav',(next,prev)=>{
+      if (next.tab!==prev.tab) syncTabs(next.tab);
       if (next.items===prev.items) return;
       if (books) setListHTMLSafe(books,renderBooks(next.items));
       if (languages) setListHTMLSafe(languages,renderLanguages(next.items));
-      if (pane) setAttrSafe(pane,'state',next.items.length?'populated':'empty');
+      const nextState:NavVisualState = next.items.length?'populated':'empty';
+      if (pane) setAttrSafe(pane,'state',nextState);
+      syncTabs(next.tab);
+      overscroll?.setEnabled(nextState==='empty');
+      cachedSnapY = null;
+      updateScrollMotion();
+      loadBackground();
     });
     const unsubReload = ui.subscribe('nav',async (next,prev)=>{
       if (next.reloadAt===prev.reloadAt) return;
@@ -129,6 +472,10 @@ const navPane = {
     });
     const unsubShell = ui.subscribe('shell',(next,prev)=>{
       if (next.exposed==='background' && prev.exposed!=='background') ui.transition('nav/reload');
+    });
+    delegate.register('nav/select-tab',(_event,element)=>{
+      const tab = element.dataset.navTab;
+      if (isNavTab(tab)) ui.transition('nav/set-tab',{tab});
     });
     delegate.register('nav/open-deck',async (_event,element)=>{
       const id = element.dataset.deckId;
@@ -154,15 +501,23 @@ const navPane = {
     });
     delegate.register('nav/open-new-phrasebook',()=>{ ++navRequest; ui.transition('action/open',{kind:'creation',payload:{}}); });
     delegate.register('nav/retry',()=>ui.transition('nav/reload'));
+    loadBackground();
+    updateScrollMotion();
     ui.transition('nav/reload');
     return ()=>{
       disposed = true;
       ++inflight;
       ++navRequest;
+      ++bgRequest;
+      if (scrollFrame) cancelAnimationFrame(scrollFrame);
+      clearActiveBgImage();
+      overscroll?.dispose();
       unsubItems();unsubReload();unsubShell();
-      rootEl.removeEventListener('keydown',keyboardShelf);
+      rootEl.removeEventListener('keydown',keyboardTabs);
       rootEl.removeEventListener('error',handleBookImageError,true);
-      for (const action of ['nav/open-deck','nav/browse-lang','nav/open-new-phrasebook','nav/retry']) delegate.unregister(action);
+      scrollEl?.removeEventListener('scroll',onScroll);
+      window.removeEventListener('resize',onResize);
+      for (const action of ['nav/select-tab','nav/open-deck','nav/browse-lang','nav/open-new-phrasebook','nav/retry']) delegate.unregister(action);
     };
   },
 };

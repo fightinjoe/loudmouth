@@ -5,6 +5,7 @@ const { PRICING, callBoundMicros } = require('../pricing');
 const { measureInput } = require('../llms/bounds');
 const { getBackendName, getPhrasebookGenerationBackendName, getPhrasebookGenerationFallbackBackendName, LLM_REGISTRY } = require('../llm-config');
 const { parseContextRequest, CONTEXT_MAX_TOKENS, CONTEXT_TIMEOUT_MS } = require('../context');
+const { parseTopicsRequest, TOPICS_MAX_TOKENS, TOPICS_TIMEOUT_MS } = require('../topics');
 const { parsePhrasebookTitleRequest, PHRASEBOOK_TITLE_MAX_TOKENS, PHRASEBOOK_TITLE_TIMEOUT_MS } = require('../phrasebook-title');
 const { parsePhraseBreakdownRequest, PHRASE_BREAKDOWN_MAX_TOKENS, PHRASE_BREAKDOWN_TIMEOUT_MS } = require('../phrase-breakdown');
 const { parsePhrasebookRequest } = require('../phrasebook/parse');
@@ -12,6 +13,7 @@ const { topicWorkLimits, generationTasks, buildGenerationResponseJsonSchema,
   PHRASEBOOK_GENERATION_MAX_TOKENS, PHRASEBOOK_TRANSLATION_MAX_TOKENS } = require('../phrasebook');
 const { buildPhrasebookGenerationPrompt, buildPhrasebookTranslationPrompt } = require('../phrasebook/prompt');
 const { buildContextPrompt } = require('../context/prompt');
+const { buildTopicsPrompt } = require('../topics/prompt');
 const { buildPhrasebookTitlePrompt } = require('../phrasebook-title/prompt');
 const { buildPhraseBreakdownPrompt } = require('../phrase-breakdown/prompt');
 const { PHRASEBOOK_MAX_TOPICS } = require('../schema');
@@ -20,7 +22,8 @@ const { GENAI_MODEL, GENAI_FLASH_MODEL } = require('../llms/genai');
 const { DEEPSEEK_MODEL, OPENROUTER_GEMINI_MODEL } = require('../llms/openrouter');
 const MODELS = { 'gemini-3.5-flash-lite': GENAI_MODEL, 'openrouter-gemini-3.5-flash-lite': OPENROUTER_GEMINI_MODEL,
   'g-flash': GENAI_FLASH_MODEL, 'deepseek-v4.1-flash': DEEPSEEK_MODEL };
-const PARSERS = { '/context': parseContextRequest, '/phrasebook-title': parsePhrasebookTitleRequest,
+const PARSERS = { '/context': parseContextRequest, '/topics': parseTopicsRequest,
+  '/phrasebook-title': parsePhrasebookTitleRequest,
   '/phrase-breakdown': parsePhraseBreakdownRequest, '/phrasebook': parsePhrasebookRequest };
 
 function parseRouteInput(path, body) {
@@ -92,7 +95,7 @@ function stageMicros({ calls, billableCalls }, price) {
  * The admission reserve is a true upper bound on what the admitted work can be billed:
  *   reserve = ceil(1.25 x sum over billable calls of callBoundMicros(input bytes, output cap)).
  * Each call's input bound is derived from the actual request and the fixed prompt templates:
- * - /context, /phrasebook-title, /phrase-breakdown and /phrasebook English generation build their
+ * - /context, /topics, /phrasebook-title, /phrase-breakdown and /phrasebook English generation build their
  *   prompt from the request alone, so admission builds the same prompt (and reply schema) with the
  *   route's own builder and measures it exactly as `runWithWork` measures the call.
  * - /phrasebook translation also carries the generated English topic and a reply schema that depends
@@ -159,6 +162,7 @@ function buildWorkPlan(path, parsedRequest, {
     }
   } else {
     const routes = { '/context': [10, CONTEXT_MAX_TOKENS, CONTEXT_TIMEOUT_MS, () => buildContextPrompt(parsedRequest)],
+      '/topics': [3, TOPICS_MAX_TOKENS, TOPICS_TIMEOUT_MS, () => buildTopicsPrompt(parsedRequest)],
       '/phrasebook-title': [2, PHRASEBOOK_TITLE_MAX_TOKENS, PHRASEBOOK_TITLE_TIMEOUT_MS, () => buildPhrasebookTitlePrompt(parsedRequest)],
       '/phrase-breakdown': [5, PHRASE_BREAKDOWN_MAX_TOKENS, PHRASE_BREAKDOWN_TIMEOUT_MS, () => buildPhraseBreakdownPrompt(parsedRequest)] };
     const route = routes[path];

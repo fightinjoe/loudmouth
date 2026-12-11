@@ -1,6 +1,7 @@
 const { randomUUID } = require('node:crypto');
 const { handlePhrasebookTitle } = require('./phrasebook-title');
 const { handleContext } = require('./context');
+const { handleTopics } = require('./topics');
 const { handlePhrasebook } = require('./phrasebook');
 const { handlePhraseBreakdown } = require('./phrase-breakdown');
 const { handlePhrasebookImage } = require('./phrasebook-image');
@@ -18,6 +19,7 @@ getBackendName();
 getPhrasebookGenerationBackendName();
 const HANDLERS = {
   '/context': handleContext,
+  '/topics': handleTopics,
   '/phrasebook-title': handlePhrasebookTitle,
   '/phrasebook': handlePhrasebook,
   '/phrase-breakdown': handlePhraseBreakdown,

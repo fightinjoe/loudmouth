@@ -76,6 +76,7 @@ export function openBottomSheet(
     if (visibleFrame !== undefined) cancelAnimationFrame(visibleFrame);
     scrim.removeEventListener("click", close);
     disposeSwipe();
+    disposeViewport();
     onDispose?.();
   }
 
@@ -121,6 +122,7 @@ export function openBottomSheet(
 
   scrim.addEventListener("click", close);
   const disposeSwipe = wireSwipeDownDismiss(panel, close);
+  const disposeViewport = size === "full" ? wireVisualViewportOverlay(panel) : () => {};
 
   openingFrame = requestAnimationFrame(() => {
     openingFrame = undefined;
@@ -137,54 +139,25 @@ export function openBottomSheet(
   return { panel, scrim, close, dispose };
 }
 
-/** Wires swipe-down dismissal from the handle or pane header. */
-function wireSwipeDownDismiss(
+function isScrolledDown(target: Element, boundary: HTMLElement): boolean {
+  let current: Element | null = target;
+  while (current) {
+    if (current.scrollTop > 0) return true;
+    if (current === boundary) break;
+    current = current.parentElement;
+  }
+  return false;
+}
+
+/** Wires swipe-down dismissal from the handle, pane header, or sheet body when scrolled to the top. */
+export function wireSwipeDownDismiss(
   panel: HTMLElement,
   onDismiss: BottomSheetClose,
   threshold = 80,
 ): () => void {
   let startY: number | null = null;
   let startX: number | null = null;
-  let axis: "vertical" | "horizontal" | null = null;
-
-  const onTouchStart = (event: TouchEvent): void => {
-    if (!(event.target instanceof Element)) return;
-    if (!event.target.closest(".sheet-handle, .pane-header")) return;
-    const touch = event.touches.item(0);
-    if (!touch) return;
-
-    startY = touch.clientY;
-    startX = touch.clientX;
-    axis = null;
-    panel.dataset.dragging = "";
-  };
-
-  const onTouchMove = (event: TouchEvent): void => {
-    if (startY === null || startX === null) return;
-    const touch = event.touches.item(0);
-    if (!touch) return;
-
-    const deltaY = touch.clientY - startY;
-    const deltaX = touch.clientX - startX;
-    if (!axis) {
-      if (Math.abs(deltaY) < 4 && Math.abs(deltaX) < 4) return;
-      axis = Math.abs(deltaY) > Math.abs(deltaX) ? "vertical" : "horizontal";
-    }
-    if (axis !== "vertical") return;
-    panel.style.transform = `translateY(${Math.max(0, deltaY)}px)`;
-  };
-
-  const onTouchEnd = (event: TouchEvent): void => {
-    if (startY === null) return;
-    const touch = event.changedTouches.item(0);
-    const deltaY = touch ? touch.clientY - startY : 0;
-    delete panel.dataset.dragging;
-    panel.style.transform = "";
-    if (axis === "vertical" && deltaY >= threshold) onDismiss();
-    startY = null;
-    startX = null;
-    axis = null;
-  };
+  let axis: "dismiss" | "other" | null = null;
 
   const reset = (): void => {
     if (startY === null) return;
@@ -195,8 +168,52 @@ function wireSwipeDownDismiss(
     axis = null;
   };
 
+  const onTouchStart = (event: TouchEvent): void => {
+    if (event.touches.length !== 1) return;
+    const target = event.target instanceof Element
+      ? event.target
+      : event.target instanceof Node
+        ? event.target.parentElement
+        : null;
+    if (!target) return;
+    const alwaysAllow = Boolean(target.closest(".sheet-handle, .pane-header"));
+    if (!alwaysAllow && isScrolledDown(target, panel)) return;
+    const touch = event.touches[0];
+    if (!touch) return;
+
+    startY = touch.clientY;
+    startX = touch.clientX;
+    axis = null;
+  };
+
+  const onTouchMove = (event: TouchEvent): void => {
+    if (startY === null || startX === null) return;
+    const touch = event.touches[0];
+    if (!touch) return;
+
+    const deltaY = touch.clientY - startY;
+    const deltaX = touch.clientX - startX;
+    if (!axis) {
+      if (Math.abs(deltaY) < 4 && Math.abs(deltaX) < 4) return;
+      axis = deltaY > Math.abs(deltaX) ? "dismiss" : "other";
+      if (axis === "dismiss") panel.dataset.dragging = "";
+    }
+    if (axis !== "dismiss") return;
+    if (event.cancelable) event.preventDefault();
+    panel.style.transform = `translateY(${Math.max(0, deltaY)}px)`;
+  };
+
+  const onTouchEnd = (event: TouchEvent): void => {
+    if (startY === null) return;
+    const touch = event.changedTouches[0];
+    const deltaY = touch ? touch.clientY - startY : 0;
+    const shouldDismiss = axis === "dismiss" && deltaY >= threshold;
+    reset();
+    if (shouldDismiss) onDismiss();
+  };
+
   panel.addEventListener("touchstart", onTouchStart, { passive: true });
-  panel.addEventListener("touchmove", onTouchMove, { passive: true });
+  panel.addEventListener("touchmove", onTouchMove, { passive: false });
   panel.addEventListener("touchend", onTouchEnd, { passive: true });
   panel.addEventListener("touchcancel", reset, { passive: true });
   return () => {
@@ -205,5 +222,47 @@ function wireSwipeDownDismiss(
     panel.removeEventListener("touchend", onTouchEnd);
     panel.removeEventListener("touchcancel", reset);
     reset();
+  };
+}
+
+const KEYBOARD_INTRUSION_PX = 80;
+
+/**
+ * Pins full-height sheets to the visual viewport top when a soft keyboard opens
+ * on iOS Safari, keeping the sheet top fixed while offsetting bottom content
+ * above the keyboard via `--keyboard-inset`.
+ */
+function wireVisualViewportOverlay(panel: HTMLElement): () => void {
+  const vv = window.visualViewport;
+  if (!vv) return () => {};
+
+  const clear = (): void => {
+    panel.style.top = "";
+    panel.style.removeProperty("--keyboard-inset");
+  };
+
+  const sync = (): void => {
+    const offsetTop = Math.max(0, Math.round(vv.offsetTop));
+    const heightDelta = Math.round(window.innerHeight - vv.height);
+    if (offsetTop > 0 || heightDelta > KEYBOARD_INTRUSION_PX) {
+      if ((window.scrollY !== 0 || window.scrollX !== 0) && typeof window.scrollTo === "function") {
+        window.scrollTo(0, 0);
+      }
+      const hostHeight = panel.parentElement?.clientHeight || window.innerHeight;
+      const inset = Math.max(0, Math.round(hostHeight - vv.height - vv.offsetTop));
+      panel.style.top = `calc(${offsetTop}px + max(env(safe-area-inset-top, 0px), 44px))`;
+      panel.style.setProperty("--keyboard-inset", `${inset}px`);
+    } else {
+      clear();
+    }
+  };
+
+  vv.addEventListener("resize", sync);
+  vv.addEventListener("scroll", sync);
+  sync();
+  return () => {
+    vv.removeEventListener("resize", sync);
+    vv.removeEventListener("scroll", sync);
+    clear();
   };
 }

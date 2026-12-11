@@ -24,11 +24,13 @@ async function clickTab(tab: TabKey): Promise<void> {
   await waitFor(() => expect(reader).toHaveAttribute('data-active-tab', tab));
   await expect(tabButton(tab)).toHaveAttribute('aria-selected', 'true');
 }
-/** Scrolls a section's heading up to the sticky tab bar, as the reader would. */
+/** Expands a section if needed and scrolls its heading up to the sticky tab bar, as the reader would. */
 async function showSection(tab: TabKey, sectionKey: string): Promise<void> {
   const page = await openTab(tab);
   const reader = await phrasebookPage();
   const section = page.querySelector<HTMLElement>(`.book-group[data-section-key="${sectionKey}"]`)!;
+  const label = section.querySelector<HTMLElement>('.book-group-label')!;
+  while (section.dataset.groupState !== 'expanded') await userEvent.click(label);
   reader.scrollTop += section.getBoundingClientRect().top - reader.querySelector('.book-tabs')!.getBoundingClientRect().bottom;
 }
 
@@ -57,6 +59,10 @@ export const EmptyStarredKeptOpen: Story = {
   play: async () => {
     const page = await openTab('starred');
     for (let star = page.querySelector<HTMLElement>('.card-star'); star; star = page.querySelector<HTMLElement>('.card-star')) {
+      const group = star.closest<HTMLElement>('.book-group');
+      if (group?.dataset.groupState === 'collapsed') {
+        await userEvent.click(group.querySelector<HTMLElement>('.book-group-label')!);
+      }
       const remaining = page.querySelectorAll('.starred-item').length;
       star.focus();
       await userEvent.keyboard('{Enter}');
@@ -79,13 +85,18 @@ export const DuplicateTopicTitles: Story = {
   },
 };
 export const CollapsedSection: Story = {
-  ...scene({}, 'The first word family collapsed from its heading: the chevron turns and its cards hide, while the other sections stay open.'),
+  ...scene({}, 'The first word family starts in peek, expands on tap, and collapses on the next tap: the icon updates and its cards hide.'),
   play: async () => {
     await phrasebookPage();
-    const label = activePage().querySelector<HTMLElement>('.book-group-label')!;
+    const group = activePage().querySelector<HTMLElement>('.book-group')!;
+    const label = group.querySelector<HTMLElement>('.book-group-label')!;
+    await expect(group).toHaveAttribute('data-group-state', 'peek');
     await userEvent.click(label);
+    await expect(group).toHaveAttribute('data-group-state', 'expanded');
+    await userEvent.click(label);
+    await expect(group).toHaveAttribute('data-group-state', 'collapsed');
     await expect(label).toHaveAttribute('aria-expanded', 'false');
-    await expect(label.closest('.book-group')!.querySelector('.card-stack')).not.toBeVisible();
+    await expect(group.querySelector('.card-stack')).not.toBeVisible();
   },
 };
 export const EmptyPhrasebook: Story = {

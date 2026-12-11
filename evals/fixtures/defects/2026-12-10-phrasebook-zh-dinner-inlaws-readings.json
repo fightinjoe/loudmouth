@@ -1,0 +1,523 @@
+{
+  "version": 1,
+  "id": "2026-12-10-phrasebook-zh-dinner-inlaws-readings",
+  "endpoint": "/phrasebook",
+  "capture": "2026-12-11T00-28-45.919Z-phrasebook.json",
+  "capturedAt": "2026-12-11T00:28:45.919Z",
+  "recordedAt": "2026-12-10",
+  "model": "deepseek/deepseek-v4.1-flash + google/gemini-3.5-flash-lite",
+  "reportedBy": "assistant scan",
+  "summary": "Chinese translation dropped syllables (有点 diǎn, 在哪 nǎ), gave one hanzi a two-syllable word reading (一 yībàn) and annotated each 谢 of 谢谢 as xièxie.",
+  "prompts": {
+    "api/src/phrasebook/prompt.txt": "82aaddfaa954f4f9d28a29d33ecf275ae03654d8ca72a67a42865ff9794b5520",
+    "api/src/phrasebook/translate-prompt.txt": "7cfc02db521b6ca1c1a0f14dbe9e4ab9e0ca5eec114a735b4a90d93892f25f60",
+    "api/src/phrasebook/reading-rules-zh.txt": "6a4ed53b7a3ca232924f215c1a2f186ab6683e4f9b754bdb4340988ad4c0b3d4",
+    "api/src/phrasebook/reading-rules-ja.txt": "f83bfc43497fbfdd13bf900ff42e99ad568b25ba4e04b1a2292deea5032d6b2c"
+  },
+  "request": {
+    "seed": "Having dinner with the inlaws",
+    "language": "zh",
+    "ability": "none",
+    "answers": {
+      "Where are you having dinner?": "At their home",
+      "What is the occasion?": "Regular family gathering"
+    },
+    "checklist": [
+      "Greet the family members",
+      "Offer to help out",
+      "Compliment the food",
+      "Talk about work and life",
+      "Politely decline more food",
+      "Thank them and say goodbye"
+    ]
+  },
+  "defects": [
+    {
+      "category": "reading-mismatch",
+      "location": "response",
+      "pointer": "/groups/0/exampleConversation/1/card",
+      "received": {
+        "type": "phrase",
+        "lang": "zh",
+        "text": "好的。我有点紧张。",
+        "translation": "Okay. I'm a little nervous.",
+        "reading": [
+          [
+            "好",
+            "hǎo"
+          ],
+          [
+            "的",
+            "de"
+          ],
+          [
+            "。",
+            null
+          ],
+          [
+            "我",
+            "wǒ"
+          ],
+          [
+            "有点",
+            "diǎn"
+          ],
+          [
+            "紧",
+            "jǐn"
+          ],
+          [
+            "张",
+            "zhāng"
+          ],
+          [
+            "。",
+            null
+          ]
+        ]
+      },
+      "detector": "readingSyllableMismatches",
+      "note": "Found by readingSyllableMismatches (api/src/schema/index.ts): a Chinese reading token without one pinyin syllable per Han character."
+    },
+    {
+      "category": "reading-mismatch",
+      "location": "response",
+      "pointer": "/groups/3/likelyExchanges/2/lines/0/responses/0/card",
+      "received": {
+        "type": "phrase",
+        "lang": "zh",
+        "text": "你周末一般做什么？",
+        "translation": "What do you do on weekends?",
+        "reading": [
+          [
+            "你",
+            "nǐ"
+          ],
+          [
+            "周",
+            "zhōu"
+          ],
+          [
+            "末",
+            "mò"
+          ],
+          [
+            "一",
+            "yībàn"
+          ],
+          [
+            "般",
+            "bān"
+          ],
+          [
+            "做",
+            "zuò"
+          ],
+          [
+            "什",
+            "shén"
+          ],
+          [
+            "么",
+            "me"
+          ],
+          [
+            "？",
+            null
+          ]
+        ]
+      },
+      "detector": "readingSyllableMismatches",
+      "note": "Found by readingSyllableMismatches (api/src/schema/index.ts): a Chinese reading token without one pinyin syllable per Han character."
+    },
+    {
+      "category": "reading-mismatch",
+      "location": "response",
+      "pointer": "/groups/3/exampleConversation/4/card",
+      "received": {
+        "type": "phrase",
+        "lang": "zh",
+        "text": "你现在住在哪儿？",
+        "translation": "And where do you live now?",
+        "reading": [
+          [
+            "你",
+            "nǐ"
+          ],
+          [
+            "现",
+            "xiàn"
+          ],
+          [
+            "在",
+            "zài"
+          ],
+          [
+            "住",
+            "zhù"
+          ],
+          [
+            "在哪",
+            "nǎ"
+          ],
+          [
+            "儿",
+            "ér"
+          ],
+          [
+            "？",
+            null
+          ]
+        ]
+      },
+      "detector": "readingSyllableMismatches",
+      "note": "Found by readingSyllableMismatches (api/src/schema/index.ts): a Chinese reading token without one pinyin syllable per Han character."
+    },
+    {
+      "category": "reading-mismatch",
+      "location": "response",
+      "pointer": "/groups/4/likelyExchanges/0/lines/1/responses/0/card",
+      "received": {
+        "type": "phrase",
+        "lang": "zh",
+        "text": "谢谢，可是我已经饱了。",
+        "translation": "Thanks, but I'm very full.",
+        "reading": [
+          [
+            "谢",
+            "xièxie"
+          ],
+          [
+            "谢",
+            "xièxie"
+          ],
+          [
+            "，",
+            null
+          ],
+          [
+            "可",
+            "kě"
+          ],
+          [
+            "是",
+            "shì"
+          ],
+          [
+            "我",
+            "wǒ"
+          ],
+          [
+            "已",
+            "yǐ"
+          ],
+          [
+            "经",
+            "jīng"
+          ],
+          [
+            "饱",
+            "bǎo"
+          ],
+          [
+            "了",
+            "le"
+          ],
+          [
+            "。",
+            null
+          ]
+        ]
+      },
+      "detector": "readingSyllableMismatches",
+      "note": "Found by readingSyllableMismatches (api/src/schema/index.ts): a Chinese reading token without one pinyin syllable per Han character."
+    },
+    {
+      "category": "reading-mismatch",
+      "location": "response",
+      "pointer": "/groups/4/likelyExchanges/2/lines/1/responses/0/card",
+      "received": {
+        "type": "phrase",
+        "lang": "zh",
+        "text": "我不用了，谢谢。",
+        "translation": "No more for me, thank you.",
+        "reading": [
+          [
+            "我",
+            "wǒ"
+          ],
+          [
+            "不",
+            "bù"
+          ],
+          [
+            "用",
+            "yòng"
+          ],
+          [
+            "了",
+            "le"
+          ],
+          [
+            "，",
+            null
+          ],
+          [
+            "谢",
+            "xièxie"
+          ],
+          [
+            "谢",
+            "xièxie"
+          ],
+          [
+            "。",
+            null
+          ]
+        ]
+      },
+      "detector": "readingSyllableMismatches",
+      "note": "Found by readingSyllableMismatches (api/src/schema/index.ts): a Chinese reading token without one pinyin syllable per Han character."
+    },
+    {
+      "category": "reading-mismatch",
+      "location": "response",
+      "pointer": "/groups/4/exampleConversation/1/card",
+      "received": {
+        "type": "phrase",
+        "lang": "zh",
+        "text": "谢谢，但我已经很饱了。",
+        "translation": "Thanks, but I'm very full.",
+        "reading": [
+          [
+            "谢",
+            "xièxie"
+          ],
+          [
+            "谢",
+            "xièxie"
+          ],
+          [
+            "，",
+            null
+          ],
+          [
+            "但",
+            "dàn"
+          ],
+          [
+            "我",
+            "wǒ"
+          ],
+          [
+            "已",
+            "yǐ"
+          ],
+          [
+            "经",
+            "jīng"
+          ],
+          [
+            "很",
+            "hěn"
+          ],
+          [
+            "饱",
+            "bǎo"
+          ],
+          [
+            "了",
+            "le"
+          ],
+          [
+            "。",
+            null
+          ]
+        ]
+      },
+      "detector": "readingSyllableMismatches",
+      "note": "Found by readingSyllableMismatches (api/src/schema/index.ts): a Chinese reading token without one pinyin syllable per Han character."
+    },
+    {
+      "category": "reading-mismatch",
+      "location": "response",
+      "pointer": "/groups/4/exampleConversation/3/card",
+      "received": {
+        "type": "phrase",
+        "lang": "zh",
+        "text": "不用了，谢谢。我留着肚子吃水果。",
+        "translation": "No, thank you. I'll save room for the fruit.",
+        "reading": [
+          [
+            "不",
+            "bù"
+          ],
+          [
+            "用",
+            "yòng"
+          ],
+          [
+            "了",
+            "le"
+          ],
+          [
+            "，",
+            null
+          ],
+          [
+            "谢",
+            "xièxie"
+          ],
+          [
+            "谢",
+            "xièxie"
+          ],
+          [
+            "。",
+            null
+          ],
+          [
+            "我",
+            "wǒ"
+          ],
+          [
+            "留",
+            "liú"
+          ],
+          [
+            "着",
+            "zhe"
+          ],
+          [
+            "肚",
+            "dù"
+          ],
+          [
+            "子",
+            "zi"
+          ],
+          [
+            "吃",
+            "chī"
+          ],
+          [
+            "水",
+            "shuǐ"
+          ],
+          [
+            "果",
+            "guǒ"
+          ],
+          [
+            "。",
+            null
+          ]
+        ]
+      },
+      "detector": "readingSyllableMismatches",
+      "note": "Found by readingSyllableMismatches (api/src/schema/index.ts): a Chinese reading token without one pinyin syllable per Han character."
+    },
+    {
+      "category": "reading-mismatch",
+      "location": "response",
+      "pointer": "/groups/4/exampleConversation/5/card",
+      "received": {
+        "type": "phrase",
+        "lang": "zh",
+        "text": "我真的吃不下了，谢谢。",
+        "translation": "No more for me, thank you.",
+        "reading": [
+          [
+            "我",
+            "wǒ"
+          ],
+          [
+            "真",
+            "zhēn"
+          ],
+          [
+            "的",
+            "de"
+          ],
+          [
+            "吃",
+            "chī"
+          ],
+          [
+            "不",
+            "bù"
+          ],
+          [
+            "下",
+            "xià"
+          ],
+          [
+            "了",
+            "le"
+          ],
+          [
+            "，",
+            null
+          ],
+          [
+            "谢",
+            "xièxie"
+          ],
+          [
+            "谢",
+            "xièxie"
+          ],
+          [
+            "。",
+            null
+          ]
+        ]
+      },
+      "detector": "readingSyllableMismatches",
+      "note": "Found by readingSyllableMismatches (api/src/schema/index.ts): a Chinese reading token without one pinyin syllable per Han character."
+    },
+    {
+      "category": "reading-mismatch",
+      "location": "response",
+      "pointer": "/groups/4/exampleConversation/7/card",
+      "received": {
+        "type": "phrase",
+        "lang": "zh",
+        "text": "好的，谢谢您。",
+        "translation": "Okay, thank you.",
+        "reading": [
+          [
+            "好",
+            "hǎo"
+          ],
+          [
+            "的",
+            "de"
+          ],
+          [
+            "，",
+            null
+          ],
+          [
+            "谢",
+            "xièxie"
+          ],
+          [
+            "谢",
+            "xièxie"
+          ],
+          [
+            "您",
+            "nín"
+          ],
+          [
+            "。",
+            null
+          ]
+        ]
+      },
+      "detector": "readingSyllableMismatches",
+      "note": "Found by readingSyllableMismatches (api/src/schema/index.ts): a Chinese reading token without one pinyin syllable per Han character."
+    }
+  ]
+}

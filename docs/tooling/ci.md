@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: GitHub Actions CI — the docs check, web-app CI and API CI workflows, what each trigger and step does and why, shared conventions, and what CI does not cover.
 sources: [.github/workflows/web-app-ci.yml, .github/workflows/api-ci.yml, .github/workflows/docs-check.yml, web/app/playwright.config.js, web/app/playwright.storybook.config.js, scripts/check-docs.mjs, api/src/package.json, api/firebase.json]
-verified: 2026-12-09
+verified: 2026-12-10
 ---
 
 # Continuous integration
@@ -71,6 +71,7 @@ One job, working in `api/src`.
 | Path | Why it triggers |
 |---|---|
 | `api/**` | The API code and its tests in `api/src`, the operator scripts in `api/scripts` and the local protection in `api/dev` that the tests load, and the emulator configuration (`api/firebase.json`, `api/firestore.rules`) |
+| `evals/fixtures/defects/**` | The [defect collection](../evals/defects.md), which `api/src/test/defect-collection.test.js` checks against the deterministic detectors |
 | `.nvmrc` | Changes the Node version the job runs on |
 | `.github/workflows/api-ci.yml` | A change to the workflow is tested by running it |
 
