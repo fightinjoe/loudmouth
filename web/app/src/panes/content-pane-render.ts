@@ -50,8 +50,41 @@ export interface SectionRenderOptions {
   readOnly?: boolean;
 }
 
-function renderStarredRow(entry: LibraryEntry, { readingDisplay, topics }: SectionRenderOptions): string {
-  return `<div class="starred-item" data-entry-key="${escapeHTML(entry.key)}">
+export const PEEK_CARD_LIMIT = 2;
+
+export function sectionCardCount(section: TabSection): number {
+  return section.kind === "exchange"
+    ? section.turns.reduce((sum, turn) => sum + turn.length, 0)
+    : section.entries.length;
+}
+
+/** Footer label shown in peek state when a section has more cards than PEEK_CARD_LIMIT. */
+export function peekMoreLabel(section: TabSection, tab: TabKey): string {
+  const remaining = sectionCardCount(section) - PEEK_CARD_LIMIT;
+  if (remaining <= 0) return "";
+  let singular: string;
+  let plural: string;
+  if (section.kind === "exchange") {
+    singular = "exchange";
+    plural = "exchanges";
+  } else if (section.kind === "conversation") {
+    singular = "line";
+    plural = "lines";
+  } else if (section.key === "chunks") {
+    singular = "chunk";
+    plural = "chunks";
+  } else if (section.key === "starred:words" || tab === "words") {
+    singular = "word";
+    plural = "words";
+  } else {
+    singular = "phrase";
+    plural = "phrases";
+  }
+  return `+ ${remaining} more ${remaining === 1 ? singular : plural}`;
+}
+
+function renderStarredRow(entry: LibraryEntry, { readingDisplay, topics }: SectionRenderOptions, peekOverflow = false): string {
+  return `<div class="starred-item" data-entry-key="${escapeHTML(entry.key)}"${peekOverflow ? " data-peek-overflow" : ""}>
     <p class="starred-context">${escapeHTML(entryContextLabel(entry, topics))}</p>
     ${renderCardRow(entry, readingDisplay, { conversation: false })}
     <button type="button" class="starred-in-context" data-action="content/open-in-context" data-entry-key="${escapeHTML(entry.key)}">In context ›</button>
@@ -62,26 +95,35 @@ function renderStarredRow(entry: LibraryEntry, { readingDisplay, topics }: Secti
 export function renderSectionCards(section: TabSection, tab: TabKey, options: SectionRenderOptions): string {
   const rowEntry = (entry: LibraryEntry): LibraryEntry =>
     options.readOnly ? { ...entry, membership: undefined } : entry;
-  const rows = (entries: readonly LibraryEntry[], conversation: boolean, separators = false): string =>
-    entries.map((entry, index) => renderCardRow(rowEntry(entry), options.readingDisplay, {
-      conversation, optionSeparator: separators && index > 0,
-    })).join("");
   if (section.kind === "exchange") {
     const reorderable = !options.readOnly && tab !== "starred";
+    let cardIndex = 0;
     return section.turns.map((turn) => {
+      const turnOverflow = cardIndex >= PEEK_CARD_LIMIT;
       const speaker = turn[0].occurrence?.speaker ?? "you";
       const turnIndex = turn[0].occurrence!.turnIndex!;
       const label = `${speaker === "you" ? "You" : "Partner"}${turn.length > 1 ? `, ${turn.length} alternatives` : ""}`;
       const reorderAttr = reorderable
         ? ` data-reorder-region="exchange:${escapeHTML(section.exchangeId)}:${turnIndex}"`
         : "";
-      return `<div class="card-turn" data-speaker="${speaker}" role="group" aria-label="${label}"${reorderAttr}>${rows(turn, true, true)}</div>`;
+      const overflowAttr = turnOverflow ? " data-peek-overflow" : "";
+      const rowsHtml = turn.map((entry, index) => {
+        const peekOverflow = cardIndex >= PEEK_CARD_LIMIT;
+        cardIndex += 1;
+        return renderCardRow(rowEntry(entry), options.readingDisplay, {
+          conversation: true, optionSeparator: index > 0, peekOverflow,
+        });
+      }).join("");
+      return `<div class="card-turn" data-speaker="${speaker}" role="group" aria-label="${label}"${reorderAttr}${overflowAttr}>${rowsHtml}</div>`;
     }).join("");
   }
   if (tab === "starred" && section.kind === "list") {
-    return section.entries.map((entry) => renderStarredRow(entry, options)).join("");
+    return section.entries.map((entry, index) => renderStarredRow(entry, options, index >= PEEK_CARD_LIMIT)).join("");
   }
-  return rows(section.entries, section.kind === "conversation");
+  return section.entries.map((entry, index) => renderCardRow(rowEntry(entry), options.readingDisplay, {
+    conversation: section.kind === "conversation",
+    peekOverflow: index >= PEEK_CARD_LIMIT,
+  })).join("");
 }
 
 export type GroupState = "collapsed" | "peek" | "expanded";
@@ -137,7 +179,10 @@ export function renderSection(
     ? ` data-reorder-region="${escapeHTML(section.region)}"`
     : "";
   const starredList = tab === "starred" && section.kind === "list";
-  return `<section class="book-group" data-section-key="${key}" data-group-state="${state}">
+  const moreLabel = peekMoreLabel(section, tab);
+  const hasMore = moreLabel !== "";
+  const moreAria = hasMore ? `${moreLabel} in ${section.title}` : `Show all in ${section.title}`;
+  return `<section class="book-group" data-section-key="${key}" data-group-state="${state}"${hasMore ? " data-peek-more" : ""}>
     <div class="book-group-heading">
       <h2 class="book-group-title"><button type="button" class="book-group-label" data-action="content/toggle-section"
         aria-expanded="${state !== "collapsed"}" aria-controls="${cardsId}" aria-label="${escapeHTML(groupLabelAria(section.title, state))}"><span data-region="section-title">${title}</span>${icon("chevron-down", { className: "book-group-icon book-group-chevron" })}</button></h2>
@@ -145,7 +190,7 @@ export function renderSection(
     </div>
     <div class="book-group-body">
       <div class="card-stack${starredList ? " card-stack--starred" : ""}" id="${cardsId}" data-region="section-cards"${region}>${renderSectionCards(section, tab, options)}</div>
-      <button type="button" class="book-group-fade" data-action="content/expand-section" aria-label="Show all in ${title}"></button>
+      <button type="button" class="book-group-more" data-action="content/expand-section" aria-label="${escapeHTML(moreAria)}">${escapeHTML(moreLabel)}</button>
     </div>
   </section>`;
 }
@@ -201,11 +246,13 @@ export function renderDeckBody(deck: ContentDeck | null, entries: readonly Libra
   };
   const color = phrasebookColor(deck);
   return `${title}
-    <div class="phrasebook-reader" data-region="textbook-reader" data-active-tab="${active}" data-phrasebook-color="${color}" aria-label="${escapeHTML(deck.name)}">
+    <div class="phrasebook-reader" data-region="textbook-reader" data-header-state="expanded" data-active-tab="${active}" data-phrasebook-color="${color}" aria-label="${escapeHTML(deck.name)}">
       ${renderLead(deck)}
-      <div class="book-tabs" role="tablist" aria-label="Phrasebook categories" data-region="deck-tabs">${renderTabs(tabs, active)}</div>
-      <div class="phrasebook-star-status" data-region="starred-status" role="status" aria-live="polite" aria-atomic="true"></div>
-      <div class="book-pages" data-region="deck-pages">${tabs.map((tab) => renderPage(tab, options)).join("")}</div>
+      <div class="phrasebook-sheet" data-region="phrasebook-sheet">
+        <div class="book-tabs" role="tablist" aria-label="Phrasebook categories" data-region="deck-tabs">${renderTabs(tabs, active)}</div>
+        <div class="phrasebook-star-status" data-region="starred-status" role="status" aria-live="polite" aria-atomic="true"></div>
+        <div class="book-pages" data-region="deck-pages">${tabs.map((tab) => renderPage(tab, options)).join("")}</div>
+      </div>
     </div>
     ${error}`;
 }

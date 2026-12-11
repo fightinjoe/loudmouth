@@ -1,7 +1,7 @@
 import { createUIState, createHost, setAttrSafe } from '../js/uiState';
 import type { UIState } from '../js/uiState';
 import { createDelegate } from '../js/delegate';
-import { getLastDeckId, setLastDeckId } from '../js/preferences';
+import { getLastDeckId, getSessionState, saveSessionState, setLastDeckId } from '../js/preferences';
 import type { AppSlices, AppPayloads, AppTransitions } from '../js/app-types';
 import navPane from './nav-pane';
 import contentPane from './content-pane';
@@ -27,8 +27,14 @@ const mounts = new WeakMap<HTMLElement, AppMount>();
 /** Mounts one owned application tree without installing routing or debug hooks. */
 export function mountApp(appEl: HTMLElement, params: Record<string,string> = {}): AppMount {
   mounts.get(appEl)?.dispose();
+  const explicitDeckId = Boolean(params.id);
+  const savedSession = explicitDeckId ? null : getSessionState();
   const initialDeckId = params.id || getLastDeckId();
-  const initialShell = initialDeckId ? 'foreground' : 'background';
+  const initialShell = initialDeckId ? (savedSession?.shell ?? 'foreground') : 'background';
+  const restoredTab = initialDeckId && savedSession?.reading?.deckId === initialDeckId
+    ? savedSession.reading.tab
+    : contentPane.initialState.tab;
+  const restoredNavTab = savedSession?.navTab ?? navPane.initialState.tab;
   appEl.dataset.shell = initialShell;
   appEl.dataset.actionState = 'closed';
   appEl.innerHTML = `
@@ -43,8 +49,8 @@ export function mountApp(appEl: HTMLElement, params: Record<string,string> = {})
   const ownedNodes = [...appEl.childNodes];
   const ui = createUIState<AppSlices,AppPayloads>({
     shell: {exposed:initialShell},
-    nav: navPane.initialState,
-    content: contentPane.initialState,
+    nav: {...navPane.initialState, tab: restoredNavTab},
+    content: {...contentPane.initialState, tab: restoredTab},
     action: actionPane.initialState,
     details: detailsPane.initialState,
   });
@@ -53,7 +59,10 @@ export function mountApp(appEl: HTMLElement, params: Record<string,string> = {})
   ui.registerTransitions(contentPane.transitions);
   ui.registerTransitions(actionPane.transitions);
   ui.registerTransitions(detailsPane.transitions);
-  const unsubscribeShell = ui.subscribe('shell', next => setAttrSafe(appEl, 'shell', next.exposed));
+  const unsubscribeShell = ui.subscribe('shell', (next, prev) => {
+    setAttrSafe(appEl, 'shell', next.exposed);
+    if (next.exposed !== prev.exposed) saveSessionState({ shell: next.exposed });
+  });
   const unsubscribeContent = ui.subscribe('content', (next,prev) => {
     if (next.deckId !== prev.deckId) setLastDeckId(next.deckId);
     if (!next.deckId && prev.deckId && !next.browse && ui.get('shell').exposed !== 'background') {

@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: Normative v2 common card/exchange/breakdown contract and v4 four-section phrasebook wire shapes, validation and identity rules.
 sources: [api/src/schema/index.ts]
-verified: 2026-12-10
+verified: 2026-12-11
 ---
 
 # Card schema

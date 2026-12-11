@@ -138,7 +138,9 @@ export const TabNavigation: Story = {
       const label = group.querySelector<HTMLElement>('.book-group-label')!;
       await userEvent.click(label);
     }
-    reader.scrollTop = reader.scrollHeight;
+    const pages = element('[data-region="deck-pages"]');
+    pages.scrollTop = 260;
+    pages.dispatchEvent(new Event('scroll'));
     await frames(2);
     const pageTop = () => activePage().getBoundingClientRect().top - tabs.getBoundingClientRect().bottom;
     await expect(pageTop()).toBeLessThan(-1);
@@ -146,8 +148,8 @@ export const TabNavigation: Story = {
     await shows('phrases');
     await expect(Math.abs(pageTop())).toBeLessThanOrEqual(1);
     await expect(tabs.getBoundingClientRect().top).toBeGreaterThanOrEqual(reader.getBoundingClientRect().top);
-    await expect(reader.scrollTop).toBeGreaterThan(0);
-
+    await expect(reader).toHaveAttribute('data-header-state', 'collapsed');
+    await expect(pages.scrollTop).toBe(0);
     tabButton('phrases').focus();
     for (const [key, tab] of [['{ArrowRight}', 'exchanges'], ['{End}', 'conversation'], ['{ArrowRight}', 'words'], ['{ArrowLeft}', 'conversation'], ['{Home}', 'words']] as const) {
       await userEvent.keyboard(key);
@@ -161,23 +163,33 @@ export const TabNavigation: Story = {
 export const HeaderCollapse: Story = {
   ...appStory({ library: 'single', initial: 'textbook' }),
   globals: { viewport: { value: 'mobile', isRotated: false } },
-  parameters: { docs: { description: { story: 'Scrolling the page past 150px swaps the title bubble for the slim title bar; it expands again only below 110px, so scrolling within that band never flickers.' } } },
+  parameters: { docs: { description: { story: 'Pulling up against the expanded hero resists immediately and rebounds below the 56px detent; pulling past 56px pops mid-gesture into the slim title bar with 0px residual card scroll, and pulling down from the top of the card list pops back to the artwork.' } } },
   play: async () => {
     const reader = await phrasebookPage();
+    const pages = element('[data-region="deck-pages"]');
     const body = element('[data-region="content-body"]');
-    const settle = async (top: number) => { reader.scrollTop = top; await frames(3); };
-    await expect(reader.scrollHeight - reader.clientHeight).toBeGreaterThan(200);
-    await settle(140);
+    // Light tug below 56px rebounds to expanded.
+    touch(pages, 'touchstart', 180, 520);
+    touch(pages, 'touchmove', 180, 488);
+    touch(pages, 'touchend', 180, 488);
+    await waitFor(() => expect(reader).toHaveAttribute('data-header-state', 'expanded'));
     await expect(body).not.toHaveClass(COLLAPSED);
-    reader.scrollTop = 170;
-    await waitFor(() => expect(body).toHaveClass(COLLAPSED));
-    await settle(120);
+
+    // Pull past 56px pops cleanly to collapsed with 0px residual card scroll.
+    touch(pages, 'touchstart', 180, 520);
+    touch(pages, 'touchmove', 180, 420);
+    touch(pages, 'touchend', 180, 420);
+    await waitFor(() => expect(reader).toHaveAttribute('data-header-state', 'collapsed'));
     await expect(body).toHaveClass(COLLAPSED);
-    reader.scrollTop = 90;
-    await waitFor(() => expect(body).not.toHaveClass(COLLAPSED));
-    await settle(140);
+    await expect(pages.scrollTop).toBe(0);
+
+    // Pull down past 56px from top of cards pops back to expanded.
+    touch(pages, 'touchstart', 180, 240);
+    touch(pages, 'touchmove', 180, 340);
+    touch(pages, 'touchend', 180, 340);
+    await waitFor(() => expect(reader).toHaveAttribute('data-header-state', 'expanded'));
     await expect(body).not.toHaveClass(COLLAPSED);
-    logScenarioEvent('Title collapses past 150px and expands below 110px');
+    logScenarioEvent('Detent resists light tugs, pops cleanly to collapsed with 0px residual scroll, and expands from top');
   },
 };
 

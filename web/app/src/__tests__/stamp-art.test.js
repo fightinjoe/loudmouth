@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { ARTWORK_PALETTE } from "@catchphrase/card-schema";
+import { ARTWORK_PALETTE, STAMP_PALETTE, STAMP_PALETTE_COLORS } from "@catchphrase/card-schema";
 import {
   STAMP_DISPLAY_HEIGHT,
   STAMP_ROW_STAGGER,
   renderStampEmblem,
   renderStampTile,
+  stampBaseOklch,
   stampCellJitter,
+  stampInks,
 } from "../components/stamp-art";
 import { renderBook } from "../components/book";
 import { STAMP_ARTWORK } from "../stories/support/stamp-artwork";
@@ -100,14 +102,29 @@ describe("stamp lattice tile", () => {
     }
   });
 
-  it("inks each base with the palette colour shifted by the stamp's tint, and accents only where the layout has them", () => {
+  it("inks each base with print-ink lightness depth, hue swing, and gamut fit, and accents only where the layout has them", () => {
     const host = mount(renderStampTile({ ...art, color: "purple" }));
-    const { base, accent } = ARTWORK_PALETTE.purple;
+    const { accent } = ARTWORK_PALETTE.purple;
+    const baseLightnesses = [];
     stamps.forEach((stamp, index) => {
       const inks = [...host.querySelector(`g[id$="-s${index}"]`).querySelectorAll("rect")].map((rect) => rect.getAttribute("style"));
-      expect(inks[0]).toBe(`fill:oklch(${(base.l + stamp.tint.lightness).toFixed(4)} ${base.c.toFixed(4)} ${(base.h + stamp.tint.hue).toFixed(2)})`);
+      const expected = stampInks("purple", stamp);
+      expect(inks[0]).toBe(`fill:${expected.base}`);
       expect(inks.slice(1)).toEqual(stamp.accent ? [`fill:oklch(${accent.l.toFixed(4)} ${accent.c.toFixed(4)} ${accent.h.toFixed(2)})`] : []);
+      baseLightnesses.push(stampBaseOklch("purple", stamp).l);
     });
+    // Expanded lightness spread creates clear separation between airy and anchor stamps (> 0.15 across the sheet).
+    expect(Math.max(...baseLightnesses) - Math.min(...baseLightnesses)).toBeGreaterThan(0.15);
+  });
+
+  it("supports every Expanded (9) editorial palette color with valid sRGB-fitted OKLCH inks", () => {
+    for (const color of STAMP_PALETTE_COLORS) {
+      const host = mount(renderStampTile({ ...art, color }));
+      const { accent } = STAMP_PALETTE[color];
+      const inks = [...host.querySelector('g[id$="-s1"]').querySelectorAll("rect")].map((rect) => rect.getAttribute("style"));
+      expect(inks[0]).toMatch(/^fill:oklch\(0\.\d{4} 0\.\d{4} \d+\.\d{2}\)$/);
+      expect(inks[1]).toBe(`fill:oklch(${accent.l.toFixed(4)} ${accent.c.toFixed(4)} ${accent.h.toFixed(2)})`);
+    }
   });
 
   it("cuts every mask from the one sprite at its slot", () => {

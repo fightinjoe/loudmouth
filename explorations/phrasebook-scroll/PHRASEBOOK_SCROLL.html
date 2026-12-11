@@ -1,0 +1,1568 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Phrasebook initial scroll &amp; detent pop · HatchPhrase exploration</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hepta+Slab:wght@600&amp;family=Inter:ital,wght@1,300&amp;family=JetBrains+Mono:wght@400;500&amp;family=Manrope:wght@400;500;600;700&amp;family=Roboto+Condensed:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light;
+  --page-bg: #f4f5ef;
+  --surface: #ffffff;
+  --surface-alt: #f8f9f5;
+  --ink: #0f182a;
+  --muted: #5a667c;
+  --subtle: #7f8ca4;
+  --border: #d9dfd4;
+  --border-strong: #bfc8b9;
+  --brand: #005989;
+  --brand-blue: #0875c9;
+  --warn: #9a5b13;
+  --ok: #1f6f43;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --heading: "Hepta Slab", Georgia, serif;
+  --condensed: "Roboto Condensed", -apple-system, BlinkMacSystemFont, sans-serif;
+  --sans: Manrope, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --phone-w: 360px;
+  --g50: #f9fafb;
+  --g100: #f1f3f6;
+  --g200: #e2e7f0;
+  --g300: #cbd2e1;
+  --g400: #94a0b8;
+  --pb-accent: oklch(0.445 0.1057 242);
+  --pb-accent-soft: color-mix(in oklab, var(--pb-accent) 16%, white);
+  --pb-star-bg: color-mix(in oklab, var(--pb-accent) 9%, white);
+  --pb-bubble-top: #ffffff;
+  --pb-bubble-bottom: color-mix(in oklab, var(--pb-accent) 11%, white);
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--page-bg);
+  color: var(--ink);
+  font: 14px/1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+main { max-width: 1580px; margin: 0 auto; padding: 28px 20px 80px; }
+h1, h2, h3, p { margin: 0; }
+a { color: var(--brand); text-underline-offset: 3px; }
+button, input, select { font: inherit; color: inherit; }
+button:not(:disabled) { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--brand-blue); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+/* ── Header ── */
+.intro { max-width: 980px; margin-bottom: 20px; }
+.eyebrow {
+  font: 500 12px/1.4 var(--condensed);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--brand);
+}
+h1 {
+  font: 600 clamp(26px, 3.6vw, 42px)/1.1 var(--heading);
+  color: var(--brand);
+  letter-spacing: -.02em;
+  margin: 8px 0 12px;
+}
+.intro p { color: var(--muted); margin-top: 8px; }
+.intro p strong { color: var(--ink); }
+.links { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; font-size: 13px; }
+#live-status { min-height: 20px; font-size: 12.5px; color: var(--brand); margin: 10px 0 14px; }
+
+/* ── Control Panels ── */
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 16px 18px;
+  box-shadow: 0 1px 2px rgba(15, 24, 42, .03);
+  margin-bottom: 18px;
+}
+.controls-grid { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 16px; }
+.ctl { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; }
+.ctl select {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: #fff;
+  font-size: 13px;
+}
+.gesture-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.gesture-label {
+  font: 600 12px/1.2 var(--condensed);
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: var(--muted);
+  margin-right: 4px;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 5px 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.btn:hover { background: var(--surface-alt); border-color: var(--muted); }
+.btn--primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+.btn--primary:hover { background: #00456b; border-color: #00456b; }
+.btn--sm { min-height: 28px; padding: 3px 9px; font-size: 12px; border-radius: 7px; }
+
+.tune-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 10px 16px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border);
+}
+.slider-field { display: flex; flex-direction: column; gap: 4px; }
+.slider-label { display: flex; justify-content: space-between; font-size: 12px; }
+.slider-label span:first-child { font-weight: 600; }
+.slider-val { font: 500 11.5px/1 var(--mono); color: var(--muted); }
+input[type="range"] { width: 100%; accent-color: var(--brand); margin: 0; }
+
+/* ── Specimen Grid ── */
+.studies {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, calc(var(--phone-w) + 16px)), 1fr));
+  gap: 28px 18px;
+  justify-items: center;
+  align-items: start;
+}
+.study {
+  width: var(--phone-w);
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.study-head { display: flex; flex-direction: column; gap: 4px; }
+.study-head-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.study-head h2 { font: 600 18px/1.2 var(--heading); color: var(--ink); }
+.study-head p { font-size: 12.5px; color: var(--muted); line-height: 1.4; }
+.tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font: 600 10.5px/1.3 var(--condensed);
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  background: var(--g100);
+  color: var(--muted);
+}
+.tag--baseline { background: #fff3db; color: var(--warn); }
+.tag--spring { background: #e8f3fa; color: var(--brand); }
+.tag--detent { background: #e6f6ec; color: var(--ok); }
+.tag--taut { background: #f3e8fa; color: #6b2d8b; }
+
+/* ── Phone Specimen ── */
+.phone {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: 640px;
+  border-radius: 42px;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid var(--g300);
+  box-shadow: 0 10px 26px rgba(15, 24, 42, .11), 0 0 0 5px rgba(255, 255, 255, .75);
+  user-select: none;
+  --lead-h: 412px;
+}
+.phone[data-mode="taut"] { --lead-h: 348px; }
+
+.pb-titlebar {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  z-index: 20;
+  height: 64px;
+  pointer-events: none;
+}
+.pb-minibar {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 58px 16px;
+  background: #fff;
+  opacity: 0;
+  font: 500 20px/26px var(--condensed);
+  color: var(--ink);
+  text-align: center;
+  border-bottom: 1px solid var(--g200);
+}
+.pb-minibar span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+}
+.pb-controls {
+  position: absolute;
+  left: 14px; right: 14px; top: 10px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.pb-ico {
+  width: 40px; height: 40px;
+  border-radius: 50%;
+  background: #fff;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  filter: drop-shadow(0 0 8px rgba(0, 0, 0, .2));
+  transition: filter .14s ease-out;
+}
+.phone.pb-collapsed .pb-ico { filter: none; }
+
+/* Subtle resistance-tension meter along top edge of tabs (only on detent models while pulling) */
+.detent-meter {
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 3px;
+  z-index: 25;
+  pointer-events: none;
+  background: transparent;
+}
+.detent-meter-fill {
+  height: 100%;
+  width: 0%;
+  background: var(--pb-accent);
+  opacity: 0;
+  transition: opacity .12s;
+}
+.detent-meter[data-active="true"] .detent-meter-fill { opacity: .85; }
+
+.pb-reader {
+  position: relative;
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-width: none;
+  cursor: grab;
+  touch-action: pan-y;
+}
+.pb-reader:active { cursor: grabbing; }
+.pb-reader::-webkit-scrollbar { display: none; }
+
+/* Inner transform stage for taut detent resistance without fighting native scrollTop */
+.pb-stage {
+  min-height: 100%;
+  will-change: transform;
+}
+
+.pb-lead {
+  position: relative;
+  height: var(--lead-h);
+  overflow: hidden;
+  background: #fff;
+}
+.pb-art {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background: #fff;
+  will-change: transform;
+}
+.pb-art svg { display: block; width: 100%; height: 100%; }
+
+.pb-bubble-wrap {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--lead-h) * 0.205);
+  z-index: 2;
+  width: min(350px, calc(100% - 14px));
+  height: min(220px, calc(var(--lead-h) * 0.59));
+  transform: translateX(-50%);
+  transform-origin: 50% 45%;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+.pb-bubble { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.pb-bubble-top { stop-color: var(--pb-bubble-top); }
+.pb-bubble-bottom { stop-color: var(--pb-bubble-bottom); }
+.pb-title {
+  position: absolute;
+  left: 30px; right: 30px;
+  top: 41%;
+  transform: translateY(-50%) rotate(-4deg);
+  font: 600 clamp(19px, 5.4vw, 25px)/1.2 var(--heading);
+  color: var(--pb-accent);
+  text-align: center;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.pb-lang {
+  position: absolute;
+  right: 18px;
+  bottom: 18px;
+  z-index: 3;
+  padding: 4px 12px;
+  border: 2px solid #fff;
+  border-radius: 30px;
+  background: var(--pb-accent-soft);
+  color: var(--pb-accent);
+  font: 500 13px/17px var(--condensed);
+  text-transform: uppercase;
+}
+
+/* Sticky category tabs */
+.pb-tabs {
+  position: sticky;
+  top: 64px;
+  z-index: 10;
+  display: flex;
+  min-height: 41px;
+  border-bottom: 1px solid var(--g200);
+  background: #fff;
+}
+.pb-tab {
+  flex: 1 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 8px 8px 6px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: 500 13px/17px var(--condensed);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.pb-tab[aria-selected="true"] { color: var(--pb-accent); border-bottom-color: var(--pb-accent); }
+
+.pb-pages {
+  min-height: calc(100% - 105px);
+  background: #fff;
+  padding: 16px 10px 52px;
+}
+.pb-group { margin-bottom: 14px; }
+.pb-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 6px 8px;
+  color: var(--pb-accent);
+  font: 500 13px/17px var(--condensed);
+  text-transform: uppercase;
+  letter-spacing: .02em;
+}
+.pb-group-btn {
+  border: 0;
+  background: none;
+  padding: 4px 2px;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.pb-stack { display: flex; flex-direction: column; gap: 8px; }
+.pb-group[data-group-state="collapsed"] .pb-stack { display: none; }
+.pb-group[data-group-state="peek"] .pb-stack {
+  max-height: 210px;
+  overflow: hidden;
+  position: relative;
+}
+.pb-group[data-group-state="peek"] .pb-stack::after {
+  content: "Tap to expand";
+  position: absolute;
+  left: 0; right: 0; bottom: 0;
+  height: 68px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 8px;
+  background: linear-gradient(transparent, #fff 78%);
+  color: var(--pb-accent);
+  font: 600 12px/1 var(--condensed);
+  text-transform: uppercase;
+  pointer-events: none;
+}
+.pb-card {
+  background: var(--g50);
+  border-radius: 16px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.pb-card[data-starred="true"] { background: var(--pb-star-bg); }
+.pb-reading { font-size: 11.5px; color: var(--muted); }
+.pb-target { font-size: 17px; line-height: 1.25; color: var(--ink); font-weight: 500; }
+.pb-en { font: italic 300 14px/1.3 Inter, var(--sans); color: var(--muted); }
+
+/* ── Telemetry footer under each phone ── */
+.telemetry {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px 10px;
+  font: 400 11.5px/1.45 var(--mono);
+  color: var(--muted);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px 10px;
+}
+.telemetry strong { color: var(--ink); }
+.telemetry .state-pill {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 5px;
+  margin-bottom: 3px;
+  border-bottom: 1px solid var(--g200);
+}
+.st-badge {
+  padding: 1px 6px;
+  border-radius: 5px;
+  font: 600 10.5px/1.4 var(--mono);
+  background: var(--g100);
+  color: var(--ink);
+}
+.st-badge[data-st="WAITING"] { background: #fff3db; color: var(--warn); }
+.st-badge[data-st="RESISTING"] { background: #fdecea; color: #b42318; }
+.st-badge[data-st="POP!"] { background: #e6f6ec; color: var(--ok); }
+.st-badge[data-st="SPRING"] { background: #e8f3fa; color: var(--brand); }
+.st-badge[data-st="COLLAPSED"] { background: #e8f5ec; color: var(--ok); }
+
+/* ── Decision Record & Handoff ── */
+.notes { margin-top: 32px; max-width: 1080px; }
+.notes h2 { font: 600 22px/1.2 var(--heading); margin: 4px 0 12px; }
+.notes table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  font-size: 13.5px;
+}
+.notes th, .notes td { padding: 10px 14px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.notes tr:last-child th, .notes tr:last-child td { border-bottom: 0; }
+.notes tbody th {
+  width: 150px;
+  background: var(--surface-alt);
+  font: 600 12.5px/1.4 var(--condensed);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--muted);
+}
+.notes ul { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 7px; color: var(--muted); }
+.notes li strong { color: var(--ink); }
+.notes code { font: 500 12px/1.3 var(--mono); background: var(--g100); padding: 1px 5px; border-radius: 4px; color: var(--ink); }
+
+@media (max-width: 640px) {
+  main { padding: 18px 10px 56px; }
+  .phone { border-radius: 30px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header class="intro">
+    <div class="eyebrow">HatchPhrase / exploration · iteration 2</div>
+    <h1>Phrasebook scroll: inertia snap vs. resistance &amp; detent pop</h1>
+    <p><strong>Question.</strong> Waiting for scroll inertia to finish before deciding whether to snap makes every spring treatment feel hesitant. If the header instead applies <strong>immediate rubber-band resistance</strong> at the boundary and <strong>immediately pops</strong> into the other state the instant resistance is overcome — mid-gesture, without waiting for finger-lift or inertia decay — does the phrasebook feel snappier and more precise?</p>
+    <p><strong>Boundary.</strong> Compares <strong>A</strong> (current production baseline) and <strong>B</strong> (iteration 1 velocity-aware spring) directly against two immediate-detent treatments: <strong>C</strong> (Detent pop · live breakaway at 412 px) and <strong>D</strong> (Detent pop · taut elastic with tighter breakaway and elastic bubble squeeze). Drag with mouse/finger, scroll with wheel/trackpad, or trigger synchronized gestures across all four phones. Non-goals: card-row star swipes, audio playback, breakdown modal, reordering, and physical iOS Safari touch/overscroll verification (kept open until checked on hardware).</p>
+    <nav class="links" aria-label="Study sections">
+      <a href="#lab">Live specimens</a>
+      <a href="#mechanics">Detent mechanics</a>
+      <a href="#record">Decision record</a>
+      <a href="#handoff">Handoff</a>
+      <a href="../../docs/explorations/methodology.md">Methodology</a>
+    </nav>
+  </header>
+
+  <section id="lab" aria-label="Live scroll physics specimens">
+    <div class="panel">
+      <div class="controls-grid">
+        <label class="ctl">Content stress case
+          <select id="ctl-content">
+            <option value="surf" selected>Costa Rica surf (5 topics · peek/collapsed)</option>
+            <option value="short">Short phrasebook (2 cards · short scroll stress)</option>
+            <option value="ramen">Japanese ramen (readings · long phrases)</option>
+          </select>
+        </label>
+        <label class="ctl">Stamp color
+          <select id="ctl-color">
+            <option value="cobalt" selected>Cobalt (Expanded)</option>
+            <option value="forest">Forest (Expanded)</option>
+            <option value="crimson">Crimson (Expanded)</option>
+            <option value="ochre">Ochre (Expanded)</option>
+          </select>
+        </label>
+        <label class="ctl">Phone width
+          <select id="ctl-width">
+            <option value="320">320 px</option>
+            <option value="360" selected>360 px</option>
+            <option value="410">410 px</option>
+          </select>
+        </label>
+        <button type="button" class="btn" id="btn-reset-study">Reset study</button>
+      </div>
+
+      <div class="gesture-bar" role="group" aria-label="Synchronized gesture tests">
+        <span class="gesture-label">Run on all 4 phones:</span>
+        <button type="button" class="btn btn--sm btn--primary" data-gesture="top">Top (0 px)</button>
+        <button type="button" class="btn btn--sm" data-gesture="tug">Light tug (34 px · resists &amp; bounces back)</button>
+        <button type="button" class="btn btn--sm" data-gesture="breakaway">Steady pull 76 px (C/D pop mid-drag!)</button>
+        <button type="button" class="btn btn--sm" data-gesture="flick-up">Quick flick up (95 px)</button>
+        <button type="button" class="btn btn--sm" data-gesture="flick-down">Collapsed → pull down past detent</button>
+        <button type="button" class="btn btn--sm" data-gesture="deep">Deep scroll (620 px)</button>
+      </div>
+
+      <div class="tune-grid" aria-label="Detent &amp; spring tuning parameters">
+        <label class="slider-field">
+          <span class="slider-label"><span>C Detent threshold</span><span class="slider-val" id="val-detent">56 px</span></span>
+          <input type="range" id="ctl-detent" min="28" max="110" step="2" value="56">
+        </label>
+        <label class="slider-field">
+          <span class="slider-label"><span>C/D Resistance give</span><span class="slider-val" id="val-resist">0.34×</span></span>
+          <input type="range" id="ctl-resist" min="0.15" max="0.65" step="0.01" value="0.34">
+        </label>
+        <label class="slider-field">
+          <span class="slider-label"><span>C/D Pop duration</span><span class="slider-val" id="val-popms">170 ms</span></span>
+          <input type="range" id="ctl-popms" min="100" max="280" step="10" value="170">
+        </label>
+        <label class="slider-field">
+          <span class="slider-label"><span>Inertia absorb cooldown</span><span class="slider-val" id="val-absorb">240 ms</span></span>
+          <input type="range" id="ctl-absorb" min="100" max="400" step="20" value="240">
+        </label>
+        <label class="slider-field">
+          <span class="slider-label"><span>B Velocity commit</span><span class="slider-val" id="val-vel">0.25 px/ms</span></span>
+          <input type="range" id="ctl-vel" min="0.08" max="0.80" step="0.01" value="0.25">
+        </label>
+      </div>
+    </div>
+
+    <p id="live-status" role="status" aria-live="polite">Try dragging slowly in C &amp; D vs B: feel the immediate pushback, then feel C &amp; D pop right under your finger once you cross the detent threshold.</p>
+
+    <div class="studies" id="studies"></div>
+  </section>
+
+  <section class="notes" id="mechanics" aria-labelledby="mech-heading">
+    <div class="eyebrow">How detent-pop differs from inertia-wait</div>
+    <h2 id="mech-heading">Wait-for-inertia vs. immediate resistance &amp; breakaway pop</h2>
+    <table aria-label="Scroll physics comparison">
+      <thead><tr><th>Moment in gesture</th><th>A / B (inertia-wait)</th><th>C / D (resistance &amp; detent pop)</th></tr></thead>
+      <tbody>
+        <tr><th>Initial pull (0 → 35 px)</th><td>Header drifts 1:1 with no tactile cue of where it wants to live.</td><td><strong>Immediate pushback:</strong> rubber-band resistance (<code>0.34×</code> in C, <code>0.24×</code> + bubble squeeze in D) signals a latched state. Releasing early snaps cleanly back in ~120 ms.</td></tr>
+        <tr><th>Crossing breakaway (e.g. 56 px)</th><td>Nothing happens until finger lifts AND momentum decays — feels hesitant.</td><td><strong>Immediate pop mid-gesture:</strong> the instant drag or wheel crosses the threshold (or hits fast flick velocity), it fires a snappy <code>170 ms</code> (<code>135 ms</code> in D) pop straight to <code>COLLAPSED</code> — zero inertia wait.</td></tr>
+        <tr><th>Trackpad / wheel tail</th><td>Residual wheel events keep re-triggering debounce timers.</td><td>After popping, residual wheel momentum in the pop direction is absorbed for <code>240 ms</code> so the tabs land dead-on without overshooting down the cards.</td></tr>
+        <tr><th>Normal reading below tabs</th><td>Free scroll.</td><td>100% native 1:1 card scroll. Pulling back past <code>y = snapY</code> engages the reverse detent, popping crisply back to <code>EXPANDED</code> once overcome.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="notes" id="record" aria-labelledby="record-heading">
+    <div class="eyebrow">Study record</div>
+    <h2 id="record-heading">Observations and decision record</h2>
+    <table aria-label="Scroll exploration decision record">
+      <tbody>
+        <tr>
+          <th>Iteration</th>
+          <td>Iteration 2 (status tracked in <a href="../../docs/explorations/index.md">docs/explorations/index.md</a>).</td>
+        </tr>
+        <tr>
+          <th>Question</th>
+          <td>Does immediate boundary resistance that pushes back until overcome — then immediately pops mid-gesture into the other state — solve the hesitant, inertia-bound feel of iteration 1’s spring treatments?</td>
+        </tr>
+        <tr>
+          <th>Observation</th>
+          <td id="observed-cell"><em>Iteration 2</em> (2026-12-11, headless Chromium via <code>file://</code>, 1520×980 desktop and 390×844 mobile viewports, 0 console/page errors). On <code>Light tug (34 px)</code>, all four returned to <code>EXPANDED</code>, with C and D snapping back in <code>134 ms</code> (<code>below detent</code>) vs. <code>318 ms</code> (A) and <code>317 ms</code> (B). On <code>Steady pull 76 px</code>, A (<code>349 ms</code>) and B (<code>382 ms</code>) waited for release and bounced back to <code>EXPANDED</code>, whereas C (<code>mid-drag &gt;56px</code>, <code>182 ms</code>) and D (<code>mid-drag &gt;42px</code>, <code>152 ms</code>) overcame resistance and popped cleanly into <code>COLLAPSED</code> mid-gesture. On <code>Collapsed → pull down past detent</code>, A stayed <code>COLLAPSED</code>, B snapped after release (<code>483 ms</code>), and C/D popped mid-drag back to <code>EXPANDED</code> (<code>183 ms</code> / <code>151 ms</code>). Synthetic wheel input on C popped cleanly to <code>COLLAPSED</code> (<code>wheel flick</code>, <code>187 ms</code>). On the 2-card short phrasebook stress case, C and D stayed cleanly <code>EXPANDED</code> (<code>short book</code>) without trapping. 0 px horizontal overflow at 390 px.</td>
+        </tr>
+        <tr>
+          <th>Decision</th>
+          <td>Iteration 2 feedback (2026-12-11): iteration 1’s spring treatments felt wrong because they waited for scroll inertia to finish before deciding to snap. Retained <strong>A</strong> (production baseline) and <strong>B</strong> (velocity spring) for direct comparison, and replaced native CSS snap + compact spring with two immediate-resistance detent-pop treatments: <strong>C</strong> (412 px live breakaway) and <strong>D</strong> (348 px taut elastic breakaway).</td>
+        </tr>
+        <tr>
+          <th>Open checks</th>
+          <td>Owner feel test of C vs D on trackpad and physical iPhone Safari (touch <code>preventDefault()</code> during the 0→threshold resistance window vs iOS Safari address bar / standalone overscroll); tuning the exact breakaway threshold (42–60 px) and inertia-absorb window (200–280 ms); short-phrasebook behavior when content cannot fill a full screen; VoiceOver &amp; reduced-motion instant-pop verification.</td>
+        </tr>
+        <tr>
+          <th>Handoff</th>
+          <td>Target adoption files: <a href="../../web/app/src/panes/content-pane.ts"><code>web/app/src/panes/content-pane.ts</code></a> (reader scroll/touch/wheel listeners and header motion) and <a href="../../web/app/src/styles/textbook-content.css"><code>web/app/src/styles/textbook-content.css</code></a>.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section class="notes" id="handoff" aria-labelledby="handoff-heading">
+    <div class="eyebrow">Implementation handoff</div>
+    <h2 id="handoff-heading">Detent state machine &amp; implementation contract</h2>
+    <ul>
+      <li><strong>Explicit two-state header latch (<code>expanded</code> | <code>collapsed</code>).</strong> While latched at <code>expanded</code> (<code>scrollTop === 0</code>), upward drags or downward wheel deltas do not linearly traverse the 348 px dead zone; they accumulate into <code>tensionPx</code>, translated visually through a damped rubber-band curve <code>give(tension) = maxVisual × (1 − e^(−tension / k))</code>.</li>
+      <li><strong>Mid-gesture breakaway trigger.</strong> On every move/wheel tick, if <code>tensionPx &gt;= detentThreshold</code> (or fast flick <code>velocity &gt;= flickVel</code> after ≥ 20 px), the latch flips immediately — no wait for <code>touchend</code> or <code>scrollend</code> — animating straight to the opposite latch via an ease-out-quart / snappy cubic pop (<code>135–170 ms</code>) and absorbing trailing wheel/touch inertia during <code>absorbCooldownMs</code>.</li>
+      <li><strong>Zero interference during card reading.</strong> Once <code>collapsed</code>, scrolling down into cards (<code>scrollTop &gt; snapY</code>) is untouched native scrolling. Returning to <code>scrollTop &lt;= snapY</code> and continuing to pull downward engages the identical reverse detent to pop back to <code>expanded</code>.</li>
+      <li><strong>Mobile Safari caveat (to verify on hardware).</strong> Intercepting vertical touch resistance at the detent boundary requires a <code>{ passive: false }</code> <code>touchmove</code> listener only while <code>tensionPx &gt; 0</code> or at the boundary; once collapsed and reading below <code>snapY</code>, never call <code>preventDefault()</code> so native momentum scrolling stays compositor-driven.</li>
+    </ul>
+  </section>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ── 1. Expanded (9) Print-Ink Palette & Real Costa Rica Stamp Sprite ── */
+  const SPRITE_URL = "data:image/png;base64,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";
+  const ARTWORK = {
+    sprite: { dataUrl: SPRITE_URL, width: 612, height: 259 },
+    layout: {
+      cellWidth: 104, cellHeight: 121,
+      stamps: [
+        { width: 41, height: 119, base: { x: 3, y: 3 }, accent: null, tint: { hue: -8.6, lightness: 0.007 } },
+        { width: 83, height: 126, base: { x: 46, y: 3 }, accent: { x: 46, y: 131 }, tint: { hue: 1.6, lightness: -0.017 } },
+        { width: 90, height: 67, base: { x: 132, y: 3 }, accent: null, tint: { hue: -6.1, lightness: -0.01 } },
+        { width: 63, height: 76, base: { x: 224, y: 3 }, accent: null, tint: { hue: -1.8, lightness: 0.04 } },
+        { width: 99, height: 95, base: { x: 290, y: 3 }, accent: null, tint: { hue: -15.7, lightness: -0.007 } },
+        { width: 82, height: 79, base: { x: 392, y: 3 }, accent: null, tint: { hue: 2.4, lightness: 0.027 } },
+        { width: 74, height: 75, base: { x: 477, y: 3 }, accent: { x: 477, y: 131 }, tint: { hue: -7.5, lightness: -0.024 } },
+        { width: 55, height: 77, base: { x: 554, y: 3 }, accent: null, tint: { hue: 3.1, lightness: -0.046 } },
+      ],
+    },
+  };
+
+  const PALETTE = {
+    cobalt: { base: { l: 0.6401, c: 0.085, h: 242 }, accent: { l: 0.5222, c: 0.0894, h: 206 }, ui: 'oklch(0.445 0.1057 242)' },
+    forest: { base: { l: 0.6706, c: 0.085, h: 156 }, accent: { l: 0.6218, c: 0.105, h: 120 }, ui: 'oklch(0.445 0.1081 156)' },
+    crimson: { base: { l: 0.6638, c: 0.085, h: 22 }, accent: { l: 0.5239, c: 0.105, h: 346 }, ui: 'oklch(0.445 0.135 22)' },
+    ochre: { base: { l: 0.7488, c: 0.085, h: 86 }, accent: { l: 0.5949, c: 0.105, h: 50 }, ui: 'oklch(0.445 0.0912 86)' },
+  };
+
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const normHue = h => ((h % 360) + 360) % 360;
+  const oklchCss = ({ l, c, h }) => `oklch(${l.toFixed(4)} ${c.toFixed(4)} ${normHue(h).toFixed(2)})`;
+  const escapeHTML = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+  function buildStampTileSVG(id, colorKey) {
+    const pal = PALETTE[colorKey];
+    const { stamps, cellWidth, cellHeight } = ARTWORK.layout;
+    const count = stamps.length;
+    const w = cellWidth * count, h = cellHeight * count;
+    const tallest = Math.max(...stamps.map(s => s.height));
+    const uses = [];
+    for (let row = -2; row < count + 2; row++) {
+      const rowShift = row & 1 ? cellWidth * 0.29 : 0;
+      for (let col = -3; col < count + 2; col++) {
+        const idx = (((row * 3 + col) % count) + count) % count;
+        const s = stamps[idx];
+        const x = col * cellWidth + rowShift + (cellWidth - s.width) / 2;
+        const y = row * cellHeight + (cellHeight - s.height) / 2;
+        if (x < w && x + s.width > 0 && y < h && y + s.height > 0) {
+          uses.push(`<use href="#${id}-s${idx}" x="${x.toFixed(1)}" y="${y.toFixed(1)}"/>`);
+        }
+      }
+    }
+    const defs = `<image id="${id}-img" href="${ARTWORK.sprite.dataUrl}" width="${ARTWORK.sprite.width}" height="${ARTWORK.sprite.height}"/>`
+      + stamps.map((s, i) =>
+        `<mask id="${id}-b${i}" style="mask-type:alpha"><use href="#${id}-img" x="${-s.base.x}" y="${-s.base.y}"/></mask>`
+        + (s.accent ? `<mask id="${id}-a${i}" style="mask-type:alpha"><use href="#${id}-img" x="${-s.accent.x}" y="${-s.accent.y}"/></mask>` : '')
+      ).join('')
+      + stamps.map((s, i) => {
+        const dh = clamp(s.tint.hue / 18, -1, 1) * 28.8;
+        const dl = clamp(s.tint.lightness / 0.05, -1, 1) * 0.14;
+        const cScale = clamp(1 - dl * 0.9, 0.74, 1.2);
+        const baseFill = oklchCss({ l: clamp(pal.base.l + dl, 0.30, 0.91), c: clamp(pal.base.c * cScale, 0, 0.22), h: pal.base.h + dh });
+        const accFill = oklchCss(pal.accent);
+        return `<g id="${id}-s${i}"><rect width="${s.width}" height="${s.height}" mask="url(#${id}-b${i})" style="fill:${baseFill}"/>`
+          + (s.accent ? `<rect width="${s.width}" height="${s.height}" mask="url(#${id}-a${i})" style="fill:${accFill}"/>` : '') + `</g>`;
+      }).join('');
+    return `<svg aria-hidden="true" focusable="false"><defs>${defs}<pattern id="${id}-p" patternUnits="userSpaceOnUse" width="${w}" height="${h}" patternTransform="scale(${(78 / tallest).toFixed(5)})">${uses.join('')}</pattern></defs><rect width="100%" height="100%" fill="url(#${id}-p)"/></svg>`;
+  }
+
+  /* ── 2. Content Fixtures ── */
+  const FIXTURES = {
+    surf: {
+      title: 'Surf trip in Costa Rica',
+      lang: 'Spanish 🇨🇷',
+      groups: [
+        { title: 'Surfboard & gear', state: 'expanded', cards: [
+          { t: 'la tabla de surf', e: 'surfboard', s: true },
+          { t: 'la cera', e: 'surf wax' },
+          { t: 'la quilla', e: 'fin' },
+          { t: 'el invento / la correa', e: 'surf leash' },
+          { t: 'la licra', e: 'rash guard' },
+        ]},
+        { title: 'Waves & tides', state: 'expanded', cards: [
+          { t: 'el oleaje', e: 'swell', s: true },
+          { t: 'la marea alta', e: 'high tide' },
+          { t: 'la corriente de resaca', e: 'rip current', s: true },
+          { t: 'la rompiente', e: 'the break' },
+        ]},
+        { title: 'At the surf shop', state: 'peek', cards: [
+          { t: '¿Tienen tablas largas para principiantes?', e: 'Do you have longboards for beginners?' },
+          { t: '¿Cuánto cuesta por medio día?', e: 'How much is it for half a day?' },
+          { t: '¿Me prestas un poco de cera?', e: 'Can I borrow a little wax?' },
+          { t: '¿A qué hora sube la marea?', e: 'What time does the tide come in?' },
+        ]},
+        { title: 'Safety & etiquette', state: 'collapsed', cards: [
+          { t: '¡Voy yo!', e: 'I got it! (calling a wave)' },
+          { t: 'Perdón, no te vi.', e: 'Sorry, I didn’t see you.' },
+          { t: '¿Hay rocas por aquí?', e: 'Are there rocks around here?' },
+        ]},
+      ],
+    },
+    short: {
+      title: 'Quick coffee stop',
+      lang: 'Spanish 🇪🇸',
+      groups: [
+        { title: 'Ordering', state: 'expanded', cards: [
+          { t: 'Un cortado, por favor.', e: 'An espresso with a dash of milk, please.', s: true },
+          { t: 'La cuenta, cuando puedas.', e: 'The check, whenever you can.' },
+        ]},
+      ],
+    },
+    ramen: {
+      title: 'Late-night Tokyo ramen shop',
+      lang: 'Japanese 🇯🇵',
+      groups: [
+        { title: 'Broth & toppings', state: 'expanded', cards: [
+          { r: 'とんこつ · tonkotsu', t: '豚骨ラーメン', e: 'rich pork-bone broth ramen', s: true },
+          { r: 'あじたま · ajitama', t: '味付け玉子', e: 'marinated soft-boiled egg' },
+          { r: 'かえだま · kaedama', t: '替え玉お願いします', e: 'extra serving of noodles, please', s: true },
+          { r: 'かため · katame', t: '麺は固めでお願いします', e: 'firm noodles, please' },
+        ]},
+        { title: 'Counter & ticket machine', state: 'expanded', cards: [
+          { r: 'しょっけん · shokken', t: '食券を買ってから並んでください', e: 'Please buy a meal ticket before lining up' },
+          { r: 'おすすめ · osusume', t: '一番人気のおすすめはどれですか？', e: 'Which is your most popular recommendation?' },
+          { r: 'ごちそうさまでした · gochisōsama deshita', t: 'ごちそうさまでした！', e: 'Thank you for the meal!' },
+        ]},
+      ],
+    },
+  };
+
+  /* ── 3. Four Treatments: Baseline (A), Velocity Spring (B), Detent Pop (C), Taut Elastic Detent (D) ── */
+  const TREATMENTS = [
+    {
+      id: 'A',
+      name: 'A · Current production',
+      tag: 'Baseline',
+      tagClass: 'tag--baseline',
+      desc: '412 px lead, 220 ms idle pause after scroll stops, position-only 0.45 midpoint, browser smooth scroll.',
+    },
+    {
+      id: 'B',
+      name: 'B · Velocity spring',
+      tag: 'Release spring',
+      tagClass: 'tag--spring',
+      desc: '412 px lead, 1:1 drag through header, decides on release via velocity + hysteresis, critically-damped rAF spring.',
+    },
+    {
+      id: 'C',
+      name: 'C · Detent pop',
+      tag: 'Resist → Pop',
+      tagClass: 'tag--detent',
+      desc: '412 px lead. Immediate rubber-band resistance at boundary; pops straight to the other state mid-gesture once overcome.',
+    },
+    {
+      id: 'D',
+      name: 'D · Taut elastic detent',
+      tag: 'Hair-trigger pop',
+      tagClass: 'tag--taut',
+      desc: '348 px lead, firmer pushback (0.24×) with elastic bubble squeeze, tighter 42 px breakaway & ultra-crisp 135 ms pop.',
+    },
+  ];
+
+  const BUBBLE_PATH = 'M414 141.097C414 162.147 397.684 179.596 376.681 181.007L132.838 197.384C127.91 203.921 114.137 226.458 138.102 248.87C97.3941 244.815 83.9774 208.898 81.4648 200.834L54.6807 202.634C31.5864 204.185 12.0002 185.87 12 162.724V8H414V141.097Z';
+
+  const cfg = {
+    content: 'surf',
+    color: 'cobalt',
+    width: 360,
+    detentPx: 56,
+    resistGive: 0.34,
+    popMs: 170,
+    absorbMs: 240,
+    velCommit: 0.25,
+  };
+
+  const controllers = new Map();
+  const studiesEl = document.getElementById('studies');
+  const statusEl = document.getElementById('live-status');
+
+  function renderPhoneMarkup(tr) {
+    const fx = FIXTURES[cfg.content];
+    const groupsHtml = fx.groups.map((g, gi) => `
+      <section class="pb-group" data-group-index="${gi}" data-group-state="${g.state}">
+        <div class="pb-group-head">
+          <button type="button" class="pb-group-btn" data-toggle-group="${gi}">${escapeHTML(g.title)} ▾</button>
+          <span>${g.cards.length}</span>
+        </div>
+        <div class="pb-stack">
+          ${g.cards.map(c => `
+            <div class="pb-card"${c.s ? ' data-starred="true"' : ''}>
+              ${c.r ? `<div class="pb-reading">${escapeHTML(c.r)}</div>` : ''}
+              <div class="pb-target">${escapeHTML(c.t)}</div>
+              <div class="pb-en">${escapeHTML(c.e)}</div>
+            </div>`).join('')}
+        </div>
+      </section>`).join('');
+
+    const isDetent = tr.id === 'C' || tr.id === 'D';
+    return `
+      <article class="study" data-study="${tr.id}">
+        <header class="study-head">
+          <div class="study-head-top">
+            <h2>${escapeHTML(tr.name)}</h2>
+            <span class="tag ${tr.tagClass}">${escapeHTML(tr.tag)}</span>
+          </div>
+          <p>${escapeHTML(tr.desc)}</p>
+        </header>
+        <div class="phone" data-phone="${tr.id}"${tr.id === 'D' ? ' data-mode="taut"' : ''}>
+          ${isDetent ? '<div class="detent-meter" data-active="false"><div class="detent-meter-fill"></div></div>' : ''}
+          <header class="pb-titlebar">
+            <div class="pb-minibar"><span>${escapeHTML(fx.title)}</span></div>
+            <div class="pb-controls" aria-hidden="true">
+              <span class="pb-ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span>
+              <span class="pb-ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09c-.66 0-1.25.4-1.51 1z"/></svg></span>
+            </div>
+          </header>
+          <div class="pb-reader" data-reader="${tr.id}">
+            <div class="pb-stage">
+              <div class="pb-lead">
+                <div class="pb-art">${buildStampTileSVG(`tile-${tr.id}`, cfg.color)}</div>
+                <div class="pb-bubble-wrap">
+                  <svg class="pb-bubble" viewBox="0 0 426 265.446" preserveAspectRatio="none" aria-hidden="true">
+                    <defs>
+                      <filter id="sh-${tr.id}" x="0" y="0" width="426" height="265.446" filterUnits="userSpaceOnUse"><feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#000" flood-opacity=".18"/></filter>
+                      <linearGradient id="gr-${tr.id}" x1="213" y1="73.5" x2="213" y2="248.87" gradientUnits="userSpaceOnUse"><stop class="pb-bubble-top"/><stop offset="1" class="pb-bubble-bottom"/></linearGradient>
+                      <clipPath id="cl-${tr.id}"><path d="${BUBBLE_PATH}"/></clipPath>
+                    </defs>
+                    <g filter="url(#sh-${tr.id})">
+                      <path d="${BUBBLE_PATH}" fill="url(#gr-${tr.id})"/>
+                      <path d="${BUBBLE_PATH}" fill="none" stroke="#fff" stroke-width="8" clip-path="url(#cl-${tr.id})"/>
+                    </g>
+                  </svg>
+                  <div class="pb-title">${escapeHTML(fx.title)}</div>
+                </div>
+                <span class="pb-lang">${escapeHTML(fx.lang)}</span>
+              </div>
+              <div class="pb-tabs" role="tablist">
+                <button type="button" class="pb-tab" role="tab" aria-selected="true">Words</button>
+                <button type="button" class="pb-tab" role="tab" aria-selected="false">Phrases</button>
+                <button type="button" class="pb-tab" role="tab" aria-selected="false">Exchanges</button>
+                <button type="button" class="pb-tab" role="tab" aria-selected="false">★</button>
+              </div>
+              <div class="pb-pages">${groupsHtml}</div>
+            </div>
+          </div>
+        </div>
+        <div class="telemetry" data-tel="${tr.id}">
+          <div class="state-pill"><span>State</span><span class="st-badge" data-t="state" data-st="EXPANDED">EXPANDED</span></div>
+          <span>y / snapY: <strong data-t="y">0 / 348</strong></span>
+          <span>${isDetent ? 'Tension:' : 'Velocity:'} <strong data-t="metric">${isDetent ? '0 / 56 px' : '0.00 px/ms'}</strong></span>
+          <span>Trigger: <strong data-t="trigger">—</strong></span>
+          <span>Pop / settle: <strong data-t="settle">—</strong></span>
+        </div>
+      </article>`;
+  }
+
+  /* ── 4. Per-Phone Controllers ── */
+  function attachController(tr) {
+    const isDetent = tr.id === 'C' || tr.id === 'D';
+    const phone = studiesEl.querySelector(`.phone[data-phone="${tr.id}"]`);
+    const reader = phone.querySelector('.pb-reader');
+    const stage = phone.querySelector('.pb-stage');
+    const lead = phone.querySelector('.pb-lead');
+    const art = phone.querySelector('.pb-art');
+    const bubble = phone.querySelector('.pb-bubble-wrap');
+    const minibar = phone.querySelector('.pb-minibar');
+    const meter = phone.querySelector('.detent-meter');
+    const meterFill = phone.querySelector('.detent-meter-fill');
+    const tel = studiesEl.querySelector(`.telemetry[data-tel="${tr.id}"]`);
+    const tState = tel.querySelector('[data-t="state"]');
+    const tY = tel.querySelector('[data-t="y"]');
+    const tMetric = tel.querySelector('[data-t="metric"]');
+    const tTrigger = tel.querySelector('[data-t="trigger"]');
+    const tSettle = tel.querySelector('[data-t="settle"]');
+
+    let snapTimer = null;
+    let wheelTimer = null;
+    let animRaf = 0;
+    let dragging = false;
+    let dragStartY = 0;
+    let dragStartScroll = 0;
+    let samples = [];
+    let lastVelocity = 0;
+    let actionStartedAt = 0;
+    let lastSettleMs = null;
+    let lastTrigger = '—';
+
+    // Detent-specific state (C & D)
+    let latched = 'expanded'; // 'expanded' | 'collapsed'
+    let tension = 0;          // signed px: >0 pulling toward collapse, <0 pulling toward expand
+    let poppedDuringDrag = false;
+    let absorbUntil = 0;
+
+    const snapY = () => Math.max(0, lead.offsetHeight - 64);
+    const maxScroll = () => Math.max(0, reader.scrollHeight - reader.clientHeight);
+    const detentLimit = () => (tr.id === 'D' ? Math.max(24, Math.round(cfg.detentPx * 0.75)) : cfg.detentPx);
+    const resistFactor = () => (tr.id === 'D' ? cfg.resistGive * 0.72 : cfg.resistGive);
+    const popDuration = () => (tr.id === 'D' ? Math.round(cfg.popMs * 0.8) : cfg.popMs);
+
+    function setState(st) {
+      tState.textContent = st;
+      tState.dataset.st = st;
+    }
+
+    function cancelAnim() {
+      if (snapTimer !== null) { clearTimeout(snapTimer); snapTimer = null; }
+      if (wheelTimer !== null) { clearTimeout(wheelTimer); wheelTimer = null; }
+      if (animRaf) { cancelAnimationFrame(animRaf); animRaf = 0; }
+    }
+
+    // Damped rubber-band displacement from raw pull tension
+    function resistedOffset(rawTension) {
+      const sign = Math.sign(rawTension);
+      const mag = Math.abs(rawTension);
+      const maxVisual = detentLimit() * resistFactor() * 1.45;
+      return sign * maxVisual * (1 - Math.exp(-(mag * resistFactor()) / Math.max(1, maxVisual)));
+    }
+
+    function applyDetentResistanceVisual() {
+      if (!isDetent) return;
+      const limit = detentLimit();
+      const frac = clamp(Math.abs(tension) / limit, 0, 1);
+      const offset = resistedOffset(tension);
+      // Pulling up (tension > 0) nudges stage up; pulling down (tension < 0) nudges stage down
+      stage.style.transform = Math.abs(offset) > 0.2 ? `translate3d(0, ${(-offset).toFixed(2)}px, 0)` : '';
+      if (tr.id === 'D' && latched === 'expanded' && tension > 0) {
+        // Subtle elastic squeeze on the bubble as tension loads up before the pop!
+        const scale = 1 - frac * 0.065;
+        bubble.style.transform = `translateX(-50%) scale(${scale.toFixed(4)})`;
+      } else {
+        bubble.style.transform = 'translateX(-50%)';
+      }
+      if (meter && meterFill) {
+        meter.dataset.active = String(Math.abs(tension) > 1);
+        meterFill.style.width = `${(frac * 100).toFixed(1)}%`;
+      }
+    }
+
+    function updateVisuals() {
+      const y = reader.scrollTop;
+      const sy = snapY();
+      const progress = sy > 0 ? clamp(y / sy, 0, 1) : 0;
+
+      const offset = Math.round(clamp(y, 0, lead.offsetHeight) * 0.45 * 100) / 100;
+      art.style.transform = offset > 0 ? `translate3d(0, ${offset}px, 0)` : '';
+
+      if (tr.id === 'A') {
+        const collapsed = phone.classList.contains('pb-collapsed');
+        if (!collapsed && y > 150) phone.classList.add('pb-collapsed');
+        else if (collapsed && y < 110) phone.classList.remove('pb-collapsed');
+        const p = sy > 0 ? clamp((y - sy * 0.25) / (sy * 0.55), 0, 1) : 0;
+        minibar.style.opacity = p.toFixed(3);
+        bubble.style.opacity = (1 - p).toFixed(3);
+      } else {
+        phone.classList.toggle('pb-collapsed', progress >= 0.72);
+        const bOp = clamp(1 - (progress - 0.15) / 0.45, 0, 1);
+        const mOp = clamp((progress - 0.58) / 0.32, 0, 1);
+        bubble.style.opacity = bOp.toFixed(3);
+        minibar.style.opacity = mOp.toFixed(3);
+      }
+
+      applyDetentResistanceVisual();
+
+      if (!dragging && !animRaf && snapTimer === null && Math.abs(tension) < 0.5) {
+        if (y <= 1) setState('EXPANDED');
+        else if (y >= sy - 1) setState('COLLAPSED');
+        else setState('PARTIAL');
+      }
+      tY.textContent = `${Math.round(y)} / ${Math.round(sy)}`;
+      tMetric.textContent = isDetent
+        ? `${Math.round(Math.abs(tension))} / ${detentLimit()} px`
+        : `${lastVelocity >= 0 ? '+' : ''}${lastVelocity.toFixed(2)} px/ms`;
+      tTrigger.textContent = lastTrigger;
+      tSettle.textContent = lastSettleMs === null ? '—' : `${Math.round(lastSettleMs)} ms`;
+    }
+
+    function recordSample(yVal) {
+      const now = performance.now();
+      samples.push({ t: now, y: yVal });
+      const cutoff = now - 85;
+      while (samples.length > 2 && samples[0].t < cutoff) samples.shift();
+      if (samples.length >= 2) {
+        const first = samples[0], last = samples[samples.length - 1];
+        lastVelocity = (last.y - first.y) / Math.max(1, last.t - first.t);
+      }
+    }
+
+    /* ── Treatment A: Current Production (220 ms idle + smooth scroll) ── */
+    function scheduleBaselineSnap() {
+      cancelAnim();
+      const sy = snapY();
+      const y = reader.scrollTop;
+      if (y <= 1 || y >= sy - 1 || maxScroll() < sy * 0.6) return;
+      setState('WAITING');
+      snapTimer = setTimeout(() => {
+        snapTimer = null;
+        const curY = reader.scrollTop;
+        if (curY <= 1 || curY >= sy - 1) return;
+        const target = curY < sy * 0.45 ? 0 : Math.min(sy, maxScroll());
+        lastTrigger = target > 0 ? 'idle >45%' : 'idle <45%';
+        setState('SMOOTH');
+        reader.scrollTo({ top: target, behavior: 'smooth' });
+        const watch = () => {
+          updateVisuals();
+          if (Math.abs(reader.scrollTop - target) <= 1.5) {
+            animRaf = 0;
+            if (actionStartedAt) { lastSettleMs = performance.now() - actionStartedAt; actionStartedAt = 0; }
+            lastVelocity = 0;
+            updateVisuals();
+            return;
+          }
+          animRaf = requestAnimationFrame(watch);
+        };
+        animRaf = requestAnimationFrame(watch);
+      }, 220);
+    }
+
+    /* ── Treatment B: Velocity Spring (decides on release) ── */
+    function runSpringB(target, v0) {
+      cancelAnim();
+      const clampedTarget = clamp(target, 0, maxScroll());
+      let x = reader.scrollTop;
+      let v = v0;
+      const k = 340;
+      const c = 2 * Math.sqrt(k);
+      let prevT = performance.now();
+      setState('SPRING');
+
+      const step = (now) => {
+        const dt = Math.min(0.032, (now - prevT) / 1000);
+        prevT = now;
+        const vSec = v * 1000;
+        const a = -k * (x - clampedTarget) - c * vSec;
+        const nextVSec = vSec + a * dt;
+        x += nextVSec * dt;
+        v = nextVSec / 1000;
+        lastVelocity = v;
+        reader.scrollTop = clamp(x, 0, maxScroll());
+        updateVisuals();
+        if (Math.abs(x - clampedTarget) < 1.2 && Math.abs(v) < 0.05) {
+          reader.scrollTop = clampedTarget;
+          animRaf = 0;
+          lastVelocity = 0;
+          if (actionStartedAt) { lastSettleMs = performance.now() - actionStartedAt; actionStartedAt = 0; }
+          updateVisuals();
+          return;
+        }
+        animRaf = requestAnimationFrame(step);
+      };
+      animRaf = requestAnimationFrame(step);
+    }
+
+    function commitSpringB(vRelease) {
+      const sy = snapY();
+      const y = reader.scrollTop;
+      const ms = maxScroll();
+      if (ms < sy * 0.55) { if (y > 1) runSpringB(0, vRelease); return; }
+      if (y <= 1 || y >= sy - 1) return;
+      let target;
+      if (vRelease > cfg.velCommit) { target = sy; lastTrigger = 'release flick'; }
+      else if (vRelease < -cfg.velCommit) { target = 0; lastTrigger = 'release flick'; }
+      else {
+        const ratio = y / sy;
+        const down = vRelease >= 0;
+        target = down ? (ratio >= 0.30 ? sy : 0) : (ratio <= 0.70 ? 0 : sy);
+        lastTrigger = 'release pos';
+      }
+      runSpringB(target, vRelease);
+    }
+
+    /* ── Treatments C & D: Immediate Resistance + Mid-Gesture Breakaway Pop! ── */
+    function popDetentTo(nextLatch, reason) {
+      cancelAnim();
+      const sy = snapY();
+      const ms = maxScroll();
+      if (nextLatch === 'collapsed' && ms < sy * 0.55) {
+        // Short phrasebook cannot collapse fully — bounce tension cleanly back to expanded
+        bounceTensionBack('short book');
+        return;
+      }
+      const startY = reader.scrollTop;
+      const startStageOffset = -resistedOffset(tension);
+      const targetY = nextLatch === 'collapsed' ? Math.min(sy, ms) : 0;
+      const dur = popDuration();
+      const t0 = performance.now();
+      latched = nextLatch;
+      tension = 0;
+      poppedDuringDrag = true;
+      absorbUntil = t0 + cfg.absorbMs;
+      lastTrigger = reason;
+      setState('POP!');
+
+      const easeOutQuart = u => 1 - ((1 - u) ** 4);
+      const step = (now) => {
+        const u = clamp((now - t0) / dur, 0, 1);
+        const e = easeOutQuart(u);
+        reader.scrollTop = startY + (targetY - startY) * e;
+        // Blend out the rubber-band stage offset smoothly into the scroll pop
+        const curStage = startStageOffset * (1 - e);
+        stage.style.transform = Math.abs(curStage) > 0.2 ? `translate3d(0, ${curStage.toFixed(2)}px, 0)` : '';
+        bubble.style.transform = 'translateX(-50%)';
+        if (meter && meterFill) {
+          meter.dataset.active = 'false';
+          meterFill.style.width = '0%';
+        }
+        updateVisuals();
+        if (u >= 1) {
+          reader.scrollTop = targetY;
+          stage.style.transform = '';
+          animRaf = 0;
+          lastSettleMs = performance.now() - (actionStartedAt || t0);
+          actionStartedAt = 0;
+          updateVisuals();
+          return;
+        }
+        animRaf = requestAnimationFrame(step);
+      };
+      animRaf = requestAnimationFrame(step);
+    }
+
+    function bounceTensionBack(reason) {
+      cancelAnim();
+      const startTension = tension;
+      if (Math.abs(startTension) < 0.5) {
+        tension = 0;
+        stage.style.transform = '';
+        updateVisuals();
+        return;
+      }
+      const dur = 120;
+      const t0 = performance.now();
+      lastTrigger = reason;
+      setState('SPRING');
+      const step = (now) => {
+        const u = clamp((now - t0) / dur, 0, 1);
+        const e = 1 - ((1 - u) ** 3);
+        tension = startTension * (1 - e);
+        updateVisuals();
+        if (u >= 1) {
+          tension = 0;
+          stage.style.transform = '';
+          animRaf = 0;
+          lastSettleMs = performance.now() - (actionStartedAt || t0);
+          actionStartedAt = 0;
+          updateVisuals();
+          return;
+        }
+        animRaf = requestAnimationFrame(step);
+      };
+      animRaf = requestAnimationFrame(step);
+    }
+
+    function feedDetentTension(rawTension, velocityPxMs, source) {
+      const limit = detentLimit();
+      const flickVel = tr.id === 'D' ? 0.38 : 0.52;
+      tension = rawTension;
+      setState('RESISTING');
+      updateVisuals();
+
+      // Breakaway check: pops IMMEDIATELY mid-gesture (no waiting for release or inertia!)
+      if (latched === 'expanded' && (tension >= limit || (tension >= 18 && velocityPxMs >= flickVel))) {
+        actionStartedAt = performance.now();
+        popDetentTo('collapsed', tension >= limit ? `${source} >${limit}px` : `${source} flick`);
+        return true;
+      }
+      if (latched === 'collapsed' && (tension <= -limit || (tension <= -18 && velocityPxMs <= -flickVel))) {
+        actionStartedAt = performance.now();
+        popDetentTo('expanded', tension <= -limit ? `${source} >${limit}px` : `${source} flick`);
+        return true;
+      }
+      return false;
+    }
+
+    /* ── Pointer (Desktop Mouse Drag) & Touch Wiring ── */
+    reader.addEventListener('pointerdown', ev => {
+      if (ev.pointerType === 'touch' || ev.button !== 0 || ev.target.closest('button')) return;
+      cancelAnim();
+      dragging = true;
+      poppedDuringDrag = false;
+      tension = 0;
+      dragStartY = ev.clientY;
+      dragStartScroll = reader.scrollTop;
+      samples = [{ t: performance.now(), y: 0 }];
+      lastVelocity = 0;
+      setState('DRAGGING');
+      reader.setPointerCapture(ev.pointerId);
+    });
+
+    reader.addEventListener('pointermove', ev => {
+      if (!dragging) return;
+      const dy = dragStartY - ev.clientY; // positive = finger moving up (scroll down)
+      recordSample(dy);
+
+      if (!isDetent) {
+        reader.scrollTop = clamp(dragStartScroll + dy, 0, maxScroll());
+        updateVisuals();
+        return;
+      }
+
+      if (poppedDuringDrag) return; // already snapped cleanly mid-drag!
+      const sy = snapY();
+
+      if (latched === 'expanded') {
+        if (dy > 0) {
+          reader.scrollTop = 0;
+          feedDetentTension(dy, lastVelocity, 'mid-drag');
+        } else {
+          tension = 0;
+          updateVisuals();
+        }
+      } else {
+        // Collapsed: normal 1:1 card scroll below snapY; pulling past top of cards loads reverse detent!
+        const desired = dragStartScroll + dy;
+        if (desired >= sy) {
+          tension = 0;
+          reader.scrollTop = clamp(desired, sy, maxScroll());
+          updateVisuals();
+        } else {
+          reader.scrollTop = sy;
+          feedDetentTension(desired - sy, lastVelocity, 'mid-drag');
+        }
+      }
+    });
+
+    const endDrag = () => {
+      if (!dragging) return;
+      dragging = false;
+      if (isDetent) {
+        if (!poppedDuringDrag && Math.abs(tension) > 0.5) {
+          actionStartedAt = performance.now();
+          bounceTensionBack('below detent');
+        }
+        poppedDuringDrag = false;
+        return;
+      }
+      actionStartedAt = performance.now();
+      if (tr.id === 'A') scheduleBaselineSnap();
+      else if (tr.id === 'B') commitSpringB(lastVelocity);
+    };
+    reader.addEventListener('pointerup', endDrag);
+    reader.addEventListener('pointercancel', endDrag);
+
+    // Real touch events (mobile hardware)
+    let touchStartY = 0;
+    let touchStartScroll = 0;
+    reader.addEventListener('touchstart', ev => {
+      if (ev.touches.length !== 1) return;
+      cancelAnim();
+      dragging = true;
+      poppedDuringDrag = false;
+      tension = 0;
+      touchStartY = ev.touches[0].clientY;
+      touchStartScroll = reader.scrollTop;
+      samples = [{ t: performance.now(), y: 0 }];
+      setState('DRAGGING');
+    }, { passive: true });
+
+    reader.addEventListener('touchmove', ev => {
+      if (!dragging || ev.touches.length !== 1) return;
+      const dy = touchStartY - ev.touches[0].clientY;
+      recordSample(dy);
+      if (!isDetent) return;
+      if (poppedDuringDrag) { if (ev.cancelable) ev.preventDefault(); return; }
+      const sy = snapY();
+      if (latched === 'expanded' && dy > 0) {
+        if (ev.cancelable) ev.preventDefault();
+        reader.scrollTop = 0;
+        feedDetentTension(dy, lastVelocity, 'mid-touch');
+      } else if (latched === 'collapsed' && touchStartScroll + dy < sy) {
+        if (ev.cancelable) ev.preventDefault();
+        reader.scrollTop = sy;
+        feedDetentTension((touchStartScroll + dy) - sy, lastVelocity, 'mid-touch');
+      }
+    }, { passive: false });
+
+    reader.addEventListener('touchend', () => {
+      if (!dragging) return;
+      dragging = false;
+      if (isDetent) {
+        if (!poppedDuringDrag && Math.abs(tension) > 0.5) {
+          actionStartedAt = performance.now();
+          bounceTensionBack('below detent');
+        }
+        poppedDuringDrag = false;
+        return;
+      }
+      actionStartedAt = performance.now();
+      if (tr.id === 'A') scheduleBaselineSnap();
+      else if (tr.id === 'B') commitSpringB(lastVelocity);
+    }, { passive: true });
+
+    // Wheel / trackpad
+    reader.addEventListener('wheel', ev => {
+      if (!isDetent) {
+        cancelAnim();
+        recordSample(reader.scrollTop + ev.deltaY);
+        if (tr.id === 'A') {
+          actionStartedAt = performance.now();
+          scheduleBaselineSnap();
+        } else if (tr.id === 'B') {
+          wheelTimer = setTimeout(() => {
+            wheelTimer = null;
+            actionStartedAt = performance.now();
+            commitSpringB(lastVelocity);
+          }, 75);
+        }
+        return;
+      }
+
+      // Detent wheel handling: absorb trailing trackpad inertia right after a pop
+      const now = performance.now();
+      if (now < absorbUntil) {
+        if (ev.cancelable) ev.preventDefault();
+        return;
+      }
+      const sy = snapY();
+      const y = reader.scrollTop;
+      if (latched === 'expanded' && ev.deltaY > 0) {
+        if (ev.cancelable) ev.preventDefault();
+        const nextT = tension + ev.deltaY * 0.65;
+        const popped = feedDetentTension(nextT, ev.deltaY / 16, 'wheel');
+        if (!popped) {
+          if (wheelTimer !== null) clearTimeout(wheelTimer);
+          wheelTimer = setTimeout(() => { wheelTimer = null; actionStartedAt = performance.now(); bounceTensionBack('wheel <detent'); }, 110);
+        }
+      } else if (latched === 'collapsed' && y <= sy + 2 && ev.deltaY < 0) {
+        if (ev.cancelable) ev.preventDefault();
+        reader.scrollTop = sy;
+        const nextT = tension + ev.deltaY * 0.65;
+        const popped = feedDetentTension(nextT, ev.deltaY / 16, 'wheel');
+        if (!popped) {
+          if (wheelTimer !== null) clearTimeout(wheelTimer);
+          wheelTimer = setTimeout(() => { wheelTimer = null; actionStartedAt = performance.now(); bounceTensionBack('wheel <detent'); }, 110);
+        }
+      }
+    }, { passive: false });
+
+    reader.addEventListener('scroll', () => {
+      if (isDetent && !animRaf) {
+        const sy = snapY();
+        if (latched === 'collapsed' && reader.scrollTop < sy && !dragging) {
+          reader.scrollTop = sy;
+        }
+      }
+      updateVisuals();
+    }, { passive: true });
+
+    phone.addEventListener('click', ev => {
+      const grpBtn = ev.target.closest('[data-toggle-group]');
+      if (grpBtn) {
+        const sec = grpBtn.closest('.pb-group');
+        sec.dataset.groupState = sec.dataset.groupState === 'expanded' ? 'collapsed' : 'expanded';
+        updateVisuals();
+        return;
+      }
+      const tab = ev.target.closest('.pb-tab');
+      if (tab) phone.querySelectorAll('.pb-tab').forEach(b => b.setAttribute('aria-selected', String(b === tab)));
+    });
+
+    /* ── Synchronized Gesture Simulator (runs identical input across A, B, C, D) ── */
+    function simulateGesture(kind) {
+      cancelAnim();
+      tension = 0;
+      stage.style.transform = '';
+      poppedDuringDrag = false;
+      const sy = snapY();
+      const ms = maxScroll();
+
+      if (kind === 'top') {
+        latched = 'expanded';
+        reader.scrollTop = 0;
+        lastVelocity = 0;
+        lastSettleMs = 0;
+        lastTrigger = 'reset';
+        updateVisuals();
+        return;
+      }
+      if (kind === 'deep') {
+        latched = ms >= sy * 0.55 ? 'collapsed' : 'expanded';
+        reader.scrollTop = Math.min(620, ms);
+        lastVelocity = 0;
+        lastSettleMs = 0;
+        lastTrigger = 'deep scroll';
+        updateVisuals();
+        return;
+      }
+
+      const runSimDrag = ({ startLatch, startY, deltaPx, durationMs, vRelease }) => {
+        latched = startLatch;
+        reader.scrollTop = clamp(startY, 0, ms);
+        dragging = true;
+        poppedDuringDrag = false;
+        setState('DRAGGING');
+        const t0 = performance.now();
+
+        const tick = (now) => {
+          const u = clamp((now - t0) / durationMs, 0, 1);
+          const curDelta = deltaPx * u;
+          lastVelocity = vRelease;
+
+          if (!isDetent) {
+            reader.scrollTop = clamp(startY + curDelta, 0, ms);
+            updateVisuals();
+          } else if (!poppedDuringDrag) {
+            const popped = feedDetentTension(curDelta, vRelease, 'mid-drag');
+            if (popped) {
+              // Notice: C & D popped IMMEDIATELY mid-drag without waiting for u === 1!
+              dragging = false;
+              return;
+            }
+          }
+
+          if (u < 1) {
+            animRaf = requestAnimationFrame(tick);
+            return;
+          }
+          animRaf = 0;
+          dragging = false;
+          actionStartedAt = performance.now();
+          if (isDetent) {
+            if (!poppedDuringDrag) bounceTensionBack('below detent');
+          } else if (tr.id === 'A') {
+            scheduleBaselineSnap();
+          } else if (tr.id === 'B') {
+            commitSpringB(vRelease);
+          }
+        };
+        animRaf = requestAnimationFrame(tick);
+      };
+
+      if (kind === 'tug') {
+        // Light 34 px tug — below detent (56 px / 42 px) -> C & D resist and immediately snap back!
+        runSimDrag({ startLatch: 'expanded', startY: 0, deltaPx: 34, durationMs: 180, vRelease: 0.08 });
+      } else if (kind === 'breakaway') {
+        // Steady 76 px drag (slow 0.16 px/ms) -> C & D pop MID-DRAG at 56px/42px! A & B wait until release and snap BACK to 0!
+        runSimDrag({ startLatch: 'expanded', startY: 0, deltaPx: 76, durationMs: 360, vRelease: 0.16 });
+      } else if (kind === 'flick-up') {
+        // Quick 95 px flick (0.72 px/ms) -> C & D pop immediately at ~20px, B commits on release, A snaps back to 0!
+        runSimDrag({ startLatch: 'expanded', startY: 0, deltaPx: 95, durationMs: 120, vRelease: 0.72 });
+      } else if (kind === 'flick-down') {
+        // Starting collapsed at snapY, pull down 74 px -> C & D pop mid-drag straight back to EXPANDED!
+        const start = Math.min(sy, ms);
+        runSimDrag({ startLatch: 'collapsed', startY: start, deltaPx: -74, durationMs: 240, vRelease: -0.35 });
+      }
+    }
+
+    updateVisuals();
+    return { updateVisuals, simulateGesture, dispose: cancelAnim };
+  }
+
+  function mountAll() {
+    for (const c of controllers.values()) c.dispose();
+    controllers.clear();
+    document.documentElement.style.setProperty('--phone-w', `${cfg.width}px`);
+    document.documentElement.style.setProperty('--pb-accent', PALETTE[cfg.color].ui);
+    studiesEl.innerHTML = TREATMENTS.map(renderPhoneMarkup).join('');
+    for (const tr of TREATMENTS) {
+      controllers.set(tr.id, attachController(tr));
+    }
+  }
+
+  /* ── 5. Controls Wiring ── */
+  const elContent = document.getElementById('ctl-content');
+  const elColor = document.getElementById('ctl-color');
+  const elWidth = document.getElementById('ctl-width');
+  const elDetent = document.getElementById('ctl-detent');
+  const elResist = document.getElementById('ctl-resist');
+  const elPopMs = document.getElementById('ctl-popms');
+  const elAbsorb = document.getElementById('ctl-absorb');
+  const elVel = document.getElementById('ctl-vel');
+
+  elContent.addEventListener('change', () => { cfg.content = elContent.value; mountAll(); });
+  elColor.addEventListener('change', () => { cfg.color = elColor.value; mountAll(); });
+  elWidth.addEventListener('change', () => {
+    cfg.width = Number(elWidth.value);
+    document.documentElement.style.setProperty('--phone-w', `${cfg.width}px`);
+    for (const c of controllers.values()) c.updateVisuals();
+  });
+  elDetent.addEventListener('input', () => {
+    cfg.detentPx = Number(elDetent.value);
+    document.getElementById('val-detent').textContent = `${cfg.detentPx} px`;
+    for (const c of controllers.values()) c.updateVisuals();
+  });
+  elResist.addEventListener('input', () => {
+    cfg.resistGive = Number(elResist.value);
+    document.getElementById('val-resist').textContent = `${cfg.resistGive.toFixed(2)}×`;
+  });
+  elPopMs.addEventListener('input', () => {
+    cfg.popMs = Number(elPopMs.value);
+    document.getElementById('val-popms').textContent = `${cfg.popMs} ms`;
+  });
+  elAbsorb.addEventListener('input', () => {
+    cfg.absorbMs = Number(elAbsorb.value);
+    document.getElementById('val-absorb').textContent = `${cfg.absorbMs} ms`;
+  });
+  elVel.addEventListener('input', () => {
+    cfg.velCommit = Number(elVel.value);
+    document.getElementById('val-vel').textContent = `${cfg.velCommit.toFixed(2)} px/ms`;
+  });
+
+  document.querySelectorAll('[data-gesture]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const g = btn.dataset.gesture;
+      for (const c of controllers.values()) c.simulateGesture(g);
+      statusEl.textContent = `Ran "${btn.textContent}" across all 4 phones — watch C & D resist then pop immediately mid-gesture vs A & B waiting for release/inertia.`;
+    });
+  });
+
+  document.getElementById('btn-reset-study').addEventListener('click', () => {
+    Object.assign(cfg, { content: 'surf', color: 'cobalt', width: 360, detentPx: 56, resistGive: 0.34, popMs: 170, absorbMs: 240, velCommit: 0.25 });
+    elContent.value = cfg.content;
+    elColor.value = cfg.color;
+    elWidth.value = String(cfg.width);
+    elDetent.value = String(cfg.detentPx);
+    elResist.value = String(cfg.resistGive);
+    elPopMs.value = String(cfg.popMs);
+    elAbsorb.value = String(cfg.absorbMs);
+    elVel.value = String(cfg.velCommit);
+    document.getElementById('val-detent').textContent = '56 px';
+    document.getElementById('val-resist').textContent = '0.34×';
+    document.getElementById('val-popms').textContent = '170 ms';
+    document.getElementById('val-absorb').textContent = '240 ms';
+    document.getElementById('val-vel').textContent = '0.25 px/ms';
+    mountAll();
+    statusEl.textContent = 'Reset all four treatments and tuning parameters to defaults.';
+  });
+
+  mountAll();
+})();
+</script>
+</body>
+</html>

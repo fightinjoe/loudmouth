@@ -3,6 +3,7 @@ import { initRouter } from "./router";
 import { initializeLibrary } from "./db";
 import { isInstalledApp } from "./display-mode";
 import { requestPersistentStorage } from "./storage-persistence";
+import { initPwaUpdates } from "./pwa-update";
 
 function lockPortraitOrientation(): void {
   try {
@@ -32,6 +33,7 @@ async function start(): Promise<void> {
     }
     await initializeLibrary();
     initRouter();
+    initPwaUpdates(app);
     // An installed app is granted persistence silently (Safari grants it mainly there), so ask on every launch.
     if (isInstalledApp()) void requestPersistentStorage();
   } catch (error) {

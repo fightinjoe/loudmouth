@@ -1,6 +1,7 @@
 import { getCards, getCardsByLang, getDecks, getLangs, getStarredByLang, updateDeckAccessTime } from '../js/db';
 import { LANG_FLAGS, LANG_NAMES, isContentLanguage } from '../js/lang';
 import { setAttrSafe, setListHTMLSafe } from '../js/uiState';
+import { getSessionState, saveSessionState } from '../js/preferences';
 import { renderPhrasebookRow } from '../components/phrasebook-row';
 import { renderBook, handleBookImageError } from '../components/book';
 import { renderLanguage } from '../components/language';
@@ -311,6 +312,19 @@ const navPane = {
     let activeBgImage:HTMLImageElement|null = null;
     let scrollFrame = 0;
     let cachedSnapY:number|null = null;
+    let navPersistTimer:number|null = null;
+    let pendingNavScrollTop:number|null = getSessionState()?.navScrollTop ?? null;
+    const clearNavPersist = ():void => {
+      if (navPersistTimer !== null) {
+        window.clearTimeout(navPersistTimer);
+        navPersistTimer = null;
+      }
+    };
+    const persistNavScroll = ():void => {
+      clearNavPersist();
+      if (disposed || !scrollEl || pane?.dataset.state !== 'populated') return;
+      saveSessionState({ navScrollTop: Math.max(0, Math.round(scrollEl.scrollTop)) });
+    };
     const clearActiveBgImage = ():void => {
       if (!activeBgImage) return;
       activeBgImage.onload = null;
@@ -401,11 +415,17 @@ const navPane = {
       }
     };
     const onScroll = ():void => {
-      if (scrollFrame || !pane || pane.dataset.state !== 'populated') return;
+      if (!pane || pane.dataset.state !== 'populated') return;
+      clearNavPersist();
+      navPersistTimer = window.setTimeout(persistNavScroll, 150);
+      if (scrollFrame) return;
       scrollFrame = requestAnimationFrame(()=>{
         scrollFrame = 0;
         if (!disposed) updateScrollMotion();
       });
+    };
+    const onNavVisibility = ():void => {
+      if (document.visibilityState === 'hidden') persistNavScroll();
     };
     const onResize = ():void => {
       cachedSnapY = null;
@@ -446,8 +466,13 @@ const navPane = {
     rootEl.addEventListener('error',handleBookImageError,true);
     scrollEl?.addEventListener('scroll',onScroll,{passive:true});
     window.addEventListener('resize',onResize);
+    document.addEventListener('visibilitychange',onNavVisibility);
+    window.addEventListener('pagehide',persistNavScroll);
     const unsubItems = ui.subscribe('nav',(next,prev)=>{
-      if (next.tab!==prev.tab) syncTabs(next.tab);
+      if (next.tab!==prev.tab) {
+        syncTabs(next.tab);
+        saveSessionState({ navTab: next.tab });
+      }
       if (next.items===prev.items) return;
       if (books) setListHTMLSafe(books,renderBooks(next.items));
       if (languages) setListHTMLSafe(languages,renderLanguages(next.items));
@@ -456,6 +481,10 @@ const navPane = {
       syncTabs(next.tab);
       overscroll?.setEnabled(nextState==='empty');
       cachedSnapY = null;
+      if (nextState === 'populated' && pendingNavScrollTop !== null && scrollEl) {
+        scrollEl.scrollTop = pendingNavScrollTop;
+        pendingNavScrollTop = null;
+      }
       updateScrollMotion();
       loadBackground();
     });
@@ -509,6 +538,7 @@ const navPane = {
       ++inflight;
       ++navRequest;
       ++bgRequest;
+      clearNavPersist();
       if (scrollFrame) cancelAnimationFrame(scrollFrame);
       clearActiveBgImage();
       overscroll?.dispose();
@@ -517,6 +547,8 @@ const navPane = {
       rootEl.removeEventListener('error',handleBookImageError,true);
       scrollEl?.removeEventListener('scroll',onScroll);
       window.removeEventListener('resize',onResize);
+      document.removeEventListener('visibilitychange',onNavVisibility);
+      window.removeEventListener('pagehide',persistNavScroll);
       for (const action of ['nav/select-tab','nav/open-deck','nav/browse-lang','nav/open-new-phrasebook','nav/retry']) delegate.unregister(action);
     };
   },

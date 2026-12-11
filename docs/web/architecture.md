@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: Web app architecture — client-only TypeScript PWA, source areas, pane coordination, and where storage and service contracts are owned.
 sources: [web/app/src/js, web/app/src/panes, web/app/src/components, web/app/src/styles]
-verified: 2026-12-10
+verified: 2026-12-11
 ---
 
 # Web app architecture
@@ -26,7 +26,7 @@ The web app is a framework-free, mobile-first SPA. Vite transpiles strict TypeSc
 Production source lives under `web/app/src/`:
 
 - `js/` — startup/router, typed UI state and delegated events, library access, API clients, preferences, language/ability enums, audio, and shared utilities.
-- `panes/` — shell initialization and owners of the navigation, content, details, and action layers. The content pane splits loading, rendering, card actions, and gestures into separate modules.
+- `panes/` — shell initialization and owners of the navigation, content, details, and action layers. The content pane splits loading, rendering, card actions, gestures, and header detent scroll into separate modules.
 - `components/` — data-to-markup renderers and interactive panels with explicit mount/cleanup.
 - `styles/` — tokens, utilities, base rules, component/pane styles, phrase-breakdown styles, and textbook surfaces.
 

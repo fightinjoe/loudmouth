@@ -9,6 +9,8 @@ export interface RenderCardRowOptions {
   conversation?: boolean;
   /** A later response option in the same turn: announced as "or", not drawn. */
   optionSeparator?: boolean;
+  /** Hidden while its parent group is in the initial peek preview state. */
+  peekOverflow?: boolean;
 }
 
 export interface CardCopy {
@@ -49,7 +51,7 @@ export function renderCardCopy({ target, lang, translation, reading, description
 export function renderCardRow(
   entry: LibraryEntry,
   readingDisplay: ReadingDisplay = "reading",
-  { conversation = true, optionSeparator = false }: RenderCardRowOptions = {},
+  { conversation = true, optionSeparator = false, peekOverflow = false }: RenderCardRowOptions = {},
 ): string {
   const { card, occurrence } = entry;
   const entryKey = escapeHTML(entry.key);
@@ -62,6 +64,7 @@ export function renderCardRow(
     <div
       class="card-row-wrapper shrink-0 overflow-hidden"
       ${speaker ? `data-speaker="${speaker}"` : ""}
+      ${peekOverflow ? "data-peek-overflow" : ""}
       data-entry-key="${entryKey}"
       data-card-id="${cardId}"
     >

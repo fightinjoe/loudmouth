@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ bindings: [], reactions: vi.fn(), setLastDeckId: vi.fn() }));
 vi.mock("../js/db", () => ({}));
-vi.mock("../js/preferences", () => ({ getLastDeckId: () => null, setLastDeckId: mocks.setLastDeckId }));
+vi.mock("../js/preferences", () => ({ getLastDeckId: () => null, setLastDeckId: mocks.setLastDeckId, getSessionState: () => null, saveSessionState: vi.fn() }));
 vi.mock("../panes/nav-pane", () => ({ default: {
   initialState: {}, transitions: {}, render: () => '<div id="nav-pane"><button data-action="nav/test">Test</button></div>',
   bindEvents: (element, host) => {

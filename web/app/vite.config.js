@@ -62,14 +62,17 @@ export default defineConfig(({ mode, command }) => {
     plugins: [
       releaseMarker(),
       VitePWA({
-        registerType: 'autoUpdate',
+        registerType: 'prompt',
+        injectRegister: null,
         manifest: {
+          id: '/',
           name: 'HatchPhrase',
           short_name: 'HatchPhrase',
           display: 'standalone',
           orientation: 'portrait',
           background_color: '#f5f1e6',
           start_url: '/',
+          scope: '/',
           handle_links: 'preferred',
           icons: [
             {
@@ -84,7 +87,16 @@ export default defineConfig(({ mode, command }) => {
           ],
         },
         workbox: {
-          globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
+          globPatterns: [
+            '**/*.{js,css,html,ico,png,svg}',
+            'assets/*-latin-*-normal*.woff2',
+          ],
+          globIgnores: ['**/release.json'],
+          cleanupOutdatedCaches: true,
+          clientsClaim: true,
+          navigateFallback: '/index.html',
+          navigateFallbackDenylist: [/^\/privacy\.html$/, /^\/release\.json$/],
+          ignoreURLParametersMatching: [/.*/],
           runtimeCaching: [
             {
               urlPattern: /\/assets\/.*\.woff2?$/i,

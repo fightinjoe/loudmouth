@@ -228,19 +228,47 @@ export type PhrasebookImageRequest = { stamps: StampSubject[]; token?: string };
 
 export type OklchColor = { l: number; c: number; h: number };
 
+/** Expanded editorial print-ink color names from the stamp color exploration (iteration 3). */
+export const STAMP_PALETTE_COLORS = [
+  'crimson', 'terracotta', 'ochre', 'olive', 'forest', 'teal', 'cobalt', 'indigo', 'plum',
+] as const;
+export type StampPaletteColor = typeof STAMP_PALETTE_COLORS[number];
+export type ArtworkPaletteEntry = { base: OklchColor; accent: OklchColor; ui: OklchColor };
+
+/** Per-stamp OKLCH lightness spread (±0.14) and hue swing (±8% = ±28.8°) applied around `base`. */
+export const STAMP_BASE_LIGHTNESS_SPREAD = 0.14;
+export const STAMP_BASE_HUE_SWING_DEG = 28.8;
+
 /**
- * Rendering palette in OKLCH (lightness 0–1, chroma, hue in degrees). Bases share the lightness and chroma
- * of the approved green; accents share the approved yellow's and sit 16% of the hue circle below their base
- * (blue's accent chroma is lowered to stay in sRGB). Clients render these values; each stamp's tint shifts
- * only the base.
+ * Expanded 9-color editorial print-ink palette in OKLCH (lightness 0–1, chroma, hue in degrees).
+ * Bases sit in a restrained print mid-band (`L 0.64` + warm-hue lift around yellow, `C 0.085`) so
+ * per-stamp lightness spread produces crisp anchors and airy washes on white paper; accents sit
+ * 10% (`−36°`) below their base as deeper anchor ink (`L 0.52` + warm-hue lift, `C 0.105`, sRGB
+ * gamut-fitted); `ui` holds Tailwind 800-level chrome (`L 0.445`, `C ≤ 0.135`, ≥7:1 on white).
  */
-export const ARTWORK_PALETTE: Readonly<Record<ArtworkColor, { base: OklchColor; accent: OklchColor }>> = Object.freeze({
-  red: { base: { l: 0.4781, c: 0.0829, h: 27 }, accent: { l: 0.7333, c: 0.1283, h: 329.4 } },
-  orange: { base: { l: 0.4781, c: 0.0829, h: 55 }, accent: { l: 0.7333, c: 0.1283, h: 357.4 } },
-  yellow: { base: { l: 0.4781, c: 0.0829, h: 100 }, accent: { l: 0.7333, c: 0.1283, h: 42.4 } },
-  green: { base: { l: 0.4781, c: 0.0829, h: 157.0585 }, accent: { l: 0.7333, c: 0.1283, h: 99.4585 } },
-  blue: { base: { l: 0.4781, c: 0.0829, h: 255 }, accent: { l: 0.7333, c: 0.1248, h: 197.4 } },
-  purple: { base: { l: 0.4781, c: 0.0829, h: 305 }, accent: { l: 0.7333, c: 0.1283, h: 247.4 } },
+export const STAMP_PALETTE: Readonly<Record<StampPaletteColor, ArtworkPaletteEntry>> = Object.freeze({
+  crimson: { base: { l: 0.6638, c: 0.085, h: 22 }, accent: { l: 0.5239, c: 0.105, h: 346 }, ui: { l: 0.445, c: 0.135, h: 22 } },
+  terracotta: { base: { l: 0.7001, c: 0.085, h: 48 }, accent: { l: 0.5376, c: 0.105, h: 12 }, ui: { l: 0.445, c: 0.1214, h: 48 } },
+  ochre: { base: { l: 0.7488, c: 0.085, h: 86 }, accent: { l: 0.5949, c: 0.105, h: 50 }, ui: { l: 0.445, c: 0.0912, h: 86 } },
+  olive: { base: { l: 0.7199, c: 0.085, h: 124 }, accent: { l: 0.6494, c: 0.105, h: 88 }, ui: { l: 0.445, c: 0.1106, h: 124 } },
+  forest: { base: { l: 0.6706, c: 0.085, h: 156 }, accent: { l: 0.6218, c: 0.105, h: 120 }, ui: { l: 0.445, c: 0.1081, h: 156 } },
+  teal: { base: { l: 0.6433, c: 0.085, h: 198 }, accent: { l: 0.5481, c: 0.105, h: 162 }, ui: { l: 0.445, c: 0.0758, h: 198 } },
+  cobalt: { base: { l: 0.6401, c: 0.085, h: 242 }, accent: { l: 0.5222, c: 0.0894, h: 206 }, ui: { l: 0.445, c: 0.1057, h: 242 } },
+  indigo: { base: { l: 0.64, c: 0.085, h: 278 }, accent: { l: 0.5201, c: 0.105, h: 242 }, ui: { l: 0.445, c: 0.135, h: 278 } },
+  plum: { base: { l: 0.6411, c: 0.085, h: 330 }, accent: { l: 0.5201, c: 0.105, h: 294 }, ui: { l: 0.445, c: 0.135, h: 330 } },
+});
+
+/**
+ * Wire-color rendering palette mapping the six `/context` `ARTWORK_COLORS` onto their corresponding
+ * `STAMP_PALETTE` editorial print-ink entries.
+ */
+export const ARTWORK_PALETTE: Readonly<Record<ArtworkColor, ArtworkPaletteEntry>> = Object.freeze({
+  red: STAMP_PALETTE.crimson,
+  orange: STAMP_PALETTE.terracotta,
+  yellow: STAMP_PALETTE.ochre,
+  green: STAMP_PALETTE.forest,
+  blue: STAMP_PALETTE.cobalt,
+  purple: STAMP_PALETTE.plum,
 });
 
 export type PhrasebookImage = {

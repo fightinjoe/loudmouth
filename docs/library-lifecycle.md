@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: Client v4 IndexedDB library records, atomic lifecycle, namespace isolation, backup/restore, illustration persistence, breakdown cache and acceptance scenarios.
 sources: [web/app/src/js/db.ts, web/app/src/js/library-types.ts, web/app/src/js/storage-config.ts, web/app/src/js/preferences.ts, web/app/src/js/breakdown-cache.ts, web/app/src/js/phrase-breakdown.ts]
-verified: 2026-12-10
+verified: 2026-12-11
 ---
 
 # Library storage and lifecycle
@@ -44,7 +44,7 @@ Web organizes each phrasebook as one scrolling page with four always-present cat
 
 ### Namespace isolation and backup
 
-Startup opens only the `loudmouth-topic-v4` library; it does not read, migrate or delete old databases or preferences. New namespaces are `loudmouth-topic-v4.lastDeckId`, `loudmouth-topic-v4.creationLanguage`, `loudmouth-topic-v4.languageAbility.<lang>` and the separate breakdown-cache database `loudmouth-topic-v4.phrase-breakdown`, which is outside the library graph, backup and restore. Breakdowns cached in `sessionStorage` under the earlier `loudmouth-topic-v4.phrase-breakdown.v1:` prefix are not read and end with their tab. Old physical databases and keys remain untouched. Repeated/concurrent initialization cannot erase learning data. Libraries saved by frozen builds must open unchanged in every later build; the [library compatibility test](web/library-test-data.md#library-compatibility-test) checks it. Persisted pending illustration states become failed on startup because their nondurable HTTP requests ended with the previous browser session; startup never regenerates paid art.
+Startup opens only the `loudmouth-topic-v4` library; it does not read, migrate or delete old databases or preferences. New namespaces are `loudmouth-topic-v4.lastDeckId`, `loudmouth-topic-v4.creationLanguage`, `loudmouth-topic-v4.languageAbility.<lang>`, `loudmouth-topic-v4.sessionState` (shell, navigation tab/scroll, and phrasebook reading state), and the separate breakdown-cache database `loudmouth-topic-v4.phrase-breakdown`, which is outside the library graph, backup and restore. Breakdowns cached in `sessionStorage` under the earlier `loudmouth-topic-v4.phrase-breakdown.v1:` prefix are not read and end with their tab. Old physical databases and keys remain untouched. Repeated/concurrent initialization cannot erase learning data. Libraries saved by frozen builds must open unchanged in every later build; the [library compatibility test](web/library-test-data.md#library-compatibility-test) checks it. Persisted pending illustration states become failed on startup because their nondurable HTTP requests ended with the previous browser session; startup never regenerates paid art.
 
 `LIBRARY_SCHEMA_VERSION = 4`, independent of common `SCHEMA_VERSION = 2`. Full backup is `{schemaVersion:4,cards,decks,groups,memberships,occurrences,topicWords,provenance}` including exchange/family metadata and all placement relationships. Export reads all seven tables in one readonly transaction. Restore validates the complete graph before one atomic clear/insert transaction. Old/missing versions are rejected. Invalid input or write failure preserves the current library. CardBatch import/export and breakdown remain v2, not compatibility paths for old phrasebooks.
 

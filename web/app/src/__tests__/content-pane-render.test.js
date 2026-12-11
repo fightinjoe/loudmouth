@@ -2,9 +2,9 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { ARTWORK_COLORS, ARTWORK_PALETTE } from "@catchphrase/card-schema";
+import { ARTWORK_COLORS, ARTWORK_PALETTE, STAMP_PALETTE, STAMP_PALETTE_COLORS } from "@catchphrase/card-schema";
 import { entryContextLabel, entryTab, getDeckTabs, getLanguageStarredTabs, getTopics, resolveTab } from "../js/phrasebook-tabs";
-import { phrasebookColor, renderDeckBody } from "../panes/content-pane-render";
+import { peekMoreLabel, phrasebookColor, renderDeckBody } from "../panes/content-pane-render";
 import { renderCardRow } from "../components/card";
 import { STAMP_ARTWORK, STAMP_PLAN } from "../stories/support/stamp-artwork";
 
@@ -310,7 +310,7 @@ describe("phrasebook tab rendering", () => {
     expect(label.querySelector(".book-group-chevron")).not.toBeNull();
     expect(label.querySelector(".book-group-unfold")).toBeNull();
     expect(root.querySelector(`#${label.getAttribute("aria-controls").replace(/[:%]/g, "\\$&")}`).dataset.region).toBe("section-cards");
-    expect(root.querySelector('[data-section-key="family:f-drinks"] .book-group-body .book-group-fade')?.dataset.action)
+    expect(root.querySelector('[data-section-key="family:f-drinks"] .book-group-body .book-group-more')?.dataset.action)
       .toBe("content/expand-section");
     const states = (tab) => [...root.querySelectorAll(`.book-page[data-tab="${tab}"] .book-group`)]
       .map((group) => [group.dataset.groupState, group.querySelector(".book-group-label").getAttribute("aria-expanded")]);
@@ -345,14 +345,80 @@ describe("phrasebook tab rendering", () => {
     expect(conversationActions?.querySelector(".book-group-star")?.getAttribute("aria-label")).toBe("Star conversation: Paying");
   });
 
-  it("derives data-phrasebook-color from the stamp artwork plan and matches ARTWORK_PALETTE in textbook.css", () => {
+  it("marks cards beyond the first two as peek overflow and formats the + N more footer by section type", () => {
+    const entries = [
+      placed("w-1", "g-order", "f-drinks", "water", 0),
+      placed("w-2", "g-order", "f-drinks", "tea", 1),
+      placed("w-3", "g-order", "f-drinks", "coffee", 2),
+      placed("w-4", "g-order", "f-drinks", "juice", 3),
+      phrase("p-1", "p-1", "one", { groupId: "g-order", section: "thingsToSay", position: 0 }),
+      phrase("p-2", "p-2", "two", { groupId: "g-order", section: "thingsToSay", position: 1 }),
+      phrase("p-3", "p-3", "three", { groupId: "g-order", section: "thingsToSay", position: 2 }),
+      phrase("x-0", "x-0", "turn 0", { groupId: "g-order", section: "likelyExchanges", exchangeId: "x-table", turnIndex: 0, speaker: "partner", position: 0 }),
+      phrase("x-1a", "x-1a", "turn 1a", { groupId: "g-order", section: "likelyExchanges", exchangeId: "x-table", turnIndex: 1, speaker: "you", position: 0 }),
+      phrase("x-1b", "x-1b", "turn 1b", { groupId: "g-order", section: "likelyExchanges", exchangeId: "x-table", turnIndex: 1, speaker: "you", position: 1 }),
+      phrase("x-2", "x-2", "turn 2", { groupId: "g-order", section: "likelyExchanges", exchangeId: "x-table", turnIndex: 2, speaker: "partner", position: 0 }),
+      ...conversationLines("g-pay", 4),
+    ];
+    const root = render(entries, restaurant);
+
+    const drinks = root.querySelector('[data-section-key="family:f-drinks"]');
+    expect(drinks.hasAttribute("data-peek-more")).toBe(true);
+    expect(drinks.querySelector(".book-group-more").textContent).toBe("+ 2 more words");
+    expect(drinks.querySelector(".book-group-more").getAttribute("aria-label")).toBe("+ 2 more words in Drinks");
+    expect([...drinks.querySelectorAll(".card-row-wrapper")].map((row) => row.hasAttribute("data-peek-overflow")))
+      .toEqual([false, false, true, true]);
+
+    const ordering = root.querySelector('[data-section-key="topic:g-order"]');
+    expect(ordering.hasAttribute("data-peek-more")).toBe(true);
+    expect(ordering.querySelector(".book-group-more").textContent).toBe("+ 1 more phrase");
+    expect([...ordering.querySelectorAll(".card-row-wrapper")].map((row) => row.hasAttribute("data-peek-overflow")))
+      .toEqual([false, false, true]);
+
+    // Exchanges count cards across turns: turn 1 stays visible for its first option, hides its second option, and hides turn 2 wholly.
+    const exchange = root.querySelector('[data-section-key="exchange:x-table"]');
+    expect(exchange.hasAttribute("data-peek-more")).toBe(true);
+    expect(exchange.querySelector(".book-group-more").textContent).toBe("+ 2 more exchanges");
+    expect([...exchange.querySelectorAll(".card-turn")].map((turn) => turn.hasAttribute("data-peek-overflow")))
+      .toEqual([false, false, true]);
+    expect([...exchange.querySelectorAll(".card-row-wrapper")].map((row) => row.hasAttribute("data-peek-overflow")))
+      .toEqual([false, false, true, true]);
+
+    const conversation = root.querySelector('[data-section-key="conversation:g-pay"]');
+    expect(conversation.hasAttribute("data-peek-more")).toBe(true);
+    expect(conversation.querySelector(".book-group-more").textContent).toBe("+ 2 more lines");
+    expect([...conversation.querySelectorAll(".card-row-wrapper")].map((row) => row.hasAttribute("data-peek-overflow")))
+      .toEqual([false, false, true, true]);
+
+    // Sections with <= 2 cards omit data-peek-more and mark no overflow rows.
+    const small = render(restaurantEntries(), restaurant);
+    const smallDrinks = small.querySelector('[data-section-key="family:f-drinks"]');
+    expect(smallDrinks.hasAttribute("data-peek-more")).toBe(false);
+    expect(smallDrinks.querySelector(".book-group-more").textContent).toBe("");
+    expect(smallDrinks.querySelectorAll("[data-peek-overflow]").length).toBe(0);
+
+    // Chunk and starred sections use their own nouns.
+    expect(peekMoreLabel({ kind: "list", key: "chunks", title: "Saved chunks", entries: [chunk, chunk, chunk] }, "words"))
+      .toBe("+ 1 more chunk");
+    expect(peekMoreLabel({ kind: "list", key: "starred:words", title: "Words", entries: [word, word, word, word] }, "starred"))
+      .toBe("+ 2 more words");
+    expect(peekMoreLabel({ kind: "list", key: "starred:phrases", title: "Phrases", entries: [chunk, chunk, chunk] }, "starred"))
+      .toBe("+ 1 more phrase");
+  });
+
+  it("derives data-phrasebook-color from the stamp artwork plan and matches 800-level UI tokens in textbook.css", () => {
     const css = readFileSync(resolve(process.cwd(), "src/styles/textbook.css"), "utf8");
     for (const color of ARTWORK_COLORS) {
       const coloredDeck = { ...deck, illustration: { kind: "stamps", requestId: `art-${color}`, ...STAMP_PLAN, color, state: "pending" } };
       expect(phrasebookColor(coloredDeck)).toBe(color);
       const root = render([], [], "words", coloredDeck);
       expect(root.querySelector(".phrasebook-reader").dataset.phrasebookColor).toBe(color);
-      const { l, c, h } = ARTWORK_PALETTE[color].base;
+      const { l, c, h } = ARTWORK_PALETTE[color].ui;
+      expect(css).toContain(`[data-phrasebook-color="${color}"]`);
+      expect(css).toContain(`oklch(${l} ${c} ${h})`);
+    }
+    for (const color of STAMP_PALETTE_COLORS) {
+      const { l, c, h } = STAMP_PALETTE[color].ui;
       expect(css).toContain(`[data-phrasebook-color="${color}"]`);
       expect(css).toContain(`oklch(${l} ${c} ${h})`);
     }

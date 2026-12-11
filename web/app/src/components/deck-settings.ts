@@ -7,6 +7,7 @@ import { escapeHTML } from "../js/utils";
 import { openBottomSheet } from "./bottom-sheet";
 import type { BottomSheetHandle } from "./bottom-sheet";
 import { icon } from "./icon";
+import { checkForAppUpdate, isAppUpdateReady, reloadForAppUpdate } from "../js/pwa-update";
 
 /** Static page in `public/`, served by Firebase Hosting and precached by the service worker. */
 export const PRIVACY_NOTICE_URL = "/privacy.html";
@@ -73,6 +74,10 @@ function renderBody({ name, order, readingDisplay }: DeckSettingsState, error: s
       <span class="deck-settings-label text-body1 font-medium fg-body">Export JSON</span>
     </button>
     <div class="deck-settings-section-header section-label">About</div>
+    <button type="button" class="deck-settings-row flex items-center justify-between tappable" id="ds-update-row">
+      <span class="deck-settings-label text-body1 font-medium fg-body">App updates</span>
+      <span class="deck-settings-value deck-settings-value--accent flex items-center text-body1 font-medium fg-accent" id="ds-update-status">${isAppUpdateReady() ? "Update ready · Reload" : "Check"}</span>
+    </button>
     <a class="deck-settings-row deck-settings-link flex items-center justify-between tappable" id="ds-privacy-row" href="${PRIVACY_NOTICE_URL}">
       <span class="deck-settings-label text-body1 font-medium fg-body">Privacy notice</span>
     </a>
@@ -183,6 +188,24 @@ export function openDeckSettings(
       if (!disposed && !busy) operations.exportJson();
     });
 
+    panel.querySelector<HTMLElement>("#ds-update-row")?.addEventListener("click", () => {
+      if (disposed || busy) return;
+      if (isAppUpdateReady()) {
+        void reloadForAppUpdate();
+        return;
+      }
+      const status = panel.querySelector<HTMLElement>("#ds-update-status");
+      if (status) status.textContent = "Checking…";
+      void checkForAppUpdate().then((result) => {
+        if (disposed) return;
+        const target = panel.querySelector<HTMLElement>("#ds-update-status");
+        if (!target) return;
+        if (result === "update-ready") target.textContent = "Update ready · Reload";
+        else if (result === "offline") target.textContent = "Offline";
+        else if (result === "unsupported") target.textContent = "Not installed";
+        else target.textContent = "Up to date";
+      });
+    });
     panel.querySelector<HTMLElement>("#ds-delete-row")?.addEventListener("click", () => {
       if (disposed || busy) return;
       const warning = `Delete "${state.name}"? The phrasebook will be removed, but saved cards will remain in your library.`;

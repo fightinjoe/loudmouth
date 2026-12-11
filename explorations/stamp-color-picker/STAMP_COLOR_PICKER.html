@@ -1,0 +1,3024 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stamp color scheme &amp; OKLCH picker · HatchPhrase exploration</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hepta+Slab:wght@600&amp;family=Inter:ital,wght@1,300&amp;family=JetBrains+Mono:wght@400;500&amp;family=Manrope:wght@400;500;600;700&amp;family=Roboto+Condensed:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light;
+  --page-bg: #f4f5ef;
+  --surface: #ffffff;
+  --surface-alt: #f8f9f5;
+  --paper: #ffffff;
+  --ink: #0f182a;
+  --muted: #5a667c;
+  --subtle: #7f8ca4;
+  --border: #d9dfd4;
+  --border-strong: #bfc8b9;
+  --brand: #005989;
+  --brand-blue: #0875c9;
+  --danger: #b42318;
+  --warn: #9a5b13;
+  --ok: #1f6f43;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --heading: "Hepta Slab", Georgia, serif;
+  --condensed: "Roboto Condensed", -apple-system, BlinkMacSystemFont, sans-serif;
+  --sans: Manrope, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --preview-w: 390px;
+  --pb-accent: oklch(0.4450 0.1350 242.00);
+  --pb-accent-2: color-mix(in oklab, var(--pb-accent) 80%, white);
+  --pb-accent-soft: color-mix(in oklab, var(--pb-accent) 16%, white);
+  --pb-accent-wash: color-mix(in oklab, var(--pb-accent) 6%, white);
+  --pb-star-bg: color-mix(in oklab, var(--pb-accent) 9%, white);
+  --pb-bubble-top: #ffffff;
+  --pb-bubble-bottom: color-mix(in oklab, var(--pb-accent) 11%, white);
+  --g50: #f9fafb;
+  --g100: #f1f3f6;
+  --g200: #e2e7f0;
+  --g300: #cbd2e1;
+  --g400: #94a0b8;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--page-bg);
+  color: var(--ink);
+  font: 14px/1.5 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+main { max-width: 1460px; margin: 0 auto; padding: 32px 24px 80px; }
+h1, h2, h3, h4, p { margin: 0; }
+a { color: var(--brand); text-underline-offset: 3px; }
+button, input, select { font: inherit; color: inherit; }
+button:not(:disabled) { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--brand-blue); outline-offset: 2px; }
+[hidden] { display: none !important; }
+
+/* ── Study header ── */
+.intro { max-width: 980px; margin-bottom: 24px; }
+.eyebrow {
+  font: 500 12px/1.4 var(--condensed);
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--brand);
+}
+h1 {
+  font: 600 clamp(28px, 3.8vw, 44px)/1.1 var(--heading);
+  color: var(--brand);
+  letter-spacing: -.02em;
+  margin: 8px 0 12px;
+}
+.intro p { color: var(--muted); margin-top: 8px; }
+.intro p strong { color: var(--ink); }
+.links { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 14px; font-size: 13px; }
+#live-status { min-height: 20px; font-size: 12.5px; color: var(--brand); margin: 0 0 14px; }
+
+/* ── Main 2-column workbench ── */
+.workbench {
+  display: grid;
+  grid-template-columns: minmax(0, 1.18fr) minmax(350px, 462px);
+  gap: 24px;
+  align-items: start;
+}
+.col-left { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+.col-right {
+  position: sticky;
+  top: 12px;
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+/* ── Panels ── */
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 18px;
+  box-shadow: 0 1px 2px rgba(15, 24, 42, .03);
+}
+.panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.panel-head h2 { font: 600 18px/1.2 var(--heading); color: var(--ink); }
+.panel-sub { font-size: 12.5px; color: var(--muted); }
+
+/* ── Buttons & chips ── */
+.btn-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 6px 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  transition: background .12s, border-color .12s;
+}
+.btn:hover:not(:disabled) { background: var(--surface-alt); border-color: var(--muted); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn--primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+.btn--primary:hover:not(:disabled) { background: #00456b; border-color: #00456b; }
+.btn--sm { min-height: 28px; padding: 3px 9px; font-size: 12px; border-radius: 7px; }
+.btn--xs { min-height: 24px; padding: 2px 7px; font-size: 11px; border-radius: 6px; }
+.btn--ghost { border-color: transparent; background: transparent; color: var(--muted); }
+.btn--ghost:hover:not(:disabled) { background: var(--g100); color: var(--ink); border-color: transparent; }
+.btn--danger { color: var(--danger); border-color: #f3c5c2; background: #fff8f7; }
+.btn--danger:hover:not(:disabled) { background: #feeceb; border-color: var(--danger); }
+.btn--preset[aria-pressed="true"] {
+  background: #e8f3fa;
+  border-color: var(--brand);
+  color: var(--brand);
+}
+.pill-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font: 500 11px/1.3 var(--condensed);
+  letter-spacing: .03em;
+  text-transform: uppercase;
+  background: var(--g100);
+  color: var(--muted);
+}
+.pill-badge--tweaked { background: #fff3db; color: var(--warn); }
+.pill-badge--clipped { background: #fdecea; color: var(--danger); }
+.pill-badge--ok { background: #e8f5ec; color: var(--ok); }
+.pill-badge--warn { background: #fff3db; color: var(--warn); }
+
+/* ── Bulk controls (2x2 grid: Base ink, Per-stamp variation, Stamp accent, UI 800) ── */
+.bulk-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.bulk-group {
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.bulk-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.bulk-group-title {
+  font: 600 12px/1.2 var(--condensed);
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.bulk-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+/* ── OKLCH sliders ── */
+.slider-field { display: flex; flex-direction: column; gap: 4px; }
+.slider-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+.slider-label span:first-child { font-weight: 600; color: var(--ink); }
+.slider-val { font: 500 11.5px/1 var(--mono); color: var(--muted); white-space: nowrap; }
+.slider-val .delta { color: var(--warn); margin-left: 4px; }
+.slider-track-wrap { position: relative; display: flex; align-items: center; height: 22px; }
+.slider-bulk-tick {
+  position: absolute;
+  top: 2px; bottom: 2px;
+  width: 2px;
+  background: rgba(15, 24, 42, .55);
+  border-radius: 1px;
+  pointer-events: none;
+  z-index: 2;
+  transform: translateX(-1px);
+}
+input[type="range"].oklch-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: var(--track-bg, #d8dee8);
+  border: 1px solid rgba(15, 24, 42, .14);
+  margin: 0;
+  cursor: pointer;
+}
+input[type="range"].oklch-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px; height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2.5px solid var(--ink);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .28);
+  cursor: grab;
+}
+input[type="range"].oklch-range::-moz-range-thumb {
+  width: 18px; height: 18px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2.5px solid var(--ink);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .28);
+  cursor: grab;
+}
+.check-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink);
+  cursor: pointer;
+  user-select: none;
+}
+.check-inline input[type="checkbox"] {
+  width: 15px; height: 15px;
+  margin: 0;
+  accent-color: var(--brand);
+  cursor: pointer;
+}
+
+/* ── Hue ring overview ── */
+.wheel-panel {
+  display: grid;
+  grid-template-columns: 184px minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+}
+.wheel-svg { display: block; width: 184px; height: 184px; overflow: visible; }
+.wheel-node { cursor: pointer; }
+.wheel-node:focus-visible circle { stroke: var(--brand-blue); stroke-width: 3; }
+.wheel-legend { display: flex; flex-direction: column; gap: 8px; }
+.wheel-stats { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: 12.5px; color: var(--muted); }
+.wheel-stats strong { color: var(--ink); font-family: var(--mono); font-size: 12px; }
+.hue-strip {
+  position: relative;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid rgba(15, 24, 42, .12);
+  margin-top: 2px;
+}
+.hue-strip-marker {
+  position: absolute;
+  top: 50%;
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .35);
+  transform: translate(-50%, -50%);
+  padding: 0;
+  background: transparent;
+}
+.hue-strip-marker[data-active="true"] {
+  width: 18px; height: 18px;
+  box-shadow: 0 0 0 2px var(--ink), 0 2px 4px rgba(0, 0, 0, .35);
+  z-index: 3;
+}
+
+/* ── Named base color cards ── */
+.color-list { display: flex; flex-direction: column; gap: 10px; }
+.color-card {
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  overflow: hidden;
+  transition: border-color .15s, box-shadow .15s;
+}
+.color-card[data-selected-base="true"] {
+  border-color: #8ca8bc;
+  box-shadow: 0 2px 8px rgba(15, 24, 42, .06);
+}
+.color-card-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px 8px;
+  background: var(--surface-alt);
+  border-bottom: 1px solid var(--border);
+}
+.color-ident { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.base-dot {
+  width: 18px; height: 18px;
+  border-radius: 50%;
+  border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgba(15, 24, 42, .22);
+  flex: none;
+}
+.ui-dot {
+  width: 12px; height: 12px;
+  border-radius: 3px;
+  border: 1px solid rgba(15, 24, 42, .2);
+  flex: none;
+}
+.color-name { font-weight: 700; font-size: 14.5px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.color-hue { font: 500 12px/1 var(--mono); color: var(--muted); }
+.pair-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 10px 12px 12px;
+}
+.pair-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 10px;
+  border: 2px solid var(--border);
+  border-radius: 11px;
+  background: var(--surface);
+  text-align: left;
+  transition: border-color .12s, background .12s;
+}
+.pair-btn:hover { border-color: var(--muted); background: #fcfdf9; }
+.pair-btn[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: #f4f8fb;
+  box-shadow: 0 0 0 2px rgba(15, 24, 42, .08);
+}
+.pair-duo {
+  flex: none;
+  width: 56px; height: 42px;
+  border-radius: 8px;
+  background: var(--paper);
+  border: 1px solid var(--g200);
+  display: grid;
+  place-items: center;
+}
+.pair-duo svg { width: 50px; height: 34px; display: block; }
+.pair-meta { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 3px; }
+.pair-title { display: flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 700; color: var(--ink); }
+.pair-shift { font: 500 11.5px/1 var(--mono); color: var(--muted); }
+.pair-codes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font: 400 11px/1.2 var(--mono); color: var(--muted); }
+.mini-chip {
+  display: inline-block;
+  width: 9px; height: 9px;
+  border-radius: 2px;
+  vertical-align: -1px;
+  margin-right: 3px;
+  border: 1px solid rgba(0, 0, 0, .16);
+}
+.pair-active-tag {
+  margin-left: auto;
+  font: 600 10px/1 var(--condensed);
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: var(--ink);
+  color: #fff;
+}
+
+/* ── Individual tweak drawer ── */
+.tweak-drawer {
+  border-top: 1px dashed var(--border);
+  background: #fbfcf8;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.tweak-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.tweak-box {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tweak-box-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.tweak-box-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 12px/1.2 var(--condensed);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--ink);
+}
+.tweak-swatch { width: 14px; height: 14px; border-radius: 4px; border: 1px solid rgba(0, 0, 0, .16); flex: none; }
+.name-input {
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  background: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+.tweak-readout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  font: 400 11.5px/1.4 var(--mono);
+  color: var(--muted);
+}
+.tweak-readout strong { color: var(--ink); }
+
+/* ── Add base color form ── */
+.add-form {
+  margin-top: 12px;
+  padding: 12px;
+  border: 1.5px dashed var(--border-strong);
+  border-radius: 12px;
+  background: var(--surface-alt);
+  display: grid;
+  grid-template-columns: minmax(120px, 160px) minmax(150px, 1fr) auto auto;
+  gap: 10px 12px;
+  align-items: end;
+}
+.add-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; }
+.add-field input[type="text"] {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: #fff;
+  font-size: 13px;
+}
+.add-preview {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 8px;
+  height: 36px;
+  border-radius: 8px;
+  background: var(--paper);
+  border: 1px solid var(--g200);
+}
+.add-preview span {
+  width: 16px; height: 16px;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, .14);
+}
+.empty-palette {
+  padding: 24px 16px;
+  text-align: center;
+  border: 1px dashed var(--border-strong);
+  border-radius: 12px;
+  background: var(--surface-alt);
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+/* ── Sticky Right Column: Live Phrasebook Preview ── */
+.active-pair-card { display: flex; flex-direction: column; gap: 10px; }
+.active-pair-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.active-pair-name { font: 600 18px/1.2 var(--heading); color: var(--ink); }
+.seg-toggle {
+  display: inline-flex;
+  background: var(--g100);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 2px;
+  gap: 2px;
+}
+.seg-toggle button {
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.seg-toggle button[aria-pressed="true"] {
+  background: #fff;
+  color: var(--ink);
+  box-shadow: 0 1px 2px rgba(15, 24, 42, .12);
+}
+.active-swatches { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; }
+.swatch-readout {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 8px;
+  border-radius: 10px;
+  background: var(--surface-alt);
+  border: 1px solid var(--border);
+}
+.swatch-block {
+  width: 24px; height: 24px;
+  border-radius: 6px;
+  border: 1px solid rgba(15, 24, 42, .16);
+  flex: none;
+}
+.swatch-info { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.swatch-info b { font-size: 11px; color: var(--ink); white-space: nowrap; }
+.swatch-info code { font: 400 10px/1.2 var(--mono); color: var(--muted); }
+.contrast-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 11.5px; }
+.preview-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.preview-controls label.select-lbl { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; }
+.preview-controls select {
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
+  background: #fff;
+  font-size: 12px;
+}
+
+/* ── Phone Phrasebook Specimen (white paper, 800-level UI chrome) ── */
+.phone-stage { display: flex; justify-content: center; overflow-x: auto; padding: 2px 0; }
+.phone {
+  position: relative;
+  isolation: isolate;
+  width: var(--preview-w);
+  max-width: 100%;
+  height: 550px;
+  border-radius: 44px;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid var(--g300);
+  box-shadow: 0 10px 28px rgba(15, 24, 42, .12), 0 0 0 6px rgba(255, 255, 255, .7);
+  font-family: var(--sans);
+}
+.pb-titlebar {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  z-index: 20;
+  height: 248px;
+  overflow: hidden;
+  pointer-events: none;
+}
+.pb-bubble-wrap { position: absolute; inset: 0; transition: opacity .18s ease-out, transform .18s ease-out; }
+.pb-bubble { position: absolute; left: -3%; top: -8px; width: 106%; height: 248px; }
+.pb-bubble-top { stop-color: var(--pb-bubble-top); }
+.pb-bubble-bottom { stop-color: var(--pb-bubble-bottom); }
+.pb-title {
+  position: absolute;
+  left: 32px; right: 32px; top: 62px;
+  margin: 0;
+  transform: rotate(-4deg);
+  font: 600 clamp(22px, 6vw, 29px)/1.22 var(--heading);
+  color: var(--pb-accent);
+  text-align: center;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.pb-minibar {
+  position: absolute;
+  left: 0; right: 0; top: 0;
+  height: 64px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 60px 14px;
+  background: rgba(255, 255, 255, .96);
+  border-bottom: 1px solid var(--g200);
+  opacity: 0;
+  transition: opacity .18s ease-out;
+  font: 500 20px/26px var(--condensed);
+  color: var(--pb-accent);
+  text-align: center;
+}
+.pb-minibar span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+.phone.pb-collapsed .pb-bubble-wrap { opacity: 0; transform: translateY(-24px); }
+.phone.pb-collapsed .pb-minibar { opacity: 1; }
+.pb-controls {
+  position: absolute;
+  left: 14px; right: 14px; top: 18px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.pb-ico {
+  width: 34px; height: 34px;
+  border-radius: 50%;
+  background: #fff;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .14);
+  color: var(--pb-accent);
+}
+.pb-reader { position: relative; height: 100%; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
+.pb-reader::-webkit-scrollbar { display: none; }
+.pb-lead { position: relative; height: 356px; background: #fff; }
+.pb-art {
+  position: absolute;
+  left: 0; top: 0;
+  width: 100%;
+  height: calc(100% + 26px);
+  overflow: hidden;
+  pointer-events: none;
+  background: #fff;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='833.795' height='321.066' viewBox='0 0 833.795 321.066' preserveAspectRatio='none'%3E%3Cpath d='M0 321.066H151.344L194.5 285.5L244.5 273L286.5 300.5L343 283L376 308L435.5 290.5H490.5L728.5 269.5L833.795 0H0V321.066Z' fill='%23000'/%3E%3C/svg%3E") calc(50% + 33px) 100% / 833.795px 321.066px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='833.795' height='321.066' viewBox='0 0 833.795 321.066' preserveAspectRatio='none'%3E%3Cpath d='M0 321.066H151.344L194.5 285.5L244.5 273L286.5 300.5L343 283L376 308L435.5 290.5H490.5L728.5 269.5L833.795 0H0V321.066Z' fill='%23000'/%3E%3C/svg%3E") calc(50% + 33px) 100% / 833.795px 321.066px no-repeat;
+}
+.pb-art .stamp-tile { display: block; width: 100%; height: 100%; }
+.pb-art-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 150px 24px 30px;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+}
+.pb-lang {
+  position: absolute;
+  right: 22px; top: 196px;
+  padding: 4px 12px;
+  border: 2px solid #fff;
+  border-radius: 30px;
+  background: var(--pb-accent-soft);
+  color: var(--pb-accent);
+  font: 500 13.5px/18px var(--condensed);
+  text-transform: uppercase;
+  letter-spacing: .03em;
+}
+.pb-tabs {
+  position: sticky;
+  top: 64px;
+  z-index: 10;
+  display: flex;
+  min-height: 41px;
+  border-bottom: 1px solid var(--g200);
+  background: #fff;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.pb-tabs::-webkit-scrollbar { display: none; }
+.pb-tab {
+  flex: 1 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 9px 10px 7px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--muted);
+  font: 500 13.5px/18px var(--condensed);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.pb-tab[aria-selected="true"] { color: var(--pb-accent); border-bottom-color: var(--pb-accent); }
+.pb-pages { background: #fff; padding: 14px 10px 36px; min-height: 360px; }
+.pb-group-title {
+  padding: 4px 6px 8px;
+  color: var(--pb-accent);
+  font: 500 13.5px/18px var(--condensed);
+  text-transform: uppercase;
+  letter-spacing: .03em;
+}
+.pb-card-stack { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+.pb-card {
+  position: relative;
+  background: var(--g50);
+  border-radius: 16px;
+  padding: 13px 42px 11px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.pb-card[data-starred="true"] { background: var(--pb-star-bg); }
+.pb-reading { font-size: 12px; color: var(--muted); }
+.pb-target { font-size: 18px; line-height: 1.25; color: var(--ink); font-weight: 500; }
+.pb-english { font: italic 300 14.5px/1.3 Inter, var(--sans); color: var(--muted); }
+.pb-star {
+  position: absolute;
+  top: 6px; right: 6px;
+  width: 34px; height: 34px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--g300);
+  display: grid;
+  place-items: center;
+  font-size: 18px;
+}
+.pb-card[data-starred="true"] .pb-star { color: var(--pb-accent); }
+
+/* ── Emblem & 8-stamp strip specimens ── */
+.specimen-block { display: flex; flex-direction: column; gap: 8px; }
+.specimen-title { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.specimen-title h3 { font: 600 13px/1.2 var(--condensed); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.specimen-title span { font-size: 11.5px; color: var(--subtle); }
+.shelf-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--g50);
+  border: 1px solid var(--g200);
+}
+.shelf-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 10px 10px 12px;
+  border-radius: 14px;
+  background: #fff;
+  border: 1px solid var(--g200);
+  box-shadow: 0 1px 3px rgba(15, 24, 42, .05);
+}
+.shelf-meta { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.shelf-meta strong { font-size: 12.5px; line-height: 1.2; color: var(--pb-accent); }
+.shelf-meta small { font-size: 11px; color: var(--muted); }
+.shelf-thumb {
+  width: 52px; height: 52px;
+  flex: none;
+  border-radius: 10px;
+  background: #fff;
+  border: 1px solid var(--g200);
+  display: grid;
+  place-items: center;
+  padding: 5px;
+}
+.shelf-thumb svg { width: 100%; height: 100%; display: block; }
+
+.stamp-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #fff;
+  border: 1px solid var(--g200);
+}
+.stamp-cell { display: flex; flex-direction: column; align-items: center; gap: 5px; text-align: center; }
+.stamp-box { height: 76px; width: 100%; display: grid; place-items: center; }
+.stamp-box svg { max-width: 100%; max-height: 76px; display: block; }
+.stamp-cap { font-size: 10.5px; line-height: 1.25; color: var(--muted); }
+.stamp-cap code { display: block; font: 400 9.5px/1.2 var(--mono); color: var(--subtle); }
+
+/* ── Full Palette Comparison Matrix ── */
+.section-block { margin-top: 28px; }
+.matrix-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
+.matrix-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.matrix-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.matrix-card-head strong { display: flex; align-items: center; gap: 7px; font-size: 14px; }
+.matrix-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.matrix-tile-btn {
+  position: relative;
+  border: 2px solid var(--border);
+  border-radius: 10px;
+  overflow: hidden;
+  padding: 0;
+  background: #fff;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+}
+.matrix-tile-btn:hover { border-color: var(--muted); }
+.matrix-tile-btn[aria-pressed="true"] { border-color: var(--ink); box-shadow: 0 0 0 2px rgba(15, 24, 42, .12); }
+.matrix-tile-art { width: 100%; height: 92px; background: #fff; overflow: hidden; }
+.matrix-tile-art svg { width: 100%; height: 100%; display: block; }
+.matrix-tile-foot {
+  background: var(--g50);
+  border-top: 1px solid var(--g200);
+  padding: 5px 7px;
+  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+.matrix-tile-foot code { font: 400 10px/1 var(--mono); color: var(--muted); }
+
+/* ── Export & Notes ── */
+.export-pre {
+  margin: 12px 0 0;
+  padding: 14px;
+  border-radius: 10px;
+  background: #161d2b;
+  color: #e6edf7;
+  font: 400 12px/1.55 var(--mono);
+  overflow-x: auto;
+  max-height: 320px;
+}
+.notes { margin-top: 28px; max-width: 1040px; }
+.notes h2 { font: 600 22px/1.2 var(--heading); margin: 4px 0 12px; color: var(--ink); }
+.notes table {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  font-size: 13.5px;
+}
+.notes th, .notes td { padding: 10px 14px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.notes tr:last-child th, .notes tr:last-child td { border-bottom: 0; }
+.notes tbody th {
+  width: 150px;
+  background: var(--surface-alt);
+  font: 600 12.5px/1.4 var(--condensed);
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: var(--muted);
+}
+.notes ul { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 7px; color: var(--muted); }
+.notes li strong { color: var(--ink); }
+.notes code { font: 500 12px/1.3 var(--mono); background: var(--g100); padding: 1px 5px; border-radius: 4px; color: var(--ink); }
+
+@media (max-width: 1080px) {
+  .workbench { grid-template-columns: 1fr; }
+  .col-right { position: static; max-height: none; overflow-y: visible; }
+  .bulk-grid { grid-template-columns: 1fr; }
+  .tweak-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 680px) {
+  main { padding: 20px 12px 56px; }
+  .wheel-panel { grid-template-columns: 1fr; justify-items: center; }
+  .pair-row { grid-template-columns: 1fr; }
+  .add-form { grid-template-columns: 1fr; }
+  .active-swatches { grid-template-columns: 1fr; }
+  .stamp-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .shelf-grid { grid-template-columns: 1fr; }
+  .phone { border-radius: 30px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header class="intro">
+    <div class="eyebrow">HatchPhrase / exploration · iteration 3</div>
+    <h1>Stamp color scheme &amp; OKLCH picker</h1>
+    <p><strong>Question.</strong> Drawing from Penguin’s two-ink travel phrasebook covers (restrained print chroma <code>C 0.06–0.11</code>, wide per-stamp lightness depth from <code>L ~0.50</code> anchors up to <code>L ~0.78</code> airy washes, and a tight analogous hue wedge), can a print-ink OKLCH model avoid both iteration 1’s muddy browns and iteration 2’s bright digital-UI neons while keeping warm hues clean on white paper?</p>
+    <p><strong>Boundary.</strong> Interactive OKLCH palette studio on fixed white paper (<code>#ffffff</code>) with phrasebook UI chrome always bound to the active base at Tailwind 800. Supports adding, renaming, and removing named base colors; two selectable accent pairs per base (below <code>−ΔH</code> and above <code>+ΔH</code>, capped at ±12%); bulk sliders for print-band base <code>L</code>/<code>C</code>, per-stamp lightness spread (<code>±ΔL</code>), per-stamp hue swing (<code>±ΔH</code>), deeper accent ink, 800-level UI ink, and warm-hue lightness compensation; plus per-color tweaks and live phrasebook preview. Non-goals: <code>/context</code> prompts, sprite cutting, persistence, learner-facing picker UI, and native iOS verification.</p>
+    <nav class="links" aria-label="Study sections">
+      <a href="#workbench">Live workbench</a>
+      <a href="#matrix">Palette matrix</a>
+      <a href="#export">Schema export</a>
+      <a href="#record">Decision record</a>
+      <a href="#handoff">Handoff</a>
+      <a href="../../docs/explorations/methodology.md">Methodology</a>
+    </nav>
+  </header>
+
+  <p id="live-status" role="status" aria-live="polite"></p>
+
+  <section id="workbench" class="workbench" aria-label="OKLCH palette workbench and live phrasebook preview">
+    <!-- Left column: Bulk sliders, Hue map, Named base colors -->
+    <div class="col-left">
+      <section class="panel" aria-labelledby="bulk-heading">
+        <div class="panel-head">
+          <div>
+            <h2 id="bulk-heading">Bulk print-ink OKLCH parameters</h2>
+            <p class="panel-sub">Restrained lithograph chroma, wide per-stamp lightness depth, analogous accents (≤12%), and 800-level UI.</p>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn btn--sm btn--preset" data-preset="expanded" aria-pressed="true">Expanded (9 · default)</button>
+            <button type="button" class="btn btn--sm btn--preset" data-preset="penguin" aria-pressed="false">Penguin print (6)</button>
+            <button type="button" class="btn btn--sm btn--preset" data-preset="risograph" aria-pressed="false">Muted risograph</button>
+            <button type="button" class="btn btn--sm btn--preset" data-preset="airy" aria-pressed="false">Airy editorial</button>
+            <button type="button" class="btn btn--sm" id="clear-tweaks-btn" disabled>Clear tweaks</button>
+            <button type="button" class="btn btn--sm" id="reset-study-btn">Reset study</button>
+          </div>
+        </div>
+
+        <div class="bulk-grid">
+          <!-- Group 1: Base stamps (print mid-band + per-stamp lightness spread & hue swing) -->
+          <div class="bulk-group">
+            <div class="bulk-group-head">
+              <span class="bulk-group-title">Base stamps (print ink)</span>
+              <span class="pill-badge" id="bulk-base-summary">L 0.64 · C 0.085</span>
+            </div>
+            <label class="slider-field">
+              <span class="slider-label"><span>Mid Lightness (L)</span><span class="slider-val" id="val-bulk-base-l">0.6400</span></span>
+              <span class="slider-track-wrap">
+                <input type="range" class="oklch-range" id="bulk-base-l" min="0.45" max="0.90" step="0.001" value="0.640">
+              </span>
+            </label>
+            <label class="slider-field">
+              <span class="slider-label"><span>Print Chroma (C)</span><span class="slider-val" id="val-bulk-base-c">0.0850</span></span>
+              <span class="slider-track-wrap">
+                <input type="range" class="oklch-range" id="bulk-base-c" min="0" max="0.20" step="0.001" value="0.085">
+              </span>
+            </label>
+            <label class="slider-field">
+              <span class="slider-label"><span>Per-stamp L spread</span><span class="slider-val" id="val-bulk-base-lspread">±0.14 (0.50–0.78)</span></span>
+              <span class="slider-track-wrap">
+                <input type="range" class="oklch-range" id="bulk-base-lspread" min="0" max="0.22" step="0.005" value="0.14">
+              </span>
+            </label>
+            <label class="slider-field">
+              <span class="slider-label"><span>Per-stamp hue swing</span><span class="slider-val" id="val-bulk-base-swing">±8.0% (±28.8°)</span></span>
+              <span class="slider-track-wrap">
+                <input type="range" class="oklch-range" id="bulk-base-swing" min="0" max="12" step="0.5" value="8">
+              </span>
+            </label>
+          </div>
+
+          <!-- Group 2: Stamp accent (deeper anchor ink) -->
+          <div class="bulk-group">
+            <div class="bulk-group-head">
+              <span class="bulk-group-title">Stamp accent (anchor ink)</span>
+              <span class="pill-badge" id="bulk-accent-summary">L 0.52 · C 0.105</span>
+            </div>
+            <label class="slider-field">
+              <span class="slider-label"><span>Lightness (L)</span><span class="slider-val" id="val-bulk-accent-l">0.5200</span></span>
+              <span class="slider-track-wrap">
+                <input type="range" class="oklch-range" id="bulk-accent-l" min="0.35" max="0.85" step="0.001" value="0.520">
+              </span>
+            </label>
+            <label class="slider-field">
+              <span class="slider-label"><span>Print Chroma (C)</span><span class="slider-val" id="val-bulk-accent-c">0.1050</span></span>
+              <span class="slider-track-wrap">
+                <input type="range" class="oklch-range" id="bulk-accent-c" min="0" max="0.22" step="0.001" value="0.105">
+              </span>
+            </label>
+          </div>
+
+          <!-- Group 3: Accent hue variance (max ±12%) -->
+          <div class="bulk-group">
+            <div class="bulk-group-head">
+              <span class="bulk-group-title">Accent variance (max 12%)</span>
+              <div class="btn-row">
+                <button type="button" class="btn btn--xs" id="zero-variance-btn" title="Set both accent pairs to 0% monochromatic">0%</button>
+                <label class="check-inline"><input type="checkbox" id="bulk-mirror" checked>Mirror ±</label>
+              </div>
+            </div>
+            <label class="slider-field">
+              <span class="slider-label"><span>Below (ΔH−)</span><span class="slider-val" id="val-bulk-shift-below">−10.0% (−36.0°)</span></span>
+              <span class="slider-track-wrap">
+                <input type="range" class="oklch-range" id="bulk-shift-below" min="-12" max="0" step="0.5" value="-10">
+              </span>
+            </label>
+            <label class="slider-field">
+              <span class="slider-label"><span>Above (ΔH+)</span><span class="slider-val" id="val-bulk-shift-above">+10.0% (+36.0°)</span></span>
+              <span class="slider-track-wrap">
+                <input type="range" class="oklch-range" id="bulk-shift-above" min="0" max="12" step="0.5" value="10">
+              </span>
+            </label>
+          </div>
+
+          <!-- Group 4: Text & UI accent (Tailwind 800) -->
+          <div class="bulk-group">
+            <div class="bulk-group-head">
+              <span class="bulk-group-title">Text &amp; UI accent (800)</span>
+              <span class="pill-badge pill-badge--ok" id="bulk-ui-summary">L 0.45 · C 0.14</span>
+            </div>
+            <label class="slider-field">
+              <span class="slider-label"><span>Lightness (L)</span><span class="slider-val" id="val-bulk-ui-l">0.4450</span></span>
+              <span class="slider-track-wrap">
+                <input type="range" class="oklch-range" id="bulk-ui-l" min="0.28" max="0.55" step="0.001" value="0.445">
+              </span>
+            </label>
+            <label class="slider-field">
+              <span class="slider-label"><span>Chroma (C)</span><span class="slider-val" id="val-bulk-ui-c">0.1350</span></span>
+              <span class="slider-track-wrap">
+                <input type="range" class="oklch-range" id="bulk-ui-c" min="0" max="0.22" step="0.001" value="0.135">
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <div class="bulk-foot">
+          <div class="btn-row">
+            <label class="check-inline" title="Lifts lightness smoothly around yellow/orange (peak +0.11 at 92°) so warm hues stay golden/terracotta instead of muddy brown"><input type="checkbox" id="bulk-warm-lift" checked>Warm-hue lift (prevents brown yellow/orange)</label>
+          </div>
+          <div class="btn-row">
+            <label class="check-inline"><input type="checkbox" id="bulk-fit-gamut" checked>Fit chroma to sRGB</label>
+            <span class="pill-badge" id="gamut-summary">All in sRGB</span>
+          </div>
+        </div>
+      </section>
+
+      <section class="panel wheel-panel" aria-label="OKLCH hue distribution map">
+        <svg class="wheel-svg" id="hue-wheel" viewBox="-100 -100 200 200" role="img" aria-label="OKLCH hue wheel showing base colors and selected accent pair"></svg>
+        <div class="wheel-legend">
+          <div class="eyebrow">Hue coverage &amp; analogous print wedge</div>
+          <p class="panel-sub">Outer dots are named bases; the outer arc shows the per-stamp hue swing; inner satellites show below (<code>−</code>) and above (<code>+</code>) anchor accents within <strong>±12%</strong>.</p>
+          <div class="wheel-stats" id="wheel-stats"></div>
+          <div class="hue-strip" id="hue-strip" aria-label="Linear 0 to 360 degree hue strip"></div>
+        </div>
+      </section>
+
+      <section class="panel" aria-labelledby="bases-heading">
+        <div class="panel-head">
+          <div>
+            <h2 id="bases-heading">Named base colors &amp; accent pairs</h2>
+            <p class="panel-sub" id="bases-count">9 named base colors · 18 selectable pairs — click any Below or Above pair to apply it to the phrasebook preview.</p>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn btn--sm" id="toggle-all-tweaks">Expand all tweaks</button>
+          </div>
+        </div>
+
+        <div class="color-list" id="color-list"></div>
+
+        <form class="add-form" id="add-color-form" aria-label="Add named base color">
+          <label class="add-field">
+            <span>New color name</span>
+            <input type="text" id="new-color-name" placeholder="e.g. Teal" maxlength="24" autocomplete="off">
+          </label>
+          <label class="slider-field">
+            <span class="slider-label"><span>Base hue (H)</span><span class="slider-val" id="val-new-hue">198.0°</span></span>
+            <span class="slider-track-wrap">
+              <input type="range" class="oklch-range" id="new-color-hue" min="0" max="360" step="0.5" value="198">
+            </span>
+          </label>
+          <div class="add-preview" id="new-color-preview" title="Preview: 800 UI, below accent, base mid, above accent on white"></div>
+          <button type="submit" class="btn btn--primary" id="add-color-btn">+ Add color</button>
+        </form>
+      </section>
+    </div>
+
+    <!-- Right column (sticky): Live Phrasebook Stamp Preview -->
+    <aside class="col-right" aria-label="Live phrasebook stamp preview">
+      <section class="panel active-pair-card">
+        <div class="active-pair-top">
+          <div>
+            <div class="eyebrow">Selected preview pair</div>
+            <h2 class="active-pair-name" id="preview-pair-title">Cobalt · Below</h2>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn btn--sm" id="prev-base-btn" aria-label="Previous base color" title="Previous base color">◀</button>
+            <div class="seg-toggle" role="group" aria-label="Accent pair direction">
+              <button type="button" id="dir-below-btn" aria-pressed="true">Below</button>
+              <button type="button" id="dir-above-btn" aria-pressed="false">Above</button>
+            </div>
+            <button type="button" class="btn btn--sm" id="next-base-btn" aria-label="Next base color" title="Next base color">▶</button>
+          </div>
+        </div>
+
+        <div class="active-swatches" id="active-swatches"></div>
+        <div class="contrast-row" id="active-contrasts"></div>
+
+        <div class="preview-controls">
+          <label class="select-lbl">Sheet
+            <select id="sheet-select">
+              <option value="costa-rica" selected>Costa Rica surf (real · 2 accents)</option>
+              <option value="tokyo-ramen">Tokyo ramen (fine accents · 2)</option>
+              <option value="costa-rica-no-accent">Costa Rica (no accents · stress)</option>
+            </select>
+          </label>
+          <label class="select-lbl">Width
+            <select id="width-select">
+              <option value="320">320 px</option>
+              <option value="390" selected>390 px</option>
+              <option value="430">430 px</option>
+            </select>
+          </label>
+          <label class="check-inline"><input type="checkbox" id="toggle-tint" checked>Per-stamp depth &amp; swing</label>
+        </div>
+
+        <!-- Specimen 1: Real Phrasebook View -->
+        <div class="phone-stage">
+          <div class="phone" id="phone-preview">
+            <header class="pb-titlebar">
+              <div class="pb-minibar" aria-hidden="true"><span id="pb-minibar-title">Surf trip in Costa Rica</span></div>
+              <div class="pb-bubble-wrap">
+                <svg class="pb-bubble" viewBox="0 0 426 265.446" preserveAspectRatio="none" aria-hidden="true" focusable="false">
+                  <defs>
+                    <filter id="pb-bubble-shadow" x="0" y="0" width="426" height="265.446" filterUnits="userSpaceOnUse">
+                      <feDropShadow dx="0" dy="4" stdDeviation="5" flood-color="#000" flood-opacity=".18"/>
+                    </filter>
+                    <linearGradient id="pb-bubble-fill" x1="213" y1="73.5" x2="213" y2="248.87" gradientUnits="userSpaceOnUse">
+                      <stop class="pb-bubble-top"/>
+                      <stop offset="1" class="pb-bubble-bottom"/>
+                    </linearGradient>
+                    <clipPath id="pb-bubble-clip">
+                      <path d="M414 141.097C414 162.147 397.684 179.596 376.681 181.007L132.838 197.384C127.91 203.921 114.137 226.458 138.102 248.87C97.3941 244.815 83.9774 208.898 81.4648 200.834L54.6807 202.634C31.5864 204.185 12.0002 185.87 12 162.724V8H414V141.097Z"/>
+                    </clipPath>
+                  </defs>
+                  <g filter="url(#pb-bubble-shadow)">
+                    <path d="M414 141.097C414 162.147 397.684 179.596 376.681 181.007L132.838 197.384C127.91 203.921 114.137 226.458 138.102 248.87C97.3941 244.815 83.9774 208.898 81.4648 200.834L54.6807 202.634C31.5864 204.185 12.0002 185.87 12 162.724V8H414V141.097Z" fill="url(#pb-bubble-fill)"/>
+                    <path d="M414 141.097C414 162.147 397.684 179.596 376.681 181.007L132.838 197.384C127.91 203.921 114.137 226.458 138.102 248.87C97.3941 244.815 83.9774 208.898 81.4648 200.834L54.6807 202.634C31.5864 204.185 12.0002 185.87 12 162.724V8H414V141.097Z" fill="none" stroke="#fff" stroke-width="8" clip-path="url(#pb-bubble-clip)"/>
+                  </g>
+                </svg>
+                <div class="pb-title" id="pb-title">Surf trip in Costa Rica</div>
+              </div>
+              <div class="pb-controls" aria-hidden="true">
+                <span class="pb-ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span>
+                <span class="pb-ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
+              </div>
+            </header>
+
+            <div class="pb-reader" id="pb-reader" aria-label="Phrasebook preview scroll area">
+              <div class="pb-lead">
+                <div class="pb-art" id="pb-stamp-art" aria-hidden="true"></div>
+                <span class="pb-lang" id="pb-lang">Spanish</span>
+              </div>
+              <div class="pb-tabs" role="tablist" aria-label="Preview phrasebook categories" id="pb-tabs">
+                <button type="button" class="pb-tab" role="tab" data-tab="words" aria-selected="true">Words</button>
+                <button type="button" class="pb-tab" role="tab" data-tab="phrases" aria-selected="false">Key phrases</button>
+                <button type="button" class="pb-tab" role="tab" data-tab="exchanges" aria-selected="false">Exchanges</button>
+                <button type="button" class="pb-tab" role="tab" data-tab="starred" aria-selected="false" aria-label="Starred">★</button>
+              </div>
+              <div class="pb-pages" id="pb-pages"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Specimen 2: Library Shelf Cards (Emblems) -->
+        <div class="specimen-block">
+          <div class="specimen-title">
+            <h3>Library shelf emblems</h3>
+            <span>Stamp 0 (default) &amp; accented stamp 1</span>
+          </div>
+          <div class="shelf-grid" id="shelf-grid"></div>
+        </div>
+
+        <!-- Specimen 3: 8-Stamp Sheet Inspection -->
+        <div class="specimen-block">
+          <div class="specimen-title">
+            <h3>8-stamp sheet (100 px scale)</h3>
+            <span id="strip-swing-label">±0.14 L depth · ±8.0% hue swing</span>
+          </div>
+          <div class="stamp-strip" id="stamp-strip"></div>
+        </div>
+      </section>
+    </aside>
+  </section>
+
+  <!-- Full Palette Comparison Matrix -->
+  <section id="matrix" class="panel section-block" aria-labelledby="matrix-heading">
+    <div class="panel-head">
+      <div>
+        <div class="eyebrow">Side-by-side palette cohesion</div>
+        <h2 id="matrix-heading">All named colors &amp; pairs on white paper</h2>
+        <p class="panel-sub">Click any miniature stamp tile to apply that pair and its 800-level UI chrome to the live phrasebook preview.</p>
+      </div>
+    </div>
+    <div class="matrix-grid" id="matrix-grid"></div>
+  </section>
+
+  <!-- Export -->
+  <section id="export" class="panel section-block" aria-labelledby="export-heading">
+    <div class="panel-head">
+      <div>
+        <div class="eyebrow">Contract snapshot</div>
+        <h2 id="export-heading">Export OKLCH palette</h2>
+        <p class="panel-sub">Includes <code>base</code> (print mid-band), <code>accent</code> (anchor ink), <code>ui</code> (800), and per-stamp <code>L</code>/<code>H</code> spread constants.</p>
+      </div>
+      <div class="btn-row">
+        <div class="seg-toggle" role="group" aria-label="Export format">
+          <button type="button" data-export-mode="below" aria-pressed="true">TS · Below</button>
+          <button type="button" data-export-mode="above" aria-pressed="false">TS · Above</button>
+          <button type="button" data-export-mode="both" aria-pressed="false">TS · Both</button>
+          <button type="button" data-export-mode="json" aria-pressed="false">JSON</button>
+        </div>
+        <button type="button" class="btn btn--sm btn--primary" id="copy-export-btn">Copy snippet</button>
+      </div>
+    </div>
+    <pre class="export-pre" id="export-code"></pre>
+  </section>
+
+  <!-- Decision Record -->
+  <section class="notes" id="record" aria-labelledby="record-heading">
+    <div class="eyebrow">Study record</div>
+    <h2 id="record-heading">Observations and decision record</h2>
+    <table aria-label="Exploration decision record">
+      <tbody>
+        <tr>
+          <th>Iteration</th>
+          <td>Iteration 3 (status tracked in <a href="../../docs/explorations/index.md">docs/explorations/index.md</a>; iteration 2 checkpoint preserved at commit <code>20ac28f</code>).</td>
+        </tr>
+        <tr>
+          <th>Question</th>
+          <td>Can a Penguin-inspired print-ink model — restrained chroma (<code>C 0.06–0.11</code>), wide per-stamp lightness depth (<code>L ~0.50–0.78</code>), deeper analogous accents (≤12% variance), and warm-hue lightness compensation — sit cleanly between iteration 1’s muddy darks and iteration 2’s bright Tailwind neons?</td>
+        </tr>
+        <tr>
+          <th>Observation</th>
+          <td id="observed-cell"><em>Iteration 3</em> (2026-12-10, headless Chromium via <code>file://</code>, 1440×960 desktop and 390×844 mobile viewports, 0 console/page errors). Penguin print-ink preset (<code>Base L 0.64, C 0.085</code>, <code>±0.14</code> per-stamp lightness spread, <code>±8%</code> hue swing, <code>Accent L 0.52, C 0.105</code> at <code>±10%</code>, <code>UI 800 L 0.445, C 0.135</code>, warm-hue lift ON) rendered the 8 Costa Rica stamps across <code>L 0.50–0.76</code> with crisp anchor stamps (gecko, hibiscus, macaw accent) and airy background stamps (coconut, sea turtle) on pure white paper. Confirmed warm-hue lift shifts <code>yellow</code> base from muddy <code>#9f8b4d</code> (<code>L 0.50–0.78</code>) to clean golden <code>#c1ad6e</code> (<code>L 0.61–0.89</code>), all three swatch labels unclipped, <code>UI 800</code> contrast 7.2:1–8.2:1 on white, and 0 px horizontal overflow at 390 px.</td>
+        </tr>
+        <tr>
+          <th>Decision</th>
+          <td>Selected <strong>Expanded (9)</strong> print-ink preset (owner decision 2026-12-10) as the default and target for web adoption: 9 editorial bases (<code>crimson</code>, <code>terracotta</code>, <code>ochre</code>, <code>olive</code>, <code>forest</code>, <code>teal</code>, <code>cobalt</code>, <code>indigo</code>, <code>plum</code>) on pure white paper (<code>#ffffff</code>), restrained print chroma (<code>Base L 0.64, C 0.085</code>), per-stamp lightness depth (<code>±0.14</code> with ink-density chroma coupling) and hue swing (<code>±8%</code>), deeper analogous accents (<code>L 0.52, C 0.105</code> at <code>−10%</code>), warm-hue lift, and always-on Tailwind 800-level UI/text chrome. Rejected iteration 1’s flat dark base (muddy warm hues) and iteration 2’s bright Tailwind 200/300 + 400 chroma.</td>
+        </tr>
+        <tr>
+          <th>Open checks</th>
+          <td>Owner visual review across all 6 hues (especially red/orange/yellow with warm-hue lift vs. without); whether per-stamp lightness spread should live on the client renderer or be expanded in <code>stamps.js</code> tint generation (currently capped at <code>±0.05</code>); physical phone screen check; iOS SwiftUI sRGB parity if adopted.</td>
+        </tr>
+        <tr>
+          <th>Handoff</th>
+          <td>Production palette lives in <a href="../../api/src/schema/index.ts"><code>api/src/schema/index.ts</code></a> (<code>ARTWORK_COLORS</code>, <code>ARTWORK_PALETTE</code>); tint seeding in <code>api/src/phrasebook-image/stamps.js</code>; web SVG renderer in <a href="../../web/app/src/components/stamp-art.ts"><code>web/app/src/components/stamp-art.ts</code></a>; iOS OKLCH→sRGB renderer in <a href="../../ios/LoudmouthCore/Sources/LoudmouthCore/Artwork/StampRendering.swift"><code>StampRendering.swift</code></a>; artwork spec in <a href="../../docs/api/phrasebook-image.md"><code>docs/api/phrasebook-image.md</code></a>; backlog notes in <a href="../../docs/todo/backlog/phrasebook-artwork.md"><code>docs/todo/backlog/phrasebook-artwork.md</code></a>.</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- Handoff -->
+  <section class="notes" id="handoff" aria-labelledby="handoff-heading">
+    <div class="eyebrow">Implementation handoff</div>
+    <h2 id="handoff-heading">Print-ink OKLCH model &amp; contracts</h2>
+    <ul>
+      <li><strong>Reference calibration (Penguin French Phrasebook).</strong> Pixel analysis of the reference cover measured three ink bands inside a 44° (~12%) analogous wedge on near-white paper: muted teal-slate (<code>L 0.53, C 0.061, H 209°</code>), airy sky-azure (<code>L 0.65, C 0.050–0.095, H 242°</code>), and crisp cobalt anchors (<code>L 0.45, C 0.111, H 253°</code>), spanning <code>L 0.39–0.78</code> across stamps.</li>
+      <li><strong>Per-stamp lightness depth &amp; ink density.</strong> Each stamp’s seeded <code>tint.lightness</code> is normalized across <code>[−1, +1]</code> and scaled by the bulk <code>Per-stamp L spread</code> (default <code>±0.14</code>), with subtle inverse chroma coupling (<code>c × clamp(1 − dl × 0.9, 0.72, 1.22)</code>) so light stamps recede softly while darker stamps stay crisp. Note: production <code>stamps.js</code> currently emits <code>tint.lightness</code> in <code>±0.05</code>; adopting wider depth requires scaling in clients or widening server tint range.</li>
+      <li><strong>Warm-hue lightness lift.</strong> A smooth Gaussian curve centered on yellow (<code>92°</code>, <code>σ = 40°</code>, peak <code>+0.11</code> on base and <code>+0.13</code> on accent) keeps yellow and orange in clean golden/terracotta territory while leaving blue, green, and purple grounded.</li>
+      <li><strong>White paper &amp; 800-level UI chrome.</strong> Background is fixed pure white (<code>#ffffff</code>); <code>--pb-accent</code> always tracks the active base hue at Tailwind 800 (<code>L 0.445, C 0.135</code>, 7:1–8.3:1 WCAG contrast on white), paired with a lighter white-tinted speech bubble so stamps frame the header cleanly.</li>
+      <li><strong>What is intentionally not implemented.</strong> State stays in local page memory; phone menu/settings buttons are static chrome; cards do not trigger TTS or breakdown sheets.</li>
+    </ul>
+  </section>
+</main>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ── 1. OKLCH & WCAG Color Math ── */
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const clamp01 = v => clamp(v, 0, 1);
+  const normHue = h => ((h % 360) + 360) % 360;
+  const linearToSrgb = v => (v <= 0.0031308 ? 12.92 * v : 1.055 * (v ** (1 / 2.4)) - 0.055);
+  const pctToDeg = pct => (pct / 100) * 360;
+
+  function hueDist(a, b) {
+    const d = Math.abs(normHue(a) - normHue(b));
+    return Math.min(d, 360 - d);
+  }
+  function warmLift(h, peak) {
+    if (!state.bulk.warmLift) return 0;
+    const d = hueDist(h, 92);
+    return peak * Math.exp(-(d * d) / (2 * 40 * 40));
+  }
+
+  function oklchToLinear({ l, c, h }) {
+    const rad = (h * Math.PI) / 180;
+    const a = c * Math.cos(rad);
+    const b = c * Math.sin(rad);
+    const lc = (l + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+    const mc = (l - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+    const sc = (l - 0.0894841775 * a - 1.2914855480 * b) ** 3;
+    return [
+      4.0767416621 * lc - 3.3077115913 * mc + 0.2309699292 * sc,
+      -1.2684380046 * lc + 2.6097574011 * mc - 0.3413193965 * sc,
+      -0.0041960863 * lc - 0.7034186147 * mc + 1.7076147010 * sc,
+    ];
+  }
+
+  const inGamut = color => oklchToLinear(color).every(v => v >= -1e-4 && v <= 1 + 1e-4);
+
+  function fitGamut(color) {
+    if (inGamut(color)) return { ...color };
+    let lo = 0;
+    let hi = color.c;
+    for (let i = 0; i < 24; i++) {
+      const mid = (lo + hi) / 2;
+      if (inGamut({ l: color.l, c: mid, h: color.h })) lo = mid; else hi = mid;
+    }
+    return { l: color.l, c: lo, h: color.h };
+  }
+
+  const toHex = color => '#' + oklchToLinear(color)
+    .map(v => Math.round(clamp01(linearToSrgb(clamp01(v))) * 255).toString(16).padStart(2, '0'))
+    .join('');
+
+  const oklchCss = ({ l, c, h }) => `oklch(${l.toFixed(4)} ${c.toFixed(4)} ${normHue(h).toFixed(2)})`;
+  const relLumLinear = ([r, g, b]) => 0.2126 * clamp01(r) + 0.7152 * clamp01(g) + 0.0722 * clamp01(b);
+  const contrastRatio = (lum1, lum2) => (Math.max(lum1, lum2) + 0.05) / (Math.min(lum1, lum2) + 0.05);
+
+  const fmtPct = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}%`;
+  const fmtDeg = v => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}°`;
+  const fmtSigned = (v, d = 3) => `${v >= 0 ? '+' : '−'}${Math.abs(v).toFixed(d)}`;
+  const escapeHTML = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const slugify = s => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'color';
+
+  /* ── 2. Fixtures: Real Costa Rica Sprite + Synthetic Tokyo Ramen Fine-Accent Sprite ── */
+  const COSTA_RICA_SPRITE_URL = "data:image/png;base64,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";
+
+  const COSTA_RICA_ARTWORK = {
+    sprite: { dataUrl: COSTA_RICA_SPRITE_URL, mediaType: 'image/png', width: 612, height: 259 },
+    layout: {
+      version: 1,
+      emblem: 0,
+      lattice: { kind: 'staggered-rows', cellWidth: 104, cellHeight: 121 },
+      stamps: [
+        { subject: 'Surfboard', width: 41, height: 119, rotation: 0.3, base: { x: 3, y: 3 }, accent: null, tint: { hue: -8.6, lightness: 0.007 } },
+        { subject: 'Macaw', width: 83, height: 126, rotation: 1.3, base: { x: 46, y: 3 }, accent: { x: 46, y: 131 }, tint: { hue: 1.6, lightness: -0.017 } },
+        { subject: 'Wave', width: 90, height: 67, rotation: 1.3, base: { x: 132, y: 3 }, accent: null, tint: { hue: -6.1, lightness: -0.01 } },
+        { subject: 'Coconut', width: 63, height: 76, rotation: 7.1, base: { x: 224, y: 3 }, accent: null, tint: { hue: -1.8, lightness: 0.04 } },
+        { subject: 'Sloth', width: 99, height: 95, rotation: 3.9, base: { x: 290, y: 3 }, accent: null, tint: { hue: -15.7, lightness: -0.007 } },
+        { subject: 'Sea turtle', width: 82, height: 79, rotation: -0.1, base: { x: 392, y: 3 }, accent: null, tint: { hue: 2.4, lightness: 0.027 } },
+        { subject: 'Hibiscus', width: 74, height: 75, rotation: 3.6, base: { x: 477, y: 3 }, accent: { x: 477, y: 131 }, tint: { hue: -7.5, lightness: -0.024 } },
+        { subject: 'Gecko', width: 55, height: 77, rotation: 1.1, base: { x: 554, y: 3 }, accent: null, tint: { hue: 14.2, lightness: -0.046 } },
+      ],
+    },
+  };
+
+  function buildTokyoArtwork() {
+    const w = 680, h = 260;
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#000';
+    ctx.strokeStyle = '#000';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    const drawStamp = (ox, oy, sw, sh, rotDeg, fn) => {
+      ctx.save();
+      ctx.translate(ox + sw / 2, oy + sh / 2);
+      ctx.rotate((rotDeg * Math.PI) / 180);
+      ctx.translate(-sw / 2, -sh / 2);
+      fn(ctx);
+      ctx.restore();
+    };
+
+    const specs = [
+      { subject: 'Ramen bowl', w: 94, h: 92, x: 4, rot: -2.4, hasAccent: false, tint: { hue: -6.4, lightness: 0.012 } },
+      { subject: 'Chochin lantern', w: 68, h: 118, x: 106, rot: 2.1, hasAccent: true, tint: { hue: 4.2, lightness: -0.022 } },
+      { subject: 'Torii gate', w: 92, h: 86, x: 182, rot: -1.5, hasAccent: false, tint: { hue: -11.8, lightness: 0.018 } },
+      { subject: 'Onigiri', w: 66, h: 64, x: 282, rot: 4.8, hasAccent: false, tint: { hue: 13.5, lightness: 0.036 } },
+      { subject: 'Maneki-neko', w: 78, h: 104, x: 356, rot: -3.1, hasAccent: true, tint: { hue: -3.5, lightness: -0.014 } },
+      { subject: 'Chopsticks', w: 86, h: 66, x: 442, rot: 3.4, hasAccent: false, tint: { hue: 10.2, lightness: 0.029 } },
+      { subject: 'Metro pass', w: 76, h: 56, x: 536, rot: -4.6, hasAccent: false, tint: { hue: -16.1, lightness: -0.038 } },
+      { subject: 'Ginkgo leaf', w: 60, h: 72, x: 618, rot: 5.2, hasAccent: false, tint: { hue: 1.9, lightness: -0.044 } },
+    ];
+
+    drawStamp(specs[0].x, 4, specs[0].w, specs[0].h, specs[0].rot, c => {
+      c.lineWidth = 5;
+      c.beginPath(); c.moveTo(10, 44); c.lineTo(84, 44); c.quadraticCurveTo(82, 78, 47, 80); c.quadraticCurveTo(12, 78, 10, 44); c.closePath(); c.fill();
+      c.fillRect(30, 79, 34, 7);
+      c.globalCompositeOperation = 'destination-out';
+      c.lineWidth = 4;
+      c.beginPath(); c.moveTo(18, 54); c.lineTo(76, 54); c.stroke();
+      c.beginPath(); c.arc(47, 65, 7, 0, Math.PI * 2); c.stroke();
+      c.globalCompositeOperation = 'source-over';
+      c.lineWidth = 4.5;
+      c.beginPath(); c.moveTo(16, 36); c.lineTo(82, 22); c.moveTo(16, 40); c.lineTo(84, 30); c.stroke();
+      c.lineWidth = 3.5;
+      for (const sx of [28, 46, 64]) {
+        c.beginPath(); c.moveTo(sx, 26); c.bezierCurveTo(sx - 6, 18, sx + 6, 12, sx, 5); c.stroke();
+      }
+    });
+
+    drawStamp(specs[1].x, 4, specs[1].w, specs[1].h, specs[1].rot, c => {
+      c.fillRect(20, 10, 28, 8);
+      c.fillRect(22, 86, 24, 8);
+      c.lineWidth = 4;
+      c.beginPath(); c.moveTo(34, 2); c.lineTo(34, 10); c.stroke();
+      c.beginPath(); c.ellipse(34, 52, 25, 36, 0, 0, Math.PI * 2); c.stroke();
+      c.lineWidth = 3;
+      for (const ry of [30, 42, 62, 74]) {
+        c.beginPath(); c.moveTo(11, ry); c.quadraticCurveTo(34, ry + 5, 57, ry); c.stroke();
+      }
+      c.fillRect(30, 32, 8, 12);
+      c.fillRect(28, 60, 12, 12);
+    });
+    drawStamp(specs[1].x, 134, specs[1].w, specs[1].h, specs[1].rot, c => {
+      c.fillRect(10, 46, 48, 12);
+      c.lineWidth = 5;
+      c.beginPath(); c.moveTo(34, 94); c.lineTo(34, 113); c.stroke();
+      c.beginPath(); c.moveTo(28, 98); c.lineTo(25, 111); c.moveTo(40, 98); c.lineTo(43, 111); c.lineWidth = 3; c.stroke();
+    });
+
+    drawStamp(specs[2].x, 4, specs[2].w, specs[2].h, specs[2].rot, c => {
+      c.beginPath(); c.moveTo(4, 14); c.quadraticCurveTo(46, 24, 88, 14); c.lineTo(84, 24); c.quadraticCurveTo(46, 32, 8, 24); c.closePath(); c.fill();
+      c.fillRect(12, 34, 68, 8);
+      c.fillRect(22, 22, 10, 58);
+      c.fillRect(60, 22, 10, 58);
+      c.fillRect(42, 25, 8, 12);
+      c.fillRect(17, 74, 20, 7);
+      c.fillRect(55, 74, 20, 7);
+    });
+
+    drawStamp(specs[3].x, 4, specs[3].w, specs[3].h, specs[3].rot, c => {
+      c.lineWidth = 5;
+      c.beginPath();
+      c.moveTo(33, 6); c.quadraticCurveTo(58, 16, 59, 48); c.quadraticCurveTo(56, 58, 33, 58);
+      c.quadraticCurveTo(10, 58, 7, 48); c.quadraticCurveTo(8, 16, 33, 6); c.closePath();
+      c.stroke();
+      c.fillRect(18, 36, 30, 22);
+      for (const [dx, dy] of [[28, 20], [38, 22], [32, 28], [23, 30], [43, 29]]) {
+        c.beginPath(); c.arc(dx, dy, 2.2, 0, Math.PI * 2); c.fill();
+      }
+    });
+
+    drawStamp(specs[4].x, 4, specs[4].w, specs[4].h, specs[4].rot, c => {
+      c.lineWidth = 4.5;
+      c.beginPath(); c.ellipse(39, 72, 24, 26, 0, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.ellipse(39, 34, 21, 18, 0, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.moveTo(21, 24); c.lineTo(18, 6); c.lineTo(33, 18); c.fill();
+      c.beginPath(); c.moveTo(57, 24); c.lineTo(60, 6); c.lineTo(45, 18); c.fill();
+      c.beginPath(); c.ellipse(63, 46, 8, 13, -0.25, 0, Math.PI * 2); c.fill();
+      c.globalCompositeOperation = 'destination-out';
+      c.beginPath(); c.arc(31, 33, 3, 0, Math.PI * 2); c.arc(47, 33, 3, 0, Math.PI * 2); c.fill();
+      c.lineWidth = 3;
+      c.beginPath(); c.moveTo(33, 41); c.quadraticCurveTo(39, 45, 45, 41); c.stroke();
+      c.beginPath(); c.ellipse(39, 76, 13, 15, 0, 0, Math.PI * 2); c.fill();
+      c.globalCompositeOperation = 'source-over';
+      c.lineWidth = 2.5;
+      c.beginPath(); c.moveTo(8, 34); c.lineTo(18, 36); c.moveTo(9, 41); c.lineTo(19, 40); c.moveTo(70, 34); c.lineTo(60, 36); c.moveTo(69, 41); c.lineTo(59, 40); c.stroke();
+    });
+    drawStamp(specs[4].x, 134, specs[4].w, specs[4].h, specs[4].rot, c => {
+      c.lineWidth = 6;
+      c.beginPath(); c.moveTo(21, 51); c.quadraticCurveTo(39, 58, 57, 51); c.stroke();
+      c.beginPath(); c.arc(39, 60, 7, 0, Math.PI * 2); c.fill();
+    });
+
+    drawStamp(specs[5].x, 4, specs[5].w, specs[5].h, specs[5].rot, c => {
+      c.lineWidth = 5;
+      c.beginPath(); c.moveTo(8, 20); c.lineTo(78, 12); c.moveTo(8, 34); c.lineTo(78, 30); c.stroke();
+      c.beginPath(); c.roundRect(14, 42, 34, 14, 6); c.fill();
+    });
+
+    drawStamp(specs[6].x, 4, specs[6].w, specs[6].h, specs[6].rot, c => {
+      c.lineWidth = 4;
+      c.beginPath(); c.roundRect(6, 6, 64, 44, 7); c.stroke();
+      c.fillRect(6, 15, 64, 9);
+      c.fillRect(14, 31, 18, 11);
+      c.lineWidth = 3;
+      c.beginPath(); c.moveTo(39, 33); c.lineTo(62, 33); c.moveTo(39, 40); c.lineTo(56, 40); c.stroke();
+    });
+
+    drawStamp(specs[7].x, 4, specs[7].w, specs[7].h, specs[7].rot, c => {
+      c.beginPath();
+      c.moveTo(30, 46);
+      c.bezierCurveTo(6, 38, 4, 14, 24, 9);
+      c.lineTo(30, 22);
+      c.lineTo(36, 9);
+      c.bezierCurveTo(56, 14, 54, 38, 30, 46);
+      c.closePath();
+      c.fill();
+      c.lineWidth = 4;
+      c.beginPath(); c.moveTo(30, 44); c.quadraticCurveTo(32, 58, 26, 68); c.stroke();
+    });
+
+    return {
+      sprite: { dataUrl: canvas.toDataURL('image/png'), mediaType: 'image/png', width: w, height: h },
+      layout: {
+        version: 1,
+        emblem: 0,
+        lattice: { kind: 'staggered-rows', cellWidth: 102, cellHeight: 118 },
+        stamps: specs.map(s => ({
+          subject: s.subject,
+          width: s.w,
+          height: s.h,
+          rotation: s.rot,
+          base: { x: s.x, y: 4 },
+          accent: s.hasAccent ? { x: s.x, y: 134 } : null,
+          tint: s.tint,
+        })),
+      },
+    };
+  }
+
+  const TOKYO_ARTWORK = buildTokyoArtwork();
+  const COSTA_RICA_NO_ACCENT_ARTWORK = {
+    sprite: COSTA_RICA_ARTWORK.sprite,
+    layout: {
+      ...COSTA_RICA_ARTWORK.layout,
+      stamps: COSTA_RICA_ARTWORK.layout.stamps.map(s => ({ ...s, accent: null })),
+    },
+  };
+
+  const SHEETS = {
+    'costa-rica': {
+      artwork: COSTA_RICA_ARTWORK,
+      title: 'Surf trip in Costa Rica',
+      lang: 'Spanish',
+      subtitle: '48 cards · 5 topics',
+      accentedTitle: 'Macaw emblem check',
+      cards: {
+        words: [
+          { group: 'Surfboard & gear', items: [
+            { target: 'la tabla de surf', english: 'surfboard' },
+            { target: 'la cera', english: 'surf wax' },
+            { target: 'la marea alta', english: 'high tide' },
+          ]},
+          { group: 'Beach & coast', items: [
+            { target: 'el oleaje', english: 'swell' },
+            { target: 'la corriente de resaca', english: 'rip current' },
+          ]},
+        ],
+        phrases: [
+          { group: 'Renting a board', items: [
+            { target: '¿Tienen tablas largas para principiantes?', english: 'Do you have longboards for beginners?' },
+            { target: '¿Cuánto cuesta por medio día?', english: 'How much is it for half a day?' },
+          ]},
+        ],
+        exchanges: [
+          { group: 'Checking conditions', items: [
+            { target: '¿Cómo están las olas hoy?', english: 'How are the waves today?' },
+            { target: 'Están limpias en la mañana, mejor antes de las diez.', english: 'Clean in the morning, best before ten.' },
+          ]},
+        ],
+      },
+    },
+    'tokyo-ramen': {
+      artwork: TOKYO_ARTWORK,
+      title: 'Late-night Tokyo ramen',
+      lang: 'Japanese',
+      subtitle: '36 cards · 4 topics',
+      accentedTitle: 'Lantern emblem check',
+      cards: {
+        words: [
+          { group: 'Broth & toppings', items: [
+            { reading: 'とんこつ · tonkotsu', target: '豚骨', english: 'pork-bone broth' },
+            { reading: 'あじたま · ajitama', target: '味玉', english: 'marinated soft-boiled egg' },
+            { reading: 'かえだま · kaedama', target: '替え玉', english: 'extra noodles' },
+          ]},
+        ],
+        phrases: [
+          { group: 'Ticket machine & counter', items: [
+            { reading: 'おすすめはどれですか？ · osusume wa dore desu ka?', target: 'おすすめはどれですか？', english: 'Which one do you recommend?' },
+            { reading: 'かためでおねがいします · katame de onegaishimasu', target: '固めでお願いします', english: 'Firm noodles, please' },
+          ]},
+        ],
+        exchanges: [
+          { group: 'Finding a seat', items: [
+            { reading: 'ひとりです · hitori desu', target: '一人です', english: 'Just one person' },
+            { reading: 'カウンターへどうぞ · kauntā e dōzo', target: 'カウンターへどうぞ', english: 'Right this way to the counter' },
+          ]},
+        ],
+      },
+    },
+    'costa-rica-no-accent': {
+      artwork: COSTA_RICA_NO_ACCENT_ARTWORK,
+      title: 'Surf trip (base ink only)',
+      lang: 'Spanish',
+      subtitle: 'Stress case · 0 accents',
+      accentedTitle: 'Macaw without accent',
+      cards: null,
+    },
+  };
+  SHEETS['costa-rica-no-accent'].cards = SHEETS['costa-rica'].cards;
+
+  /* ── 3. Editorial Print-Ink Presets & State ── */
+  const MAX_ACCENT_VARIANCE_PCT = 12; // ±12% = ±43.2°
+
+  const CORE_BASES = [
+    { id: 'red', name: 'Red', h: 24 },
+    { id: 'orange', name: 'Orange', h: 54 },
+    { id: 'yellow', name: 'Yellow', h: 92 },
+    { id: 'green', name: 'Green', h: 154 },
+    { id: 'blue', name: 'Blue', h: 242 },
+    { id: 'purple', name: 'Purple', h: 300 },
+  ];
+
+  const EXPANDED_BASES = [
+    { id: 'crimson', name: 'Crimson', h: 22 },
+    { id: 'terracotta', name: 'Terracotta', h: 48 },
+    { id: 'ochre', name: 'Ochre', h: 86 },
+    { id: 'olive', name: 'Olive', h: 124 },
+    { id: 'forest', name: 'Forest', h: 156 },
+    { id: 'teal', name: 'Teal', h: 198 },
+    { id: 'cobalt', name: 'Cobalt', h: 242 },
+    { id: 'indigo', name: 'Indigo', h: 278 },
+    { id: 'plum', name: 'Plum', h: 330 },
+  ];
+
+  const makeEntry = ({ id, name, h }) => ({
+    id,
+    name,
+    h: normHue(h),
+    baseDelta: { l: 0, c: 0 },
+    belowDelta: { l: 0, c: 0, pct: 0 },
+    aboveDelta: { l: 0, c: 0, pct: 0 },
+  });
+
+  const PRESETS = {
+    penguin: {
+      label: 'Penguin print (6)',
+      bulk: { baseL: 0.64, baseC: 0.085, baseLSpread: 0.14, baseHueSwingPct: 8, accentL: 0.52, accentC: 0.105, shiftBelowPct: -10, shiftAbovePct: 10, uiL: 0.445, uiC: 0.135, warmLift: true, mirrorShift: true, fitGamut: true },
+      bases: CORE_BASES,
+      selectId: 'blue',
+      selectDir: 'below',
+    },
+    risograph: {
+      label: 'Muted risograph',
+      bulk: { baseL: 0.65, baseC: 0.090, baseLSpread: 0.13, baseHueSwingPct: 8, accentL: 0.56, accentC: 0.072, shiftBelowPct: -10, shiftAbovePct: 10, uiL: 0.445, uiC: 0.135, warmLift: true, mirrorShift: true, fitGamut: true },
+      bases: CORE_BASES,
+      selectId: 'blue',
+      selectDir: 'below',
+    },
+    airy: {
+      label: 'Airy editorial',
+      bulk: { baseL: 0.72, baseC: 0.075, baseLSpread: 0.12, baseHueSwingPct: 8, accentL: 0.58, accentC: 0.100, shiftBelowPct: -8, shiftAbovePct: 8, uiL: 0.445, uiC: 0.135, warmLift: true, mirrorShift: true, fitGamut: true },
+      bases: CORE_BASES,
+      selectId: 'green',
+      selectDir: 'below',
+    },
+    expanded: {
+      label: 'Expanded (9)',
+      bulk: { baseL: 0.64, baseC: 0.085, baseLSpread: 0.14, baseHueSwingPct: 8, accentL: 0.52, accentC: 0.105, shiftBelowPct: -10, shiftAbovePct: 10, uiL: 0.445, uiC: 0.135, warmLift: true, mirrorShift: true, fitGamut: true },
+      bases: EXPANDED_BASES,
+      selectId: 'cobalt',
+      selectDir: 'below',
+    },
+  };
+
+  let nextCustomId = 1;
+  const state = {
+    preset: 'expanded',
+    bulk: { ...PRESETS.expanded.bulk },
+    bases: EXPANDED_BASES.map(makeEntry),
+    selectedBaseId: 'cobalt',
+    selectedDir: 'below',
+    expandedIds: new Set(),
+    sheetKey: 'costa-rica',
+    phoneWidth: 390,
+    applyTint: true,
+    activeTab: 'words',
+    exportMode: 'below',
+    starredKeys: new Set(['costa-rica:words:0:0', 'costa-rica:words:1:1', 'costa-rica:phrases:0:0', 'costa-rica:exchanges:0:1', 'tokyo-ramen:words:0:0', 'tokyo-ramen:words:0:2', 'tokyo-ramen:phrases:0:0']),
+  };
+
+  /* ── 4. Color Computation ── */
+  function resolveSwatch(raw, doFit) {
+    const fitted = doFit ? fitGamut(raw) : { ...raw };
+    const clipped = doFit && (raw.c - fitted.c > 0.0004);
+    const lin = oklchToLinear(fitted);
+    return { raw, color: fitted, clipped, hex: toHex(fitted), css: oklchCss(fitted), lum: relLumLinear(lin) };
+  }
+
+  function computeEntry(entry) {
+    const b = state.bulk;
+    const baseLift = warmLift(entry.h, 0.11);
+    const baseRaw = {
+      l: clamp(b.baseL + baseLift + entry.baseDelta.l, 0.35, 0.94),
+      c: clamp(b.baseC + entry.baseDelta.c, 0, 0.24),
+      h: normHue(entry.h),
+    };
+    const belowPct = clamp(b.shiftBelowPct + entry.belowDelta.pct, -MAX_ACCENT_VARIANCE_PCT, MAX_ACCENT_VARIANCE_PCT);
+    const abovePct = clamp(b.shiftAbovePct + entry.aboveDelta.pct, -MAX_ACCENT_VARIANCE_PCT, MAX_ACCENT_VARIANCE_PCT);
+    const belowH = normHue(entry.h + pctToDeg(belowPct));
+    const aboveH = normHue(entry.h + pctToDeg(abovePct));
+
+    const belowRaw = {
+      l: clamp(b.accentL + warmLift(belowH, 0.13) + entry.belowDelta.l, 0.28, 0.92),
+      c: clamp(b.accentC + entry.belowDelta.c, 0, 0.26),
+      h: belowH,
+    };
+    const aboveRaw = {
+      l: clamp(b.accentL + warmLift(aboveH, 0.13) + entry.aboveDelta.l, 0.28, 0.92),
+      c: clamp(b.accentC + entry.aboveDelta.c, 0, 0.26),
+      h: aboveH,
+    };
+    const uiRaw = {
+      l: clamp(b.uiL, 0.22, 0.58),
+      c: clamp(b.uiC, 0, 0.24),
+      h: normHue(entry.h),
+    };
+
+    const base = resolveSwatch(baseRaw, b.fitGamut);
+    const baseLight = resolveSwatch({ l: clamp(baseRaw.l + b.baseLSpread, 0.35, 0.93), c: baseRaw.c * 0.86, h: baseRaw.h }, b.fitGamut);
+    const baseDark = resolveSwatch({ l: clamp(baseRaw.l - b.baseLSpread, 0.28, 0.90), c: baseRaw.c * 1.12, h: baseRaw.h }, b.fitGamut);
+    const below = resolveSwatch(belowRaw, b.fitGamut);
+    const above = resolveSwatch(aboveRaw, b.fitGamut);
+    const ui = resolveSwatch(uiRaw, b.fitGamut);
+
+    const baseTweaked = Math.abs(entry.baseDelta.l) > 1e-4 || Math.abs(entry.baseDelta.c) > 1e-4;
+    const belowTweaked = Math.abs(entry.belowDelta.l) > 1e-4 || Math.abs(entry.belowDelta.c) > 1e-4 || Math.abs(entry.belowDelta.pct) > 1e-4;
+    const aboveTweaked = Math.abs(entry.aboveDelta.l) > 1e-4 || Math.abs(entry.aboveDelta.c) > 1e-4 || Math.abs(entry.aboveDelta.pct) > 1e-4;
+    return {
+      entry,
+      base,
+      baseLight,
+      baseDark,
+      baseLift,
+      below,
+      above,
+      ui,
+      belowPct,
+      abovePct,
+      baseTweaked,
+      belowTweaked,
+      aboveTweaked,
+      anyTweaked: baseTweaked || belowTweaked || aboveTweaked,
+    };
+  }
+
+  function suggestNextHueAndName() {
+    const existingNames = new Set(state.bases.map(b => b.name.trim().toLowerCase()));
+    let bestHue = 198;
+    if (state.bases.length === 0) bestHue = 242;
+    else if (state.bases.length === 1) bestHue = normHue(state.bases[0].h + 180);
+    else {
+      const sorted = [...state.bases].map(b => normHue(b.h)).sort((a, b) => a - b);
+      let maxGap = -1;
+      for (let i = 0; i < sorted.length; i++) {
+        const cur = sorted[i];
+        const nxt = i + 1 < sorted.length ? sorted[i + 1] : sorted[0] + 360;
+        const gap = nxt - cur;
+        if (gap > maxGap) {
+          maxGap = gap;
+          bestHue = normHue(cur + gap / 2);
+        }
+      }
+    }
+    const sectors = [
+      [15, 'Crimson'], [35, 'Vermilion'], [60, 'Terracotta'], [90, 'Ochre'], [115, 'Olive'],
+      [145, 'Sage'], [172, 'Forest'], [205, 'Teal'], [230, 'Cerulean'], [262, 'Cobalt'],
+      [290, 'Indigo'], [318, 'Plum'], [345, 'Mulberry'], [361, 'Rose'],
+    ];
+    let name = sectors.find(([limit]) => bestHue < limit)?.[1] || 'Slate';
+    if (existingNames.has(name.toLowerCase())) {
+      const fallbacks = ['Teal', 'Sage', 'Cobalt', 'Indigo', 'Rose', 'Ochre', 'Olive', 'Cerulean', 'Plum', 'Terracotta', 'Mulberry', 'Slate'];
+      name = fallbacks.find(n => !existingNames.has(n.toLowerCase())) || `Color ${state.bases.length + 1}`;
+    }
+    return { hue: Math.round(bestHue * 2) / 2, name };
+  }
+
+  /* ── 5. Gradient Helpers for OKLCH Sliders ── */
+  function gradientHue(l, c) {
+    const stops = [];
+    for (let h = 0; h <= 360; h += 30) stops.push(toHex(fitGamut({ l, c: Math.max(c, 0.085), h })));
+    return `linear-gradient(to right, ${stops.join(',')})`;
+  }
+  function gradientLightness(c, h, minL, maxL) {
+    const stops = [];
+    for (let i = 0; i <= 8; i++) stops.push(toHex(fitGamut({ l: minL + ((maxL - minL) * i) / 8, c, h })));
+    return `linear-gradient(to right, ${stops.join(',')})`;
+  }
+  function gradientChroma(l, h, maxC) {
+    const stops = [];
+    for (let i = 0; i <= 8; i++) stops.push(toHex(fitGamut({ l, c: (maxC * i) / 8, h })));
+    return `linear-gradient(to right, ${stops.join(',')})`;
+  }
+  function gradientShiftPct(baseH, l, c, minPct, maxPct) {
+    const stops = [];
+    for (let i = 0; i <= 10; i++) {
+      const pct = minPct + ((maxPct - minPct) * i) / 10;
+      stops.push(toHex(fitGamut({ l, c: Math.max(c, 0.09), h: normHue(baseH + pctToDeg(pct)) })));
+    }
+    return `linear-gradient(to right, ${stops.join(',')})`;
+  }
+
+  /* ── 6. SVG Stamp Tile & Emblem Builder ── */
+  const STAMP_DISPLAY_HEIGHT = 100;
+  const dec = v => String(Math.round(v * 100) / 100);
+
+  function buildDefs(id, { sprite, layout }, indexes) {
+    const mask = (slot, name) => slot
+      ? `<mask id="${id}-${name}" style="mask-type:alpha"><use href="#${id}-sprite" x="${-slot.x}" y="${-slot.y}"/></mask>`
+      : '';
+    return `<image id="${id}-sprite" href="${sprite.dataUrl}" width="${sprite.width}" height="${sprite.height}"/>`
+      + indexes.map(idx => mask(layout.stamps[idx].base, `b${idx}`) + mask(layout.stamps[idx].accent, `a${idx}`)).join('');
+  }
+
+  function buildStampRects(id, stamp, idx) {
+    const b = `<rect data-role="base" data-stamp="${idx}" width="${stamp.width}" height="${stamp.height}" mask="url(#${id}-b${idx})"/>`;
+    const a = stamp.accent
+      ? `<rect data-role="accent" data-stamp="${idx}" width="${stamp.width}" height="${stamp.height}" mask="url(#${id}-a${idx})"/>`
+      : '';
+    return b + a;
+  }
+
+  function buildStampTileSVG(id, artwork, displayHeight = STAMP_DISPLAY_HEIGHT) {
+    const { stamps, lattice: { cellWidth, cellHeight } } = artwork.layout;
+    const count = stamps.length;
+    const width = cellWidth * count;
+    const height = cellHeight * count;
+    const tallest = Math.max(...stamps.map(s => s.height));
+    const reachX = Math.min(2, Math.ceil(Math.max(...stamps.map(s => s.width)) / cellWidth));
+    const reachY = Math.min(2, Math.ceil(tallest / cellHeight));
+    const uses = [];
+    for (let row = -reachY; row < count + reachY; row++) {
+      for (let col = -reachX - 1; col < count + reachX; col++) {
+        const idx = (((row * 3 + col) % count) + count) % count;
+        const stamp = stamps[idx];
+        const x = col * cellWidth + (row & 1 ? cellWidth / 2 : 0) + (cellWidth - stamp.width) / 2;
+        const y = row * cellHeight + (cellHeight - stamp.height) / 2;
+        if (x < width && x + stamp.width > 0 && y < height && y + stamp.height > 0) {
+          uses.push(`<use href="#${id}-s${idx}" x="${dec(x)}" y="${dec(y)}"/>`);
+        }
+      }
+    }
+    const symbols = stamps.map((st, idx) => `<g id="${id}-s${idx}">${buildStampRects(id, st, idx)}</g>`).join('');
+    return `<svg class="stamp-tile" aria-hidden="true" focusable="false"><defs>${buildDefs(id, artwork, stamps.map((_, i) => i))}${symbols}`
+      + `<pattern id="${id}-tile" patternUnits="userSpaceOnUse" width="${width}" height="${height}" patternTransform="scale(${(displayHeight / tallest).toFixed(5)})">${uses.join('')}</pattern>`
+      + `</defs><rect width="100%" height="100%" fill="url(#${id}-tile)"/></svg>`;
+  }
+
+  function buildStampEmblemSVG(id, artwork, stampIndex) {
+    const stamp = artwork.layout.stamps[stampIndex];
+    return `<svg class="stamp-emblem" viewBox="0 0 ${stamp.width} ${stamp.height}" aria-hidden="true" focusable="false">`
+      + `<defs>${buildDefs(id, artwork, [stampIndex])}</defs>${buildStampRects(id, stamp, stampIndex)}</svg>`;
+  }
+
+  function stampAdjustedBase(baseColor, stamp, applyTint, doFit) {
+    if (!applyTint) return doFit ? fitGamut(baseColor) : baseColor;
+    const normH = clamp(stamp.tint.hue / 18, -1, 1);
+    const normL = clamp(stamp.tint.lightness / 0.046, -1, 1);
+    const dh = normH * pctToDeg(state.bulk.baseHueSwingPct);
+    const dl = normL * state.bulk.baseLSpread;
+    // Ink-density coupling from Penguin reference: lighter washes soften chroma, darker anchors enrich slightly.
+    const cScale = clamp(1 - dl * 0.9, 0.74, 1.20);
+    const shifted = {
+      l: clamp(baseColor.l + dl, 0.30, 0.91),
+      c: clamp(baseColor.c * cScale, 0, 0.22),
+      h: normHue(baseColor.h + dh),
+    };
+    return doFit ? fitGamut(shifted) : shifted;
+  }
+
+  function applyColorsToSVGContainer(container, artwork, baseColor, accentColor, applyTint, doFit) {
+    if (!container) return;
+    const stamps = artwork.layout.stamps;
+    const baseFills = stamps.map(st => oklchCss(stampAdjustedBase(baseColor, st, applyTint, doFit)));
+    const accentFill = oklchCss(accentColor);
+    container.querySelectorAll('rect[data-role="base"]').forEach(r => {
+      r.style.fill = baseFills[Number(r.dataset.stamp)];
+    });
+    container.querySelectorAll('rect[data-role="accent"]').forEach(r => {
+      r.style.fill = accentFill;
+    });
+  }
+
+  /* ── 7. DOM References ── */
+  const el = {
+    status: document.getElementById('live-status'),
+    bulkBaseL: document.getElementById('bulk-base-l'),
+    bulkBaseC: document.getElementById('bulk-base-c'),
+    bulkBaseLSpread: document.getElementById('bulk-base-lspread'),
+    bulkBaseSwing: document.getElementById('bulk-base-swing'),
+    bulkAccentL: document.getElementById('bulk-accent-l'),
+    bulkAccentC: document.getElementById('bulk-accent-c'),
+    bulkShiftBelow: document.getElementById('bulk-shift-below'),
+    bulkShiftAbove: document.getElementById('bulk-shift-above'),
+    bulkUiL: document.getElementById('bulk-ui-l'),
+    bulkUiC: document.getElementById('bulk-ui-c'),
+    bulkWarmLift: document.getElementById('bulk-warm-lift'),
+    bulkMirror: document.getElementById('bulk-mirror'),
+    bulkFitGamut: document.getElementById('bulk-fit-gamut'),
+    zeroVarianceBtn: document.getElementById('zero-variance-btn'),
+    valBulkBaseL: document.getElementById('val-bulk-base-l'),
+    valBulkBaseC: document.getElementById('val-bulk-base-c'),
+    valBulkBaseLSpread: document.getElementById('val-bulk-base-lspread'),
+    valBulkBaseSwing: document.getElementById('val-bulk-base-swing'),
+    valBulkAccentL: document.getElementById('val-bulk-accent-l'),
+    valBulkAccentC: document.getElementById('val-bulk-accent-c'),
+    valBulkShiftBelow: document.getElementById('val-bulk-shift-below'),
+    valBulkShiftAbove: document.getElementById('val-bulk-shift-above'),
+    valBulkUiL: document.getElementById('val-bulk-ui-l'),
+    valBulkUiC: document.getElementById('val-bulk-ui-c'),
+    bulkBaseSummary: document.getElementById('bulk-base-summary'),
+    bulkAccentSummary: document.getElementById('bulk-accent-summary'),
+    bulkUiSummary: document.getElementById('bulk-ui-summary'),
+    gamutSummary: document.getElementById('gamut-summary'),
+    clearTweaksBtn: document.getElementById('clear-tweaks-btn'),
+    resetStudyBtn: document.getElementById('reset-study-btn'),
+    toggleAllTweaks: document.getElementById('toggle-all-tweaks'),
+    hueWheel: document.getElementById('hue-wheel'),
+    wheelStats: document.getElementById('wheel-stats'),
+    hueStrip: document.getElementById('hue-strip'),
+    basesCount: document.getElementById('bases-count'),
+    colorList: document.getElementById('color-list'),
+    addForm: document.getElementById('add-color-form'),
+    newName: document.getElementById('new-color-name'),
+    newHue: document.getElementById('new-color-hue'),
+    valNewHue: document.getElementById('val-new-hue'),
+    newPreview: document.getElementById('new-color-preview'),
+    previewPairTitle: document.getElementById('preview-pair-title'),
+    dirBelowBtn: document.getElementById('dir-below-btn'),
+    dirAboveBtn: document.getElementById('dir-above-btn'),
+    prevBaseBtn: document.getElementById('prev-base-btn'),
+    nextBaseBtn: document.getElementById('next-base-btn'),
+    activeSwatches: document.getElementById('active-swatches'),
+    activeContrasts: document.getElementById('active-contrasts'),
+    sheetSelect: document.getElementById('sheet-select'),
+    widthSelect: document.getElementById('width-select'),
+    toggleTint: document.getElementById('toggle-tint'),
+    phone: document.getElementById('phone-preview'),
+    pbReader: document.getElementById('pb-reader'),
+    pbTitle: document.getElementById('pb-title'),
+    pbMinibarTitle: document.getElementById('pb-minibar-title'),
+    pbLang: document.getElementById('pb-lang'),
+    pbStampArt: document.getElementById('pb-stamp-art'),
+    pbTabs: document.getElementById('pb-tabs'),
+    pbPages: document.getElementById('pb-pages'),
+    shelfGrid: document.getElementById('shelf-grid'),
+    stampStrip: document.getElementById('stamp-strip'),
+    stripSwingLabel: document.getElementById('strip-swing-label'),
+    matrixGrid: document.getElementById('matrix-grid'),
+    exportCode: document.getElementById('export-code'),
+    copyExportBtn: document.getElementById('copy-export-btn'),
+  };
+
+  function announce(msg) { el.status.textContent = msg; }
+
+  /* ── 8. SVG Structure Builders ── */
+  let builtSheetKey = null;
+
+  function ensurePreviewSheetDOM() {
+    if (builtSheetKey === state.sheetKey) return;
+    builtSheetKey = state.sheetKey;
+    const sheet = SHEETS[state.sheetKey];
+    el.pbTitle.textContent = sheet.title;
+    el.pbMinibarTitle.textContent = sheet.title;
+    el.pbLang.textContent = sheet.lang;
+
+    el.pbStampArt.innerHTML = buildStampTileSVG('pb-tile', sheet.artwork, STAMP_DISPLAY_HEIGHT);
+
+    el.shelfGrid.innerHTML = `
+      <div class="shelf-card">
+        <div class="shelf-meta"><strong>${escapeHTML(sheet.title)}</strong><small>${escapeHTML(sheet.subtitle)}</small></div>
+        <div class="shelf-thumb" data-emblem-wrap="0">${buildStampEmblemSVG('emblem-0', sheet.artwork, 0)}</div>
+      </div>
+      <div class="shelf-card">
+        <div class="shelf-meta"><strong>${escapeHTML(sheet.accentedTitle)}</strong><small>${sheet.artwork.layout.stamps[1].accent ? 'Base + anchor accent' : 'Base ink only'}</small></div>
+        <div class="shelf-thumb" data-emblem-wrap="1">${buildStampEmblemSVG('emblem-1', sheet.artwork, 1)}</div>
+      </div>`;
+
+    el.stampStrip.innerHTML = sheet.artwork.layout.stamps.map((st, idx) => `
+      <div class="stamp-cell">
+        <div class="stamp-box" data-strip-stamp="${idx}">${buildStampEmblemSVG(`strip-${idx}`, sheet.artwork, idx)}</div>
+        <div class="stamp-cap">${escapeHTML(st.subject)}${st.accent ? ' ★' : ''}<code data-strip-cap="${idx}"></code></div>
+      </div>`).join('');
+
+    renderPhoneCards();
+    rebuildMatrixDOM();
+  }
+
+  function renderPhoneCards() {
+    const sheet = SHEETS[state.sheetKey];
+    const tab = state.activeTab;
+    el.pbTabs.querySelectorAll('.pb-tab').forEach(btn => {
+      btn.setAttribute('aria-selected', String(btn.dataset.tab === tab));
+    });
+
+    const groups = [];
+    if (tab === 'starred') {
+      for (const [tKey, list] of Object.entries(sheet.cards)) {
+        list.forEach((g, gi) => {
+          const items = g.items
+            .map((item, ii) => ({ ...item, key: `${state.sheetKey}:${tKey}:${gi}:${ii}` }))
+            .filter(item => state.starredKeys.has(item.key));
+          if (items.length) groups.push({ group: g.group, items });
+        });
+      }
+    } else {
+      (sheet.cards[tab] || []).forEach((g, gi) => {
+        groups.push({
+          group: g.group,
+          items: g.items.map((item, ii) => ({ ...item, key: `${state.sheetKey}:${tab}:${gi}:${ii}` })),
+        });
+      });
+    }
+
+    if (!groups.length) {
+      el.pbPages.innerHTML = `<p style="padding:12px 8px;color:var(--muted);font-size:13.5px">No starred cards yet. Tap any star to test the starred tint.</p>`;
+      return;
+    }
+
+    el.pbPages.innerHTML = groups.map(g => `
+      <div class="pb-group-title">${escapeHTML(g.group)}</div>
+      <div class="pb-card-stack">
+        ${g.items.map(item => {
+          const on = state.starredKeys.has(item.key);
+          return `<div class="pb-card" data-starred="${on}">
+            ${item.reading ? `<div class="pb-reading">${escapeHTML(item.reading)}</div>` : ''}
+            <div class="pb-target">${escapeHTML(item.target)}</div>
+            <div class="pb-english">${escapeHTML(item.english)}</div>
+            <button type="button" class="pb-star" data-star-key="${escapeHTML(item.key)}" aria-pressed="${on}" aria-label="${on ? 'Unstar' : 'Star'} ${escapeHTML(item.english)}">${on ? '★' : '☆'}</button>
+          </div>`;
+        }).join('')}
+      </div>`).join('');
+  }
+
+  /* ── 9. Build & Update Matrix DOM ── */
+  let matrixSignature = null;
+
+  function rebuildMatrixDOM() {
+    const sig = `${state.sheetKey}|${state.bases.map(b => b.id).join(',')}`;
+    if (sig === matrixSignature) return;
+    matrixSignature = sig;
+    const sheet = SHEETS[state.sheetKey];
+
+    if (!state.bases.length) {
+      el.matrixGrid.innerHTML = `<div class="empty-palette" style="grid-column:1/-1">No base colors to compare. Add a color above or reset the study.</div>`;
+      return;
+    }
+
+    el.matrixGrid.innerHTML = state.bases.map(entry => `
+      <div class="matrix-card" data-matrix-base="${escapeHTML(entry.id)}">
+        <div class="matrix-card-head">
+          <strong><span class="ui-dot" data-m-ui title="800-level UI & text ink"></span><span class="base-dot" data-m-dot title="Base stamp mid ink"></span><span data-m-name>${escapeHTML(entry.name)}</span></strong>
+          <span class="color-hue" data-m-hue></span>
+        </div>
+        <div class="matrix-tiles">
+          <button type="button" class="matrix-tile-btn" data-select-base="${escapeHTML(entry.id)}" data-select-dir="below" aria-pressed="false">
+            <div class="matrix-tile-art" data-m-art="below">${buildStampTileSVG(`mx-${entry.id}-b`, sheet.artwork, 44)}</div>
+            <div class="matrix-tile-foot"><span data-m-label="below">Below</span><code data-m-hex="below"></code></div>
+          </button>
+          <button type="button" class="matrix-tile-btn" data-select-base="${escapeHTML(entry.id)}" data-select-dir="above" aria-pressed="false">
+            <div class="matrix-tile-art" data-m-art="above">${buildStampTileSVG(`mx-${entry.id}-a`, sheet.artwork, 44)}</div>
+            <div class="matrix-tile-foot"><span data-m-label="above">Above</span><code data-m-hex="above"></code></div>
+          </button>
+        </div>
+      </div>`).join('');
+  }
+
+  /* ── 10. Build & Update Named Base Color List ── */
+  let listSignature = null;
+
+  function duoIconSVG() {
+    // 3-step lightness ramp (light/mid/dark base) + deeper accent circle + 800 UI bar
+    return `<svg viewBox="0 0 50 34" aria-hidden="true">
+      <rect x="2" y="4" width="10" height="26" rx="3" data-duo="light"/>
+      <rect x="13" y="4" width="10" height="26" rx="3" data-duo="base"/>
+      <rect x="24" y="4" width="10" height="26" rx="3" data-duo="dark"/>
+      <circle cx="38" cy="17" r="9.5" data-duo="accent" stroke="#fff" stroke-width="1.5"/>
+    </svg>`;
+  }
+
+  function rebuildColorListDOM() {
+    const sig = state.bases.map(b => b.id).join(',');
+    if (sig === listSignature) return;
+    listSignature = sig;
+
+    if (!state.bases.length) {
+      el.colorList.innerHTML = `<div class="empty-palette">
+        <p><strong>No base colors in palette.</strong> Add a named base color below or restore the 9 default colors.</p>
+        <button type="button" class="btn btn--primary" data-restore-default>Restore 9 colors</button>
+      </div>`;
+      return;
+    }
+
+    el.colorList.innerHTML = state.bases.map(entry => {
+      const id = escapeHTML(entry.id);
+      const exp = state.expandedIds.has(entry.id);
+      return `<article class="color-card" data-base-id="${id}" data-selected-base="false">
+        <div class="color-card-top">
+          <div class="color-ident">
+            <span class="ui-dot" data-field="ui-dot" title="800-level UI & text ink"></span>
+            <span class="base-dot" data-field="base-dot" title="Base stamp mid ink"></span>
+            <span class="color-name" data-field="name">${escapeHTML(entry.name)}</span>
+            <span class="color-hue" data-field="hue"></span>
+            <span class="pill-badge pill-badge--tweaked" data-field="tweaked-badge" hidden>Tweaked</span>
+          </div>
+          <div class="btn-row">
+            <button type="button" class="btn btn--sm" data-toggle-tweak="${id}" aria-expanded="${exp}">${exp ? 'Done' : 'Tweak'}</button>
+            <button type="button" class="btn btn--sm btn--danger" data-remove-base="${id}" aria-label="Remove ${escapeHTML(entry.name)}" title="Remove ${escapeHTML(entry.name)}">×</button>
+          </div>
+        </div>
+
+        <div class="pair-row">
+          <button type="button" class="pair-btn" data-select-base="${id}" data-select-dir="below" aria-pressed="false">
+            <span class="pair-duo" data-field="duo-below">${duoIconSVG()}</span>
+            <span class="pair-meta">
+              <span class="pair-title"><span>Below</span><span class="pair-shift" data-field="shift-below"></span><span class="pair-active-tag" data-field="active-below" hidden>Active</span></span>
+              <span class="pair-codes" data-field="codes-below"></span>
+            </span>
+          </button>
+          <button type="button" class="pair-btn" data-select-base="${id}" data-select-dir="above" aria-pressed="false">
+            <span class="pair-duo" data-field="duo-above">${duoIconSVG()}</span>
+            <span class="pair-meta">
+              <span class="pair-title"><span>Above</span><span class="pair-shift" data-field="shift-above"></span><span class="pair-active-tag" data-field="active-above" hidden>Active</span></span>
+              <span class="pair-codes" data-field="codes-above"></span>
+            </span>
+          </button>
+        </div>
+
+        <div class="tweak-drawer" data-drawer="${id}"${exp ? '' : ' hidden'}>
+          <div class="tweak-grid">
+            <div class="tweak-box">
+              <div class="tweak-box-head">
+                <span class="tweak-box-title"><span class="tweak-swatch" data-field="sw-base"></span>Base ink</span>
+                <button type="button" class="btn btn--sm btn--ghost" data-reset-part="base" data-target-base="${id}" title="Reset base L & C to bulk">↺ Reset</button>
+              </div>
+              <label class="slider-field">
+                <span class="slider-label"><span>Name</span></span>
+                <input type="text" class="name-input" data-edit-name="${id}" value="${escapeHTML(entry.name)}" maxlength="24">
+              </label>
+              <label class="slider-field">
+                <span class="slider-label"><span>Hue (H)</span><span class="slider-val" data-field="tv-base-h"></span></span>
+                <span class="slider-track-wrap">
+                  <input type="range" class="oklch-range" data-tweak="base-h" data-target-base="${id}" min="0" max="360" step="0.5">
+                </span>
+              </label>
+              <label class="slider-field">
+                <span class="slider-label"><span>Lightness (L)</span><span class="slider-val" data-field="tv-base-l"></span></span>
+                <span class="slider-track-wrap">
+                  <span class="slider-bulk-tick" data-tick="base-l"></span>
+                  <input type="range" class="oklch-range" data-tweak="base-l" data-target-base="${id}" min="0.45" max="0.90" step="0.001" title="Double-click to reset to bulk">
+                </span>
+              </label>
+              <label class="slider-field">
+                <span class="slider-label"><span>Chroma (C)</span><span class="slider-val" data-field="tv-base-c"></span></span>
+                <span class="slider-track-wrap">
+                  <span class="slider-bulk-tick" data-tick="base-c"></span>
+                  <input type="range" class="oklch-range" data-tweak="base-c" data-target-base="${id}" min="0" max="0.20" step="0.001" title="Double-click to reset to bulk">
+                </span>
+              </label>
+            </div>
+
+            <div class="tweak-box">
+              <div class="tweak-box-head">
+                <span class="tweak-box-title"><span class="tweak-swatch" data-field="sw-below"></span>Below accent</span>
+                <div class="btn-row">
+                  <button type="button" class="btn btn--sm btn--ghost" data-select-base="${id}" data-select-dir="below">Preview</button>
+                  <button type="button" class="btn btn--sm btn--ghost" data-reset-part="below" data-target-base="${id}" title="Reset below accent to bulk">↺</button>
+                </div>
+              </div>
+              <label class="slider-field">
+                <span class="slider-label"><span>Variance (±12% max)</span><span class="slider-val" data-field="tv-below-pct"></span></span>
+                <span class="slider-track-wrap">
+                  <span class="slider-bulk-tick" data-tick="below-pct"></span>
+                  <input type="range" class="oklch-range" data-tweak="below-pct" data-target-base="${id}" min="-12" max="12" step="0.5" title="Double-click to reset to bulk">
+                </span>
+              </label>
+              <label class="slider-field">
+                <span class="slider-label"><span>Lightness (L)</span><span class="slider-val" data-field="tv-below-l"></span></span>
+                <span class="slider-track-wrap">
+                  <span class="slider-bulk-tick" data-tick="below-l"></span>
+                  <input type="range" class="oklch-range" data-tweak="below-l" data-target-base="${id}" min="0.35" max="0.85" step="0.001" title="Double-click to reset to bulk">
+                </span>
+              </label>
+              <label class="slider-field">
+                <span class="slider-label"><span>Chroma (C)</span><span class="slider-val" data-field="tv-below-c"></span></span>
+                <span class="slider-track-wrap">
+                  <span class="slider-bulk-tick" data-tick="below-c"></span>
+                  <input type="range" class="oklch-range" data-tweak="below-c" data-target-base="${id}" min="0" max="0.22" step="0.001" title="Double-click to reset to bulk">
+                </span>
+              </label>
+            </div>
+
+            <div class="tweak-box">
+              <div class="tweak-box-head">
+                <span class="tweak-box-title"><span class="tweak-swatch" data-field="sw-above"></span>Above accent</span>
+                <div class="btn-row">
+                  <button type="button" class="btn btn--sm btn--ghost" data-select-base="${id}" data-select-dir="above">Preview</button>
+                  <button type="button" class="btn btn--sm btn--ghost" data-reset-part="above" data-target-base="${id}" title="Reset above accent to bulk">↺</button>
+                </div>
+              </div>
+              <label class="slider-field">
+                <span class="slider-label"><span>Variance (±12% max)</span><span class="slider-val" data-field="tv-above-pct"></span></span>
+                <span class="slider-track-wrap">
+                  <span class="slider-bulk-tick" data-tick="above-pct"></span>
+                  <input type="range" class="oklch-range" data-tweak="above-pct" data-target-base="${id}" min="-12" max="12" step="0.5" title="Double-click to reset to bulk">
+                </span>
+              </label>
+              <label class="slider-field">
+                <span class="slider-label"><span>Lightness (L)</span><span class="slider-val" data-field="tv-above-l"></span></span>
+                <span class="slider-track-wrap">
+                  <span class="slider-bulk-tick" data-tick="above-l"></span>
+                  <input type="range" class="oklch-range" data-tweak="above-l" data-target-base="${id}" min="0.35" max="0.85" step="0.001" title="Double-click to reset to bulk">
+                </span>
+              </label>
+              <label class="slider-field">
+                <span class="slider-label"><span>Chroma (C)</span><span class="slider-val" data-field="tv-above-c"></span></span>
+                <span class="slider-track-wrap">
+                  <span class="slider-bulk-tick" data-tick="above-c"></span>
+                  <input type="range" class="oklch-range" data-tweak="above-c" data-target-base="${id}" min="0" max="0.22" step="0.001" title="Double-click to reset to bulk">
+                </span>
+              </label>
+            </div>
+          </div>
+          <div class="tweak-readout" data-field="readout"></div>
+        </div>
+      </article>`;
+    }).join('');
+  }
+
+  /* ── 11. Hue Wheel & Linear Hue Strip Renderer ── */
+  function renderHueWheel(computedList, activeComputed) {
+    const rOuter = 74;
+    const rInner = 46;
+    const segments = 36;
+    const parts = [];
+
+    for (let i = 0; i < segments; i++) {
+      const a0 = ((i * 10 - 90) * Math.PI) / 180;
+      const a1 = (((i + 1) * 10 - 90 + 0.6) * Math.PI) / 180;
+      const x0 = Math.cos(a0) * rOuter, y0 = Math.sin(a0) * rOuter;
+      const x1 = Math.cos(a1) * rOuter, y1 = Math.sin(a1) * rOuter;
+      const h = i * 10 + 5;
+      const col = toHex(fitGamut({ l: clamp(state.bulk.baseL + warmLift(h, 0.11), 0.35, 0.90), c: Math.max(state.bulk.baseC, 0.085), h }));
+      parts.push(`<path d="M${x0.toFixed(1)} ${y0.toFixed(1)} A${rOuter} ${rOuter} 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)}" fill="none" stroke="${col}" stroke-width="11"/>`);
+    }
+    parts.push(`<circle cx="0" cy="0" r="${rInner}" fill="none" stroke="#d9dfd4" stroke-width="1" stroke-dasharray="3 3"/>`);
+
+    if (activeComputed) {
+      const pt = (h, r) => {
+        const rad = ((h - 90) * Math.PI) / 180;
+        return [Math.cos(rad) * r, Math.sin(rad) * r];
+      };
+      const swingDeg = pctToDeg(state.bulk.baseHueSwingPct);
+      if (swingDeg > 0.5) {
+        const [sx0, sy0] = pt(activeComputed.base.color.h - swingDeg, rOuter + 10);
+        const [sx1, sy1] = pt(activeComputed.base.color.h + swingDeg, rOuter + 10);
+        parts.push(`<path d="M${sx0.toFixed(1)} ${sy0.toFixed(1)} A${rOuter + 10} ${rOuter + 10} 0 0 1 ${sx1.toFixed(1)} ${sy1.toFixed(1)}" fill="none" stroke="${activeComputed.ui.hex}" stroke-width="3" stroke-linecap="round" opacity=".75"/>`);
+      }
+
+      const [bx, by] = pt(activeComputed.base.color.h, rOuter);
+      const [lx, ly] = pt(activeComputed.below.color.h, rInner);
+      const [ax, ay] = pt(activeComputed.above.color.h, rInner);
+      const isBelow = state.selectedDir === 'below';
+      parts.push(`<line x1="${bx.toFixed(1)}" y1="${by.toFixed(1)}" x2="${lx.toFixed(1)}" y2="${ly.toFixed(1)}" stroke="${isBelow ? '#0f182a' : '#94a0b8'}" stroke-width="${isBelow ? 2.4 : 1.3}" stroke-dasharray="${isBelow ? '' : '3 3'}"/>`);
+      parts.push(`<line x1="${bx.toFixed(1)}" y1="${by.toFixed(1)}" x2="${ax.toFixed(1)}" y2="${ay.toFixed(1)}" stroke="${!isBelow ? '#0f182a' : '#94a0b8'}" stroke-width="${!isBelow ? 2.4 : 1.3}" stroke-dasharray="${!isBelow ? '' : '3 3'}"/>`);
+      parts.push(`<g class="wheel-node" data-wheel-dir="below" tabindex="0" role="button" aria-label="Select below accent (${activeComputed.below.hex})">
+        <circle cx="${lx.toFixed(1)}" cy="${ly.toFixed(1)}" r="${isBelow ? 9 : 6.5}" fill="${activeComputed.below.hex}" stroke="${isBelow ? '#0f182a' : '#fff'}" stroke-width="${isBelow ? 2.4 : 1.6}"/>
+        <text x="${lx.toFixed(1)}" y="${(ly + 3.5).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">−</text>
+      </g>`);
+      parts.push(`<g class="wheel-node" data-wheel-dir="above" tabindex="0" role="button" aria-label="Select above accent (${activeComputed.above.hex})">
+        <circle cx="${ax.toFixed(1)}" cy="${ay.toFixed(1)}" r="${!isBelow ? 9 : 6.5}" fill="${activeComputed.above.hex}" stroke="${!isBelow ? '#0f182a' : '#fff'}" stroke-width="${!isBelow ? 2.4 : 1.6}"/>
+        <text x="${ax.toFixed(1)}" y="${(ay + 3.5).toFixed(1)}" text-anchor="middle" font-size="10" font-weight="700" fill="#fff">+</text>
+      </g>`);
+      parts.push(`<text x="0" y="-4" text-anchor="middle" font-size="11" font-weight="700" fill="${activeComputed.ui.hex}">${escapeHTML(activeComputed.entry.name)}</text>`);
+      parts.push(`<text x="0" y="10" text-anchor="middle" font-size="9.5" fill="#5a667c" font-family="monospace">${isBelow ? fmtPct(activeComputed.belowPct) : fmtPct(activeComputed.abovePct)}</text>`);
+    } else {
+      parts.push(`<text x="0" y="4" text-anchor="middle" font-size="11" fill="#5a667c">Empty</text>`);
+    }
+
+    for (const c of computedList) {
+      const rad = ((c.base.color.h - 90) * Math.PI) / 180;
+      const x = Math.cos(rad) * rOuter;
+      const y = Math.sin(rad) * rOuter;
+      const selected = c.entry.id === state.selectedBaseId;
+      parts.push(`<g class="wheel-node" data-wheel-base="${escapeHTML(c.entry.id)}" tabindex="0" role="button" aria-label="Select ${escapeHTML(c.entry.name)} (${c.base.color.h.toFixed(0)} degrees)">
+        <circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${selected ? 10 : 7.5}" fill="${c.base.hex}" stroke="${selected ? c.ui.hex : '#fff'}" stroke-width="${selected ? 3 : 2}"/>
+      </g>`);
+    }
+
+    el.hueWheel.innerHTML = parts.join('');
+
+    if (computedList.length >= 2) {
+      const hues = computedList.map(c => c.base.color.h).sort((a, b) => a - b);
+      let minGap = 360, maxGap = 0;
+      for (let i = 0; i < hues.length; i++) {
+        const g = (i + 1 < hues.length ? hues[i + 1] : hues[0] + 360) - hues[i];
+        if (g < minGap) minGap = g;
+        if (g > maxGap) maxGap = g;
+      }
+      el.wheelStats.innerHTML = `
+        <span>Colors: <strong>${computedList.length}</strong></span>
+        <span>L depth: <strong>±${state.bulk.baseLSpread.toFixed(2)}</strong></span>
+        <span>H swing: <strong>±${state.bulk.baseHueSwingPct.toFixed(1)}%</strong></span>
+        <span>Gaps: <strong>${minGap.toFixed(0)}°–${maxGap.toFixed(0)}°</strong></span>`;
+    } else {
+      el.wheelStats.innerHTML = `<span>Colors: <strong>${computedList.length}</strong></span><span>L depth: <strong>±${state.bulk.baseLSpread.toFixed(2)}</strong></span>`;
+    }
+
+    el.hueStrip.style.background = gradientHue(state.bulk.baseL, state.bulk.baseC);
+    el.hueStrip.innerHTML = computedList.map(c => {
+      const pct = (c.base.color.h / 360) * 100;
+      const active = c.entry.id === state.selectedBaseId;
+      return `<button type="button" class="hue-strip-marker" data-select-base="${escapeHTML(c.entry.id)}" data-select-dir="${state.selectedDir}" data-active="${active}" style="left:${pct.toFixed(2)}%;background:${c.ui.hex}" title="${escapeHTML(c.entry.name)} · ${c.base.color.h.toFixed(1)}°" aria-label="Select ${escapeHTML(c.entry.name)}"></button>`;
+    }).join('');
+  }
+
+  /* ── 12. Schema Export Renderer ── */
+  function renderExport(computedList) {
+    const mode = state.exportMode;
+    document.querySelectorAll('[data-export-mode]').forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.exportMode === mode));
+    });
+
+    const fmtOklchObj = ({ l, c, h }) => `{ l: ${Number(l.toFixed(4))}, c: ${Number(c.toFixed(4))}, h: ${Number(normHue(h).toFixed(2))} }`;
+    const names = computedList.map(c => slugify(c.entry.name));
+
+    if (mode === 'json') {
+      const payload = {
+        paper: '#ffffff',
+        fitGamut: state.bulk.fitGamut,
+        warmHueLift: state.bulk.warmLift,
+        baseLightnessSpread: state.bulk.baseLSpread,
+        baseHueSwingPct: state.bulk.baseHueSwingPct,
+        maxAccentVariancePct: MAX_ACCENT_VARIANCE_PCT,
+        colors: computedList.map(c => ({
+          id: slugify(c.entry.name),
+          name: c.entry.name,
+          base: { l: +c.base.color.l.toFixed(4), c: +c.base.color.c.toFixed(4), h: +c.base.color.h.toFixed(2), hex: c.base.hex },
+          below: { l: +c.below.color.l.toFixed(4), c: +c.below.color.c.toFixed(4), h: +c.below.color.h.toFixed(2), variancePct: +c.belowPct.toFixed(1), hex: c.below.hex },
+          above: { l: +c.above.color.l.toFixed(4), c: +c.above.color.c.toFixed(4), h: +c.above.color.h.toFixed(2), variancePct: +c.abovePct.toFixed(1), hex: c.above.hex },
+          ui: { l: +c.ui.color.l.toFixed(4), c: +c.ui.color.c.toFixed(4), h: +c.ui.color.h.toFixed(2), hex: c.ui.hex },
+        })),
+      };
+      el.exportCode.textContent = JSON.stringify(payload, null, 2);
+      return;
+    }
+
+    const keysLine = `export const ARTWORK_COLORS = [${names.map(n => `'${n}'`).join(', ')}] as const;`;
+    const spreadLine = `export const STAMP_BASE_LIGHTNESS_SPREAD = ${Number(state.bulk.baseLSpread.toFixed(3))};`;
+    const swingLine = `export const STAMP_BASE_HUE_SWING_DEG = ${Number(pctToDeg(state.bulk.baseHueSwingPct).toFixed(2))}; // ±${state.bulk.baseHueSwingPct.toFixed(1)}%`;
+
+    if (mode === 'both') {
+      const rows = computedList.map((c, i) => {
+        const k = /^[a-z_$][\w$]*$/i.test(names[i]) ? names[i] : `'${names[i]}'`;
+        return `  ${k}: { base: ${fmtOklchObj(c.base.color)}, below: ${fmtOklchObj(c.below.color)}, above: ${fmtOklchObj(c.above.color)}, ui: ${fmtOklchObj(c.ui.color)} },`;
+      });
+      el.exportCode.textContent = `${keysLine}\nexport type ArtworkColor = typeof ARTWORK_COLORS[number];\n${spreadLine}\n${swingLine}\n\nexport const ARTWORK_PALETTE = Object.freeze({\n${rows.join('\n')}\n});`;
+      return;
+    }
+
+    const pick = mode === 'above' ? 'above' : 'below';
+    const rows = computedList.map((c, i) => {
+      const k = /^[a-z_$][\w$]*$/i.test(names[i]) ? names[i] : `'${names[i]}'`;
+      return `  ${k}: { base: ${fmtOklchObj(c.base.color)}, accent: ${fmtOklchObj(c[pick].color)}, ui: ${fmtOklchObj(c.ui.color)} },`;
+    });
+    el.exportCode.textContent = `${keysLine}\nexport type ArtworkColor = typeof ARTWORK_COLORS[number];\n${spreadLine}\n${swingLine}\n\nexport const ARTWORK_PALETTE: Readonly<Record<ArtworkColor, { base: OklchColor; accent: OklchColor; ui: OklchColor }>> = Object.freeze({\n${rows.join('\n')}\n});`;
+  }
+
+  /* ── 13. Master Render & Sync ── */
+  function render() {
+    ensurePreviewSheetDOM();
+    rebuildColorListDOM();
+    rebuildMatrixDOM();
+
+    if (state.bases.length && !state.bases.some(b => b.id === state.selectedBaseId)) {
+      state.selectedBaseId = state.bases[0].id;
+    }
+
+    const computedList = state.bases.map(computeEntry);
+    const activeComputed = computedList.find(c => c.entry.id === state.selectedBaseId) || null;
+    const whiteLum = 1.0;
+
+    document.documentElement.style.setProperty('--preview-w', `${state.phoneWidth}px`);
+    document.documentElement.style.setProperty(
+      '--pb-accent',
+      activeComputed ? activeComputed.ui.css : 'oklch(0.4450 0.1350 242.00)'
+    );
+
+    const b = state.bulk;
+    const refBaseH = activeComputed ? activeComputed.base.color.h : 242;
+    const refAccentH = activeComputed
+      ? (state.selectedDir === 'below' ? activeComputed.below.color.h : activeComputed.above.color.h)
+      : normHue(242 + pctToDeg(b.shiftBelowPct));
+
+    el.bulkBaseL.value = b.baseL;
+    el.bulkBaseC.value = b.baseC;
+    el.bulkBaseLSpread.value = b.baseLSpread;
+    el.bulkBaseSwing.value = b.baseHueSwingPct;
+    el.bulkAccentL.value = b.accentL;
+    el.bulkAccentC.value = b.accentC;
+    el.bulkShiftBelow.value = b.shiftBelowPct;
+    el.bulkShiftAbove.value = b.shiftAbovePct;
+    el.bulkUiL.value = b.uiL;
+    el.bulkUiC.value = b.uiC;
+    el.bulkWarmLift.checked = b.warmLift;
+    el.bulkMirror.checked = b.mirrorShift;
+    el.bulkFitGamut.checked = b.fitGamut;
+
+    el.bulkBaseL.style.setProperty('--track-bg', gradientLightness(b.baseC, refBaseH, 0.45, 0.90));
+    el.bulkBaseC.style.setProperty('--track-bg', gradientChroma(b.baseL, refBaseH, 0.20));
+    el.bulkBaseLSpread.style.setProperty('--track-bg', gradientLightness(b.baseC, refBaseH, clamp(b.baseL - 0.20, 0.30, 0.85), clamp(b.baseL + 0.20, 0.45, 0.94)));
+    el.bulkBaseSwing.style.setProperty('--track-bg', gradientShiftPct(refBaseH, b.baseL, Math.max(b.baseC, 0.09), -12, 12));
+    el.bulkAccentL.style.setProperty('--track-bg', gradientLightness(b.accentC, refAccentH, 0.35, 0.85));
+    el.bulkAccentC.style.setProperty('--track-bg', gradientChroma(b.accentL, refAccentH, 0.22));
+    el.bulkShiftBelow.style.setProperty('--track-bg', gradientShiftPct(refBaseH, b.accentL, b.accentC, -12, 0));
+    el.bulkShiftAbove.style.setProperty('--track-bg', gradientShiftPct(refBaseH, b.accentL, b.accentC, 0, 12));
+    el.bulkUiL.style.setProperty('--track-bg', gradientLightness(b.uiC, refBaseH, 0.28, 0.55));
+    el.bulkUiC.style.setProperty('--track-bg', gradientChroma(b.uiL, refBaseH, 0.22));
+
+    const lowL = clamp(b.baseL - b.baseLSpread, 0.30, 0.91);
+    const highL = clamp(b.baseL + b.baseLSpread, 0.30, 0.91);
+    el.valBulkBaseL.textContent = b.baseL.toFixed(4);
+    el.valBulkBaseC.textContent = b.baseC.toFixed(4);
+    el.valBulkBaseLSpread.textContent = `±${b.baseLSpread.toFixed(2)} (${lowL.toFixed(2)}–${highL.toFixed(2)})`;
+    el.valBulkBaseSwing.textContent = `±${b.baseHueSwingPct.toFixed(1)}% (±${pctToDeg(b.baseHueSwingPct).toFixed(1)}°)`;
+    el.valBulkAccentL.textContent = b.accentL.toFixed(4);
+    el.valBulkAccentC.textContent = b.accentC.toFixed(4);
+    el.valBulkShiftBelow.textContent = `${fmtPct(b.shiftBelowPct)} (${fmtDeg(pctToDeg(b.shiftBelowPct))})`;
+    el.valBulkShiftAbove.textContent = `${fmtPct(b.shiftAbovePct)} (${fmtDeg(pctToDeg(b.shiftAbovePct))})`;
+    el.valBulkUiL.textContent = b.uiL.toFixed(4);
+    el.valBulkUiC.textContent = b.uiC.toFixed(4);
+    el.bulkBaseSummary.textContent = `L ${b.baseL.toFixed(2)} · C ${b.baseC.toFixed(3)}`;
+    el.bulkAccentSummary.textContent = `L ${b.accentL.toFixed(2)} · C ${b.accentC.toFixed(3)}`;
+    el.bulkUiSummary.textContent = `L ${b.uiL.toFixed(2)} · C ${b.uiC.toFixed(2)}`;
+    el.stripSwingLabel.textContent = state.applyTint
+      ? `±${b.baseLSpread.toFixed(2)} L depth · ±${b.baseHueSwingPct.toFixed(1)}% H swing`
+      : `Per-stamp depth & swing off`;
+
+    document.querySelectorAll('.btn--preset').forEach(btn => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.preset === state.preset));
+    });
+
+    let clippedCount = 0;
+    let tweakedCount = 0;
+    for (const c of computedList) {
+      if (c.base.clipped) clippedCount++;
+      if (c.below.clipped) clippedCount++;
+      if (c.above.clipped) clippedCount++;
+      if (c.ui.clipped) clippedCount++;
+      if (c.anyTweaked) tweakedCount++;
+    }
+    el.gamutSummary.textContent = b.fitGamut
+      ? (clippedCount ? `${clippedCount} gamut-fitted` : 'All in sRGB')
+      : 'Raw P3 / OKLCH';
+    el.gamutSummary.className = `pill-badge ${clippedCount && b.fitGamut ? 'pill-badge--warn' : 'pill-badge--ok'}`;
+    el.clearTweaksBtn.disabled = tweakedCount === 0;
+    el.clearTweaksBtn.textContent = tweakedCount ? `Clear tweaks (${tweakedCount})` : 'Clear tweaks';
+    el.basesCount.textContent = `${computedList.length} named base ${computedList.length === 1 ? 'color' : 'colors'} · ${computedList.length * 2} selectable pairs — click any Below or Above pair to apply it to the phrasebook preview.`;
+
+    const allOpen = computedList.length > 0 && computedList.every(c => state.expandedIds.has(c.entry.id));
+    el.toggleAllTweaks.textContent = allOpen ? 'Collapse all tweaks' : 'Expand all tweaks';
+    el.toggleAllTweaks.disabled = computedList.length === 0;
+
+    renderHueWheel(computedList, activeComputed);
+
+    for (const c of computedList) {
+      const card = el.colorList.querySelector(`[data-base-id="${CSS.escape(c.entry.id)}"]`);
+      if (!card) continue;
+      const isSelectedBase = c.entry.id === state.selectedBaseId;
+      card.dataset.selectedBase = String(isSelectedBase);
+
+      card.querySelector('[data-field="ui-dot"]').style.background = c.ui.css;
+      card.querySelector('[data-field="base-dot"]').style.background = c.base.css;
+      card.querySelector('[data-field="name"]').textContent = c.entry.name;
+      card.querySelector('[data-field="hue"]').textContent = `${c.base.color.h.toFixed(1)}°${c.baseLift >= 0.015 ? ` (+${c.baseLift.toFixed(2)}L)` : ''}`;
+      card.querySelector('[data-field="tweaked-badge"]').hidden = !c.anyTweaked;
+
+      const isExp = state.expandedIds.has(c.entry.id);
+      const tBtn = card.querySelector('[data-toggle-tweak]');
+      tBtn.setAttribute('aria-expanded', String(isExp));
+      tBtn.textContent = isExp ? 'Done' : 'Tweak';
+      card.querySelector('[data-drawer]').hidden = !isExp;
+
+      for (const dir of ['below', 'above']) {
+        const acc = c[dir];
+        const pct = dir === 'below' ? c.belowPct : c.abovePct;
+        const tweaked = dir === 'below' ? c.belowTweaked : c.aboveTweaked;
+        const isPairActive = isSelectedBase && state.selectedDir === dir;
+        const btn = card.querySelector(`.pair-btn[data-select-dir="${dir}"]`);
+        btn.setAttribute('aria-pressed', String(isPairActive));
+
+        const duo = card.querySelector(`[data-field="duo-${dir}"]`);
+        duo.querySelector('[data-duo="light"]').setAttribute('fill', c.baseLight.css);
+        duo.querySelector('[data-duo="base"]').setAttribute('fill', c.base.css);
+        duo.querySelector('[data-duo="dark"]').setAttribute('fill', c.baseDark.css);
+        duo.querySelector('[data-duo="accent"]').setAttribute('fill', acc.css);
+
+        card.querySelector(`[data-field="shift-${dir}"]`).textContent = `${fmtPct(pct)} → ${acc.color.h.toFixed(0)}°`;
+        card.querySelector(`[data-field="active-${dir}"]`).hidden = !isPairActive;
+
+        const uiCr = contrastRatio(c.ui.lum, whiteLum).toFixed(1);
+        const badges = [];
+        if (acc.clipped) badges.push('<span class="pill-badge pill-badge--clipped" title="Chroma fitted to sRGB">C↓</span>');
+        if (tweaked) badges.push('<span class="pill-badge pill-badge--tweaked">Tweak</span>');
+        card.querySelector(`[data-field="codes-${dir}"]`).innerHTML =
+          `<span><i class="mini-chip" style="background:${c.base.hex}"></i>${c.base.hex}</span>`
+          + `<span><i class="mini-chip" style="background:${acc.hex}"></i>${acc.hex}</span>`
+          + `<span>UI ${uiCr}:1</span>${badges.join('')}`;
+      }
+
+      if (isExp) {
+        card.querySelector('[data-field="sw-base"]').style.background = c.base.css;
+        card.querySelector('[data-field="sw-below"]').style.background = c.below.css;
+        card.querySelector('[data-field="sw-above"]').style.background = c.above.css;
+
+        const setSlider = (key, val, min, max, bulkVal, trackBg, textHtml) => {
+          const inp = card.querySelector(`input[data-tweak="${key}"]`);
+          if (document.activeElement !== inp) inp.value = val;
+          inp.style.setProperty('--track-bg', trackBg);
+          card.querySelector(`[data-field="tv-${key}"]`).innerHTML = textHtml;
+          const tick = card.querySelector(`[data-tick="${key}"]`);
+          if (tick && bulkVal != null) {
+            const p = clamp(((bulkVal - min) / (max - min)) * 100, 0, 100);
+            tick.style.left = `${p.toFixed(2)}%`;
+          }
+        };
+
+        const dTag = (d, digits = 3, unit = '') => Math.abs(d) > 1e-4 ? `<span class="delta">${fmtSigned(d, digits)}${unit}</span>` : '';
+        const baseBulkL = clamp(b.baseL + c.baseLift, 0.45, 0.90);
+        const belowBulkL = clamp(b.accentL + warmLift(c.below.color.h, 0.13), 0.35, 0.85);
+        const aboveBulkL = clamp(b.accentL + warmLift(c.above.color.h, 0.13), 0.35, 0.85);
+
+        setSlider('base-h', c.entry.h, 0, 360, null, gradientHue(c.base.color.l, c.base.color.c), `${c.entry.h.toFixed(1)}°`);
+        setSlider('base-l', c.base.raw.l, 0.45, 0.90, baseBulkL, gradientLightness(c.base.raw.c, c.entry.h, 0.45, 0.90), `${c.base.color.l.toFixed(3)}${dTag(c.entry.baseDelta.l)}`);
+        setSlider('base-c', c.base.raw.c, 0, 0.20, b.baseC, gradientChroma(c.base.raw.l, c.entry.h, 0.20), `${c.base.color.c.toFixed(3)}${c.base.clipped ? '↓' : ''}${dTag(c.entry.baseDelta.c)}`);
+
+        setSlider('below-pct', c.belowPct, -12, 12, b.shiftBelowPct, gradientShiftPct(c.entry.h, c.below.raw.l, c.below.raw.c, -12, 12), `${fmtPct(c.belowPct)} (${c.below.color.h.toFixed(0)}°)${dTag(c.entry.belowDelta.pct, 1, '%')}`);
+        setSlider('below-l', c.below.raw.l, 0.35, 0.85, belowBulkL, gradientLightness(c.below.raw.c, c.below.color.h, 0.35, 0.85), `${c.below.color.l.toFixed(3)}${dTag(c.entry.belowDelta.l)}`);
+        setSlider('below-c', c.below.raw.c, 0, 0.22, b.accentC, gradientChroma(c.below.raw.l, c.below.color.h, 0.22), `${c.below.color.c.toFixed(3)}${c.below.clipped ? '↓' : ''}${dTag(c.entry.belowDelta.c)}`);
+
+        setSlider('above-pct', c.abovePct, -12, 12, b.shiftAbovePct, gradientShiftPct(c.entry.h, c.above.raw.l, c.above.raw.c, -12, 12), `${fmtPct(c.abovePct)} (${c.above.color.h.toFixed(0)}°)${dTag(c.entry.aboveDelta.pct, 1, '%')}`);
+        setSlider('above-l', c.above.raw.l, 0.35, 0.85, aboveBulkL, gradientLightness(c.above.raw.c, c.above.color.h, 0.35, 0.85), `${c.above.color.l.toFixed(3)}${dTag(c.entry.aboveDelta.l)}`);
+        setSlider('above-c', c.above.raw.c, 0, 0.22, b.accentC, gradientChroma(c.above.raw.l, c.above.color.h, 0.22), `${c.above.color.c.toFixed(3)}${c.above.clipped ? '↓' : ''}${dTag(c.entry.aboveDelta.c)}`);
+
+        card.querySelector('[data-reset-part="base"]').disabled = !c.baseTweaked;
+        card.querySelector('[data-reset-part="below"]').disabled = !c.belowTweaked;
+        card.querySelector('[data-reset-part="above"]').disabled = !c.aboveTweaked;
+
+        const crUi = contrastRatio(c.ui.lum, whiteLum).toFixed(2);
+        const crBase = contrastRatio(c.base.lum, whiteLum).toFixed(2);
+        const crBelow = contrastRatio(c.below.lum, whiteLum).toFixed(2);
+        const crAbove = contrastRatio(c.above.lum, whiteLum).toFixed(2);
+        card.querySelector('[data-field="readout"]').innerHTML = `
+          <span><strong>UI 800:</strong> ${c.ui.css} (${c.ui.hex}) · white ${crUi}:1</span>
+          <span><strong>Base:</strong> ${c.base.css} (${c.base.hex}) · white ${crBase}:1 · range ${c.baseDark.hex}→${c.baseLight.hex}</span>
+          <span><strong>Below:</strong> ${c.below.css} (${c.below.hex}) · white ${crBelow}:1</span>
+          <span><strong>Above:</strong> ${c.above.css} (${c.above.hex}) · white ${crAbove}:1</span>`;
+      }
+    }
+
+    updateAddColorPreview();
+
+    const sheet = SHEETS[state.sheetKey];
+    el.dirBelowBtn.setAttribute('aria-pressed', String(state.selectedDir === 'below'));
+    el.dirAboveBtn.setAttribute('aria-pressed', String(state.selectedDir === 'above'));
+    el.prevBaseBtn.disabled = computedList.length < 2;
+    el.nextBaseBtn.disabled = computedList.length < 2;
+    el.dirBelowBtn.disabled = !activeComputed;
+    el.dirAboveBtn.disabled = !activeComputed;
+
+    if (!activeComputed) {
+      el.previewPairTitle.textContent = 'No color selected';
+      el.activeSwatches.innerHTML = `<div class="swatch-readout" style="grid-column:1/-1"><div class="swatch-info"><b>Empty palette</b><code>Add a named base color or reset the study to preview stamps.</code></div></div>`;
+      el.activeContrasts.innerHTML = '';
+      el.pbStampArt.innerHTML = '<div class="pb-art-empty">No base color selected — add a color on the left to render stamps.</div>';
+      builtSheetKey = null;
+    } else {
+      const acc = activeComputed[state.selectedDir];
+      const pct = state.selectedDir === 'below' ? activeComputed.belowPct : activeComputed.abovePct;
+      el.previewPairTitle.textContent = `${activeComputed.entry.name} · ${state.selectedDir === 'below' ? 'Below' : 'Above'} (${fmtPct(pct)})`;
+      el.activeSwatches.innerHTML = `
+        <div class="swatch-readout">
+          <span class="swatch-block" style="background:linear-gradient(135deg,${activeComputed.baseLight.hex} 0%,${activeComputed.base.hex} 50%,${activeComputed.baseDark.hex} 100%)"></span>
+          <div class="swatch-info">
+            <b>Base · ${activeComputed.base.hex}</b>
+            <code>L ${activeComputed.baseDark.color.l.toFixed(2)}–${activeComputed.baseLight.color.l.toFixed(2)}</code>
+          </div>
+        </div>
+        <div class="swatch-readout">
+          <span class="swatch-block" style="background:${acc.css}"></span>
+          <div class="swatch-info">
+            <b>Acc · ${acc.hex}</b>
+            <code>L ${acc.color.l.toFixed(2)} C ${acc.color.c.toFixed(3)}</code>
+          </div>
+        </div>
+        <div class="swatch-readout">
+          <span class="swatch-block" style="background:${activeComputed.ui.css}"></span>
+          <div class="swatch-info">
+            <b>800 · ${activeComputed.ui.hex}</b>
+            <code>L ${activeComputed.ui.color.l.toFixed(2)} C ${activeComputed.ui.color.c.toFixed(3)}</code>
+          </div>
+        </div>`;
+
+      const crUiWhite = contrastRatio(activeComputed.ui.lum, whiteLum);
+      const crAccWhite = contrastRatio(acc.lum, whiteLum);
+      const crBaseWhite = contrastRatio(activeComputed.base.lum, whiteLum);
+      const crAccBase = contrastRatio(acc.lum, activeComputed.base.lum);
+      el.activeContrasts.innerHTML = `
+        <span class="pill-badge ${crUiWhite >= 4.5 ? 'pill-badge--ok' : 'pill-badge--warn'}" title="WCAG AA requires 4.5:1 on white">UI 800 / white ${crUiWhite.toFixed(1)}:1</span>
+        <span class="pill-badge">Acc / white ${crAccWhite.toFixed(1)}:1</span>
+        <span class="pill-badge">Base / white ${crBaseWhite.toFixed(1)}:1</span>
+        <span class="pill-badge">Acc / Base ${crAccBase.toFixed(2)}:1</span>
+        ${(activeComputed.base.clipped || acc.clipped || activeComputed.ui.clipped) ? '<span class="pill-badge pill-badge--clipped">sRGB fitted</span>' : ''}`;
+
+      sheet.artwork.layout.stamps.forEach((st, idx) => {
+        const cap = el.stampStrip.querySelector(`[data-strip-cap="${idx}"]`);
+        if (!cap) return;
+        const eff = stampAdjustedBase(activeComputed.base.color, st, state.applyTint, b.fitGamut);
+        const normH = clamp(st.tint.hue / 18, -1, 1);
+        const hPct = state.applyTint ? normH * b.baseHueSwingPct : 0;
+        cap.textContent = `L ${eff.l.toFixed(2)} · ${fmtPct(hPct)}`;
+      });
+
+      applyColorsToSVGContainer(el.pbStampArt, sheet.artwork, activeComputed.base.color, acc.color, state.applyTint, b.fitGamut);
+      applyColorsToSVGContainer(el.shelfGrid, sheet.artwork, activeComputed.base.color, acc.color, state.applyTint, b.fitGamut);
+      applyColorsToSVGContainer(el.stampStrip, sheet.artwork, activeComputed.base.color, acc.color, state.applyTint, b.fitGamut);
+    }
+
+    for (const c of computedList) {
+      const mCard = el.matrixGrid.querySelector(`[data-matrix-base="${CSS.escape(c.entry.id)}"]`);
+      if (!mCard) continue;
+      mCard.querySelector('[data-m-ui]').style.background = c.ui.css;
+      mCard.querySelector('[data-m-dot]').style.background = c.base.css;
+      mCard.querySelector('[data-m-name]').textContent = c.entry.name;
+      mCard.querySelector('[data-m-hue]').textContent = `${c.base.color.h.toFixed(1)}°`;
+
+      for (const dir of ['below', 'above']) {
+        const btn = mCard.querySelector(`button[data-select-dir="${dir}"]`);
+        btn.setAttribute('aria-pressed', String(c.entry.id === state.selectedBaseId && state.selectedDir === dir));
+        const artWrap = mCard.querySelector(`[data-m-art="${dir}"]`);
+        applyColorsToSVGContainer(artWrap, sheet.artwork, c.base.color, c[dir].color, state.applyTint, b.fitGamut);
+        const pct = dir === 'below' ? c.belowPct : c.abovePct;
+        mCard.querySelector(`[data-m-label="${dir}"]`).textContent = `${dir === 'below' ? 'Below' : 'Above'} ${fmtPct(pct)}`;
+        mCard.querySelector(`[data-m-hex="${dir}"]`).textContent = c[dir].hex;
+      }
+    }
+
+    renderExport(computedList);
+  }
+
+  function updateAddColorPreview() {
+    const h = Number(el.newHue.value);
+    const b = state.bulk;
+    el.valNewHue.textContent = `${h.toFixed(1)}°`;
+    el.newHue.style.setProperty('--track-bg', gradientHue(b.baseL, Math.max(b.baseC, 0.09)));
+    const ui = resolveSwatch({ l: b.uiL, c: b.uiC, h }, b.fitGamut);
+    const base = resolveSwatch({ l: clamp(b.baseL + warmLift(h, 0.11), 0.35, 0.94), c: b.baseC, h }, b.fitGamut);
+    const bh = normHue(h + pctToDeg(b.shiftBelowPct));
+    const ah = normHue(h + pctToDeg(b.shiftAbovePct));
+    const below = resolveSwatch({ l: clamp(b.accentL + warmLift(bh, 0.13), 0.28, 0.92), c: b.accentC, h: bh }, b.fitGamut);
+    const above = resolveSwatch({ l: clamp(b.accentL + warmLift(ah, 0.13), 0.28, 0.92), c: b.accentC, h: ah }, b.fitGamut);
+    el.newPreview.innerHTML = `
+      <span style="background:${ui.css};border-radius:4px" title="UI 800 ${ui.hex}"></span>
+      <span style="background:${below.css}" title="Below accent ${below.hex}"></span>
+      <span style="background:${base.css};width:20px;height:20px" title="Base mid ${base.hex}"></span>
+      <span style="background:${above.css}" title="Above accent ${above.hex}"></span>`;
+  }
+
+  function primeAddFormSuggestion() {
+    const { hue, name } = suggestNextHueAndName();
+    el.newHue.value = hue;
+    el.newName.value = '';
+    el.newName.placeholder = `e.g. ${name}`;
+    el.newName.dataset.suggested = name;
+    updateAddColorPreview();
+  }
+
+  /* ── 14. Event Wiring ── */
+  const onBulkInput = () => {
+    state.preset = null;
+    state.bulk.baseL = Number(el.bulkBaseL.value);
+    state.bulk.baseC = Number(el.bulkBaseC.value);
+    state.bulk.baseLSpread = Number(el.bulkBaseLSpread.value);
+    state.bulk.baseHueSwingPct = Number(el.bulkBaseSwing.value);
+    state.bulk.accentL = Number(el.bulkAccentL.value);
+    state.bulk.accentC = Number(el.bulkAccentC.value);
+    state.bulk.uiL = Number(el.bulkUiL.value);
+    state.bulk.uiC = Number(el.bulkUiC.value);
+    render();
+  };
+  el.bulkBaseL.addEventListener('input', onBulkInput);
+  el.bulkBaseC.addEventListener('input', onBulkInput);
+  el.bulkBaseLSpread.addEventListener('input', onBulkInput);
+  el.bulkBaseSwing.addEventListener('input', onBulkInput);
+  el.bulkAccentL.addEventListener('input', onBulkInput);
+  el.bulkAccentC.addEventListener('input', onBulkInput);
+  el.bulkUiL.addEventListener('input', onBulkInput);
+  el.bulkUiC.addEventListener('input', onBulkInput);
+
+  el.zeroVarianceBtn.addEventListener('click', () => {
+    state.preset = null;
+    state.bulk.shiftBelowPct = 0;
+    state.bulk.shiftAbovePct = 0;
+    render();
+    announce('Set accent hue variance to 0% (monochromatic print ink).');
+  });
+
+  el.bulkShiftBelow.addEventListener('input', () => {
+    state.preset = null;
+    const v = Number(el.bulkShiftBelow.value);
+    state.bulk.shiftBelowPct = v;
+    if (state.bulk.mirrorShift) state.bulk.shiftAbovePct = Math.abs(v);
+    render();
+  });
+  el.bulkShiftAbove.addEventListener('input', () => {
+    state.preset = null;
+    const v = Number(el.bulkShiftAbove.value);
+    state.bulk.shiftAbovePct = v;
+    if (state.bulk.mirrorShift) state.bulk.shiftBelowPct = -Math.abs(v);
+    render();
+  });
+  el.bulkMirror.addEventListener('change', () => {
+    state.bulk.mirrorShift = el.bulkMirror.checked;
+    if (state.bulk.mirrorShift) state.bulk.shiftAbovePct = Math.abs(state.bulk.shiftBelowPct);
+    render();
+  });
+  el.bulkWarmLift.addEventListener('change', () => {
+    state.preset = null;
+    state.bulk.warmLift = el.bulkWarmLift.checked;
+    render();
+    announce(state.bulk.warmLift ? 'Warm-hue lightness lift enabled (keeps yellow/orange golden instead of brown).' : 'Warm-hue lightness lift disabled (uniform L across all hues).');
+  });
+  el.bulkFitGamut.addEventListener('change', () => {
+    state.bulk.fitGamut = el.bulkFitGamut.checked;
+    render();
+    announce(state.bulk.fitGamut ? 'sRGB gamut fitting enabled.' : 'Showing raw wide-gamut OKLCH values.');
+  });
+
+  function applyPreset(key) {
+    const p = PRESETS[key];
+    if (!p) return;
+    state.preset = key;
+    state.bulk = { ...p.bulk };
+    state.bases = p.bases.map(makeEntry);
+    state.selectedBaseId = p.selectId;
+    state.selectedDir = p.selectDir;
+    state.expandedIds.clear();
+    listSignature = null;
+    matrixSignature = null;
+    primeAddFormSuggestion();
+    render();
+    announce(`Loaded preset: ${p.label}.`);
+  }
+
+  document.querySelectorAll('.btn--preset').forEach(btn => {
+    btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
+  });
+
+  el.clearTweaksBtn.addEventListener('click', () => {
+    for (const entry of state.bases) {
+      entry.baseDelta = { l: 0, c: 0 };
+      entry.belowDelta = { l: 0, c: 0, pct: 0 };
+      entry.aboveDelta = { l: 0, c: 0, pct: 0 };
+    }
+    render();
+    announce('Cleared all individual color tweaks back to bulk sliders.');
+  });
+
+  el.resetStudyBtn.addEventListener('click', () => {
+    state.sheetKey = 'costa-rica';
+    state.phoneWidth = 390;
+    state.applyTint = true;
+    state.activeTab = 'words';
+    state.exportMode = 'below';
+    el.sheetSelect.value = 'costa-rica';
+    el.widthSelect.value = '390';
+    el.toggleTint.checked = true;
+    el.pbReader.scrollTop = 0;
+    el.phone.classList.remove('pb-collapsed');
+    applyPreset('expanded');
+    announce('Study reset to Expanded (9) print-ink defaults.');
+  });
+
+  el.toggleAllTweaks.addEventListener('click', () => {
+    const allOpen = state.bases.length > 0 && state.bases.every(b => state.expandedIds.has(b.id));
+    if (allOpen) state.expandedIds.clear();
+    else state.bases.forEach(b => state.expandedIds.add(b.id));
+    render();
+  });
+
+  el.newHue.addEventListener('input', updateAddColorPreview);
+  el.addForm.addEventListener('submit', ev => {
+    ev.preventDefault();
+    const rawName = el.newName.value.trim() || el.newName.dataset.suggested || `Color ${state.bases.length + 1}`;
+    const hue = normHue(Number(el.newHue.value));
+    const baseSlug = slugify(rawName);
+    const id = state.bases.some(b => b.id === baseSlug) ? `${baseSlug}-${nextCustomId++}` : baseSlug;
+    state.preset = null;
+    state.bases.push(makeEntry({ id, name: rawName, h: hue }));
+    state.selectedBaseId = id;
+    listSignature = null;
+    matrixSignature = null;
+    primeAddFormSuggestion();
+    render();
+    announce(`Added base color "${rawName}" at ${hue.toFixed(1)}° and applied its ${state.selectedDir} pair to the preview.`);
+  });
+
+  el.colorList.addEventListener('click', ev => {
+    if (ev.target.closest('[data-restore-default]')) { applyPreset('expanded'); return; }
+
+    const pairBtn = ev.target.closest('[data-select-base][data-select-dir]');
+    if (pairBtn) {
+      state.selectedBaseId = pairBtn.dataset.selectBase;
+      state.selectedDir = pairBtn.dataset.selectDir;
+      render();
+      const entry = state.bases.find(b => b.id === state.selectedBaseId);
+      if (entry) announce(`Previewing ${entry.name} · ${state.selectedDir} pair.`);
+      return;
+    }
+
+    const tweakBtn = ev.target.closest('[data-toggle-tweak]');
+    if (tweakBtn) {
+      const id = tweakBtn.dataset.toggleTweak;
+      if (state.expandedIds.has(id)) state.expandedIds.delete(id);
+      else state.expandedIds.add(id);
+      render();
+      return;
+    }
+
+    const removeBtn = ev.target.closest('[data-remove-base]');
+    if (removeBtn) {
+      const id = removeBtn.dataset.removeBase;
+      const idx = state.bases.findIndex(b => b.id === id);
+      if (idx === -1) return;
+      const [removed] = state.bases.splice(idx, 1);
+      state.expandedIds.delete(id);
+      state.preset = null;
+      if (state.selectedBaseId === id) {
+        const next = state.bases[Math.min(idx, state.bases.length - 1)];
+        state.selectedBaseId = next ? next.id : null;
+      }
+      listSignature = null;
+      matrixSignature = null;
+      primeAddFormSuggestion();
+      render();
+      announce(`Removed "${removed.name}".`);
+      return;
+    }
+
+    const resetPart = ev.target.closest('[data-reset-part]');
+    if (resetPart) {
+      const entry = state.bases.find(b => b.id === resetPart.dataset.targetBase);
+      if (!entry) return;
+      const part = resetPart.dataset.resetPart;
+      if (part === 'base') entry.baseDelta = { l: 0, c: 0 };
+      if (part === 'below') entry.belowDelta = { l: 0, c: 0, pct: 0 };
+      if (part === 'above') entry.aboveDelta = { l: 0, c: 0, pct: 0 };
+      render();
+      announce(`Reset ${entry.name} ${part} tweaks to bulk values.`);
+    }
+  });
+
+  el.colorList.addEventListener('input', ev => {
+    const nameInp = ev.target.closest('[data-edit-name]');
+    if (nameInp) {
+      const entry = state.bases.find(b => b.id === nameInp.dataset.editName);
+      if (!entry) return;
+      entry.name = nameInp.value || 'Untitled';
+      render();
+      return;
+    }
+
+    const range = ev.target.closest('input[data-tweak]');
+    if (range) {
+      const entry = state.bases.find(b => b.id === range.dataset.targetBase);
+      if (!entry) return;
+      const v = Number(range.value);
+      const b = state.bulk;
+      state.preset = null;
+      state.selectedBaseId = entry.id;
+      const baseLift = warmLift(entry.h, 0.11);
+      const belowH = normHue(entry.h + pctToDeg(clamp(b.shiftBelowPct + entry.belowDelta.pct, -MAX_ACCENT_VARIANCE_PCT, MAX_ACCENT_VARIANCE_PCT)));
+      const aboveH = normHue(entry.h + pctToDeg(clamp(b.shiftAbovePct + entry.aboveDelta.pct, -MAX_ACCENT_VARIANCE_PCT, MAX_ACCENT_VARIANCE_PCT)));
+      switch (range.dataset.tweak) {
+        case 'base-h': entry.h = normHue(v); break;
+        case 'base-l': entry.baseDelta.l = v - (b.baseL + baseLift); break;
+        case 'base-c': entry.baseDelta.c = v - b.baseC; break;
+        case 'below-pct': state.selectedDir = 'below'; entry.belowDelta.pct = v - b.shiftBelowPct; break;
+        case 'below-l': state.selectedDir = 'below'; entry.belowDelta.l = v - (b.accentL + warmLift(belowH, 0.13)); break;
+        case 'below-c': state.selectedDir = 'below'; entry.belowDelta.c = v - b.accentC; break;
+        case 'above-pct': state.selectedDir = 'above'; entry.aboveDelta.pct = v - b.shiftAbovePct; break;
+        case 'above-l': state.selectedDir = 'above'; entry.aboveDelta.l = v - (b.accentL + warmLift(aboveH, 0.13)); break;
+        case 'above-c': state.selectedDir = 'above'; entry.aboveDelta.c = v - b.accentC; break;
+      }
+      render();
+    }
+  });
+
+  el.colorList.addEventListener('dblclick', ev => {
+    const range = ev.target.closest('input[data-tweak]');
+    if (!range) return;
+    const entry = state.bases.find(b => b.id === range.dataset.targetBase);
+    if (!entry) return;
+    switch (range.dataset.tweak) {
+      case 'base-l': entry.baseDelta.l = 0; break;
+      case 'base-c': entry.baseDelta.c = 0; break;
+      case 'below-pct': entry.belowDelta.pct = 0; break;
+      case 'below-l': entry.belowDelta.l = 0; break;
+      case 'below-c': entry.belowDelta.c = 0; break;
+      case 'above-pct': entry.aboveDelta.pct = 0; break;
+      case 'above-l': entry.aboveDelta.l = 0; break;
+      case 'above-c': entry.aboveDelta.c = 0; break;
+      default: return;
+    }
+    render();
+    announce(`Reset ${entry.name} ${range.dataset.tweak} to bulk default.`);
+  });
+
+  el.hueWheel.addEventListener('click', ev => {
+    const baseNode = ev.target.closest('[data-wheel-base]');
+    if (baseNode) { state.selectedBaseId = baseNode.dataset.wheelBase; render(); return; }
+    const dirNode = ev.target.closest('[data-wheel-dir]');
+    if (dirNode) { state.selectedDir = dirNode.dataset.wheelDir; render(); }
+  });
+  el.hueWheel.addEventListener('keydown', ev => {
+    if (ev.key !== 'Enter' && ev.key !== ' ') return;
+    ev.preventDefault();
+    ev.target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
+  el.hueStrip.addEventListener('click', ev => {
+    const btn = ev.target.closest('[data-select-base]');
+    if (!btn) return;
+    state.selectedBaseId = btn.dataset.selectBase;
+    render();
+  });
+
+  el.dirBelowBtn.addEventListener('click', () => { state.selectedDir = 'below'; render(); });
+  el.dirAboveBtn.addEventListener('click', () => { state.selectedDir = 'above'; render(); });
+  el.prevBaseBtn.addEventListener('click', () => {
+    if (state.bases.length < 2) return;
+    const idx = state.bases.findIndex(b => b.id === state.selectedBaseId);
+    state.selectedBaseId = state.bases[(idx - 1 + state.bases.length) % state.bases.length].id;
+    render();
+  });
+  el.nextBaseBtn.addEventListener('click', () => {
+    if (state.bases.length < 2) return;
+    const idx = state.bases.findIndex(b => b.id === state.selectedBaseId);
+    state.selectedBaseId = state.bases[(idx + 1) % state.bases.length].id;
+    render();
+  });
+
+  el.sheetSelect.addEventListener('change', () => {
+    state.sheetKey = el.sheetSelect.value;
+    el.pbReader.scrollTop = 0;
+    el.phone.classList.remove('pb-collapsed');
+    render();
+  });
+  el.widthSelect.addEventListener('change', () => { state.phoneWidth = Number(el.widthSelect.value); render(); });
+  el.toggleTint.addEventListener('change', () => { state.applyTint = el.toggleTint.checked; render(); });
+
+  el.pbReader.addEventListener('scroll', () => {
+    const y = el.pbReader.scrollTop;
+    if (!el.phone.classList.contains('pb-collapsed') && y > 150) el.phone.classList.add('pb-collapsed');
+    else if (el.phone.classList.contains('pb-collapsed') && y < 110) el.phone.classList.remove('pb-collapsed');
+  }, { passive: true });
+
+  el.pbTabs.addEventListener('click', ev => {
+    const tab = ev.target.closest('[data-tab]');
+    if (!tab) return;
+    state.activeTab = tab.dataset.tab;
+    renderPhoneCards();
+  });
+
+  el.pbPages.addEventListener('click', ev => {
+    const star = ev.target.closest('[data-star-key]');
+    if (!star) return;
+    const key = star.dataset.starKey;
+    if (state.starredKeys.has(key)) state.starredKeys.delete(key);
+    else state.starredKeys.add(key);
+    renderPhoneCards();
+  });
+
+  el.matrixGrid.addEventListener('click', ev => {
+    const btn = ev.target.closest('[data-select-base][data-select-dir]');
+    if (!btn) return;
+    state.selectedBaseId = btn.dataset.selectBase;
+    state.selectedDir = btn.dataset.selectDir;
+    render();
+    const entry = state.bases.find(b => b.id === state.selectedBaseId);
+    if (entry) announce(`Applied ${entry.name} · ${state.selectedDir} from comparison matrix.`);
+  });
+
+  document.querySelectorAll('[data-export-mode]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.exportMode = btn.dataset.exportMode;
+      renderExport(state.bases.map(computeEntry));
+    });
+  });
+
+  el.copyExportBtn.addEventListener('click', async () => {
+    const text = el.exportCode.textContent;
+    try {
+      await navigator.clipboard.writeText(text);
+      el.copyExportBtn.textContent = 'Copied ✓';
+      announce('Copied OKLCH palette snippet to clipboard.');
+      setTimeout(() => { el.copyExportBtn.textContent = 'Copy snippet'; }, 1500);
+    } catch {
+      const sel = window.getSelection();
+      const range = document.createRange();
+      range.selectNodeContents(el.exportCode);
+      sel.removeAllRanges();
+      sel.addRange(range);
+      announce('Selected palette snippet (clipboard API unavailable in this context).');
+    }
+  });
+
+  primeAddFormSuggestion();
+  render();
+})();
+</script>
+</body>
+</html>

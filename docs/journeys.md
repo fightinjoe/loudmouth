@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: Step-by-step web user journeys — guided creation, browsing and starring a phrasebook, and starred-card Review.
 sources: [web/app/src/panes/action-pane.ts, web/app/src/panes/content-pane.ts, web/app/src/components/creation-panel.ts, web/app/src/panes/nav-pane.ts, web/app/src/panes/details-pane.ts, web/app/src/components/review-panel.ts, web/app/src/js/phrasebook-tabs.ts]
-verified: 2026-12-10
+verified: 2026-12-11
 ---
 
 # User journeys

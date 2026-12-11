@@ -21,3 +21,44 @@
 [data-shell="background"] .shell-swipe-handle {
   display: none;
 }
+
+/* Unobtrusive PWA update banner — shown only when a waiting service worker is ready to reload. */
+.pwa-update-banner {
+  display: none;
+  position: fixed;
+  left: 50%;
+  bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  z-index: 10000;
+  transform: translateX(-50%);
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px 8px 16px;
+  border-radius: 999px;
+  background: var(--fg-body);
+  color: var(--bg-surface);
+  box-shadow: 0 8px 24px rgba(15, 24, 42, 0.28);
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+#pwa-update-banner[data-pwa-update="ready"] {
+  display: flex;
+}
+.pwa-update-reload {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--bg-surface);
+  color: var(--fg-body);
+  font-weight: 600;
+}
+.pwa-update-dismiss {
+  min-height: 36px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.78);
+  font-weight: 500;
+}

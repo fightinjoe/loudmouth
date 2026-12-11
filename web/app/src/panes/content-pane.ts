@@ -26,9 +26,11 @@ import {
 } from "../js/phrasebook-tabs";
 import { setAttrSafe, setListHTMLSafe } from "../js/uiState";
 import { cancel as cancelSpeech, speakAll, ttsText } from "../js/tts";
+import { getSessionState, saveSessionState, type ReadingSessionState, type SavedGroupState } from "../js/preferences";
 import { icon } from "../components/icon";
 import { registerCardActions } from "./content-pane-actions";
 import { wireContentGestures } from "./content-pane-gestures";
+import { createPhrasebookDetent } from "./phrasebook-detent";
 import { loadDeckData } from "./content-pane-load";
 import {
   defaultGroupState,
@@ -120,7 +122,15 @@ const transitions = {
     deckId: id,
     browse: null,
     ...(id !== slice.deckId
-      ? { deck: null, cards: [], groups: [], starPatch: null, groupStarPatch: null, tab: slice.tab === "starred" ? "words" : slice.tab }
+      ? {
+        deck: null,
+        cards: [],
+        groups: [],
+        starPatch: null,
+        groupStarPatch: null,
+        // Preserve a restored Starred tab on initial boot (when slice.deckId is still null).
+        tab: slice.deckId !== null && slice.tab === "starred" ? "words" : slice.tab,
+      }
       : {}),
   }),
 
@@ -287,23 +297,7 @@ export function setGroupState(group: HTMLElement, state: GroupState): void {
   if (title) label.setAttribute("aria-label", groupLabelAria(title, state));
 }
 
-/** Header switches from bubble to bar past COLLAPSE_AT and back below EXPAND_AT; the gap prevents flicker. */
-const COLLAPSE_AT = 150;
-const EXPAND_AT = 110;
-const PROGRESS_START_RATIO = 0.25;
-const PROGRESS_END_RATIO = 0.8;
-const PARALLAX_FACTOR = 0.5;
-const SNAP_RATIO = 0.45;
-const SNAP_IDLE_MS = 220;
-const TOUCH_FLICK_GRACE_MS = 250;
-const COLLAPSED_CLASS = "phrasebook--collapsed";
 const FLASH_CLASS = "card-flash";
-
-function prefersReducedMotion(): boolean {
-  return typeof window !== "undefined"
-    && typeof window.matchMedia === "function"
-    && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
 
 const contentPane = {
   namespace: "content" as const,
@@ -335,25 +329,62 @@ const contentPane = {
     let disposed = false;
     let ownerVersion = 0;
     const isCurrentOwner = (version: number): boolean => !disposed && version === ownerVersion;
-    let headerFrame = 0;
-    let touching = false;
-    let pointerDown = false;
-    let userScrollActive = false;
-    let lastTouchEndAt = 0;
-    let snapTimer: ReturnType<typeof setTimeout> | null = null;
+    let persistTimer: number | null = null;
+    let pendingRestore: ReadingSessionState | null = getSessionState()?.reading ?? null;
 
-    const clearSnapTimer = (): void => {
-      if (snapTimer !== null) {
-        clearTimeout(snapTimer);
-        snapTimer = null;
+    const clearPersistTimer = (): void => {
+      if (persistTimer !== null) {
+        window.clearTimeout(persistTimer);
+        persistTimer = null;
       }
     };
 
-    const cancelSnap = (): void => {
-      clearSnapTimer();
-      userScrollActive = false;
+    function isEdit(): boolean {
+      return ui.get("content").editMode;
+    }
+
+    const persistReadingState = (): void => {
+      clearPersistTimer();
+      if (disposed) return;
+      const slice = ui.get("content");
+      if (!slice.deck || slice.browse || !isStoredDeck(slice.deck)) return;
+      const reader = region("textbook-reader");
+      const activeTab = (reader?.dataset.activeTab as TabKey | undefined) ?? slice.tab;
+      const activePage = reader?.querySelector<HTMLElement>(`.book-page[data-tab="${activeTab}"]`);
+      const groupStates: Record<string, SavedGroupState> = {};
+      activePage?.querySelectorAll<HTMLElement>(".book-group[data-section-key]").forEach((group, index) => {
+        const key = group.dataset.sectionKey;
+        const state = group.dataset.groupState;
+        const def = defaultGroupState(index);
+        if (key && (state === "expanded" || state === "collapsed") && state !== def) {
+          groupStates[key] = state;
+        }
+      });
+      const collapsed = detent.isCollapsed();
+      const scrollTop = collapsed ? detent.getCardScrollTop() : 0;
+      saveSessionState({
+        reading: {
+          deckId: slice.deck.id,
+          tab: activeTab,
+          scrollTop,
+          ...(collapsed ? { headerCollapsed: true } : {}),
+          ...(Object.keys(groupStates).length > 0 ? { groupStates } : {}),
+        },
+      });
     };
 
+    const schedulePersistReading = (): void => {
+      clearPersistTimer();
+      if (disposed) return;
+      persistTimer = window.setTimeout(persistReadingState, 150);
+    };
+
+    const detent = createPhrasebookDetent({
+      meatEl,
+      isEdit,
+      onCardScroll: schedulePersistReading,
+      onStateSettled: persistReadingState,
+    });
     function visibleEntries(slice: ContentSlice): LibraryEntry[] {
       if (!slice.editMode || !slice.editOrder) return slice.cards;
       const byKey = new Map(slice.cards.map((entry) => [entry.key, entry]));
@@ -374,138 +405,6 @@ const contentPane = {
       if (!errorElement) return;
       errorElement.textContent = message ?? "";
       errorElement.hidden = message === null;
-    };
-
-    /** Scroll offset at which the category tabs, which follow the lead, pin under the collapsed bar. */
-    const tabsPinnedAt = (reader: HTMLElement): number => {
-      const tabs = region("deck-tabs");
-      const lead = reader.querySelector<HTMLElement>(".phrasebook-lead");
-      return tabs && lead ? Math.max(0, lead.offsetHeight - (parseFloat(getComputedStyle(tabs).top) || 0)) : 0;
-    };
-
-    /** Collapse span for parallax and header progress (falls back to lead minus titlebar when a view has no tabs). */
-    const headerMotionSpan = (reader: HTMLElement): number => {
-      const pinned = tabsPinnedAt(reader);
-      if (pinned > 0) return pinned;
-      const lead = reader.querySelector<HTMLElement>(".phrasebook-lead");
-      const titlebar = region("book-header");
-      return lead ? Math.max(0, lead.offsetHeight - (titlebar?.offsetHeight ?? 0)) : 0;
-    };
-
-    interface HeaderMotionCache {
-      reader: HTMLElement;
-      lead: HTMLElement | null;
-      art: HTMLElement | null;
-      bubbleWrap: HTMLElement | null;
-      minibar: HTMLElement | null;
-      leadHeight: number;
-      snapY: number;
-      reduced: boolean;
-      lastProgress: number;
-      lastParallaxY: number;
-    }
-
-    let headerCache: HeaderMotionCache | null = null;
-    const invalidateHeaderCache = (): void => {
-      headerCache = null;
-    };
-
-    const resolveHeaderCache = (): HeaderMotionCache | null => {
-      if (headerCache && headerCache.reader.isConnected) {
-        // Re-measure lazily if initial layout had not settled (e.g. deferred paint or test stubs).
-        if (headerCache.lead && headerCache.leadHeight === 0) {
-          headerCache.leadHeight = headerCache.lead.offsetHeight;
-          headerCache.snapY = headerMotionSpan(headerCache.reader);
-        }
-        return headerCache;
-      }
-      const reader = region("textbook-reader");
-      if (!reader) {
-        headerCache = null;
-        return null;
-      }
-      const lead = reader.querySelector<HTMLElement>(".phrasebook-lead");
-      headerCache = {
-        reader,
-        lead,
-        art: lead?.querySelector<HTMLElement>(".phrasebook-art") ?? null,
-        bubbleWrap: lead?.querySelector<HTMLElement>(".phrasebook-bubble-wrap") ?? null,
-        minibar: meatEl.querySelector<HTMLElement>(".phrasebook-minibar"),
-        leadHeight: lead?.offsetHeight ?? 0,
-        snapY: headerMotionSpan(reader),
-        reduced: prefersReducedMotion(),
-        lastProgress: -1,
-        lastParallaxY: -1,
-      };
-      return headerCache;
-    };
-
-    const updateHeaderMotion = (): void => {
-      const cache = resolveHeaderCache();
-      if (!cache) return;
-      const y = cache.reader.scrollTop;
-
-      const collapsed = meatEl.classList.contains(COLLAPSED_CLASS);
-      if (!collapsed && y > COLLAPSE_AT) meatEl.classList.add(COLLAPSED_CLASS);
-      else if (collapsed && y < EXPAND_AT) meatEl.classList.remove(COLLAPSED_CLASS);
-
-      // Write opacity directly on the two leaf elements (compositor-only) instead of setting a
-      // CSS custom property on meatEl, which would invalidate styles for every card in the book.
-      if (cache.snapY > 0) {
-        const start = cache.snapY * PROGRESS_START_RATIO;
-        const end = cache.snapY * PROGRESS_END_RATIO;
-        const rawProgress = end > start
-          ? Math.max(0, Math.min(1, (y - start) / (end - start)))
-          : (y > COLLAPSE_AT ? 1 : 0);
-        const progress = Math.round(rawProgress * 1000) / 1000;
-        if (progress !== cache.lastProgress) {
-          cache.lastProgress = progress;
-          if (cache.minibar) cache.minibar.style.opacity = String(progress);
-          if (cache.bubbleWrap) cache.bubbleWrap.style.opacity = String(Math.round((1 - progress) * 1000) / 1000);
-        }
-      } else if (cache.lastProgress !== -1) {
-        cache.lastProgress = -1;
-        if (cache.minibar) cache.minibar.style.opacity = "";
-        if (cache.bubbleWrap) cache.bubbleWrap.style.opacity = "";
-      }
-
-      if (cache.art) {
-        const offset = cache.reduced || cache.leadHeight <= 0
-          ? 0
-          : Math.round(Math.max(0, Math.min(y, cache.leadHeight)) * PARALLAX_FACTOR * 100) / 100;
-        if (offset !== cache.lastParallaxY) {
-          cache.lastParallaxY = offset;
-          cache.art.style.transform = offset > 0 ? `translate3d(0, ${offset}px, 0)` : "";
-        }
-      }
-    };
-
-    const snapHeaderIfNeeded = (): void => {
-      clearSnapTimer();
-      userScrollActive = false;
-      if (disposed || touching || pointerDown) return;
-      const cache = resolveHeaderCache();
-      if (!cache || cache.snapY <= 0) return;
-      const y = cache.reader.scrollTop;
-      if (y <= 1 || y >= cache.snapY - 1) return;
-      const target = y < cache.snapY * SNAP_RATIO ? 0 : cache.snapY;
-      lastTouchEndAt = 0;
-      if (typeof cache.reader.scrollTo === "function") {
-        cache.reader.scrollTo({ top: target, behavior: cache.reduced ? "auto" : "smooth" });
-      } else {
-        cache.reader.scrollTop = target;
-        updateHeaderMotion();
-      }
-    };
-
-    const scheduleSnap = (): void => {
-      clearSnapTimer();
-      if (disposed || touching || pointerDown || !userScrollActive) return;
-      const cache = resolveHeaderCache();
-      if (!cache || cache.snapY <= 0) return;
-      const y = cache.reader.scrollTop;
-      if (y <= 1 || y >= cache.snapY - 1) return;
-      snapTimer = setTimeout(snapHeaderIfNeeded, SNAP_IDLE_MS);
     };
 
     const patchStar = (patch: ContentStarPatch, entries: readonly LibraryEntry[]): void => {
@@ -587,7 +486,7 @@ const contentPane = {
           : ".card-speak";
       const focusedIndex = active && focusedPage
         ? [...focusedPage.querySelectorAll<HTMLElement>(focusedControl)].indexOf(active) : -1;
-      const top = reader.scrollTop;
+      const top = pages.scrollTop;
       const tabs = tabsFor(next);
       const options = {
         readingDisplay: deck.readingDisplay,
@@ -628,6 +527,15 @@ const contentPane = {
               const list = current.querySelector<HTMLElement>('[data-region="section-cards"]');
               const nextList = fresh.querySelector<HTMLElement>('[data-region="section-cards"]');
               if (list && nextList && list.innerHTML !== nextList.innerHTML) setListHTMLSafe(list, nextList.innerHTML);
+              const hasMore = fresh.hasAttribute("data-peek-more");
+              if (current.hasAttribute("data-peek-more") !== hasMore) current.toggleAttribute("data-peek-more", hasMore);
+              const currentMore = current.querySelector<HTMLButtonElement>(".book-group-more");
+              const freshMore = fresh.querySelector<HTMLButtonElement>(".book-group-more");
+              if (currentMore && freshMore) {
+                if (currentMore.textContent !== freshMore.textContent) currentMore.textContent = freshMore.textContent;
+                const nextAria = freshMore.getAttribute("aria-label") ?? "";
+                if (currentMore.getAttribute("aria-label") !== nextAria) currentMore.setAttribute("aria-label", nextAria);
+              }
               const currentStar = current.querySelector<HTMLButtonElement>(".book-group-star");
               const freshStar = fresh.querySelector<HTMLButtonElement>(".book-group-star");
               if (currentStar && freshStar && currentStar.dataset.selected !== freshStar.dataset.selected) {
@@ -646,7 +554,7 @@ const contentPane = {
       const count = starredTabCount(tabs.find((tab) => tab.key === "starred"));
       const status = region("starred-status");
       if (status) status.textContent = `${count} cards starred in this phrasebook.`;
-      reader.scrollTop = top;
+      pages.scrollTop = top;
 
       if (!active || active.isConnected) return;
       if (focusedTab) {
@@ -663,14 +571,10 @@ const contentPane = {
       target?.focus({ preventScroll: true });
     };
 
-    /** A new category starts at its top, without bringing the hero back once the tabs are pinned. */
+    /** A new category starts at its top without bringing the hero back once collapsed. */
     const tabMoved = (): void => {
-      cancelSnap();
-      const reader = region("textbook-reader");
-      if (!reader) return;
-      const pinned = tabsPinnedAt(reader);
-      if (reader.scrollTop > pinned) reader.scrollTop = pinned;
-      updateHeaderMotion();
+      const pages = region("deck-pages");
+      if (pages) pages.scrollTop = 0;
     };
 
     const unsubContent = ui.subscribe("content", (next, previous) => {
@@ -704,18 +608,38 @@ const contentPane = {
         if (reader) setAttrSafe(reader, "phrasebookColor", color);
       } else if (browseChanged || (deckChanged && !samePhrasebook)) {
         cancelSpeech();
-        cancelSnap();
-        lastTouchEndAt = 0;
-        const top = next.deckId === previous.deckId ? region("textbook-reader")?.scrollTop ?? 0 : 0;
+        const restore = !next.browse && next.deck && isStoredDeck(next.deck)
+          && pendingRestore && pendingRestore.deckId === next.deck.id
+          ? pendingRestore
+          : null;
+        if (next.deck && (!pendingRestore || pendingRestore.deckId !== next.deck.id)) {
+          pendingRestore = null;
+        }
+        const sameDeck = next.deckId === previous.deckId;
+        const previousCollapsed = sameDeck ? detent.isCollapsed() : false;
+        const previousCardTop = sameDeck ? detent.getCardScrollTop() : 0;
         meatEl.innerHTML = next.browse
           ? renderBrowseBody(next.browse)
           : renderDeckBody(next.deck, next.cards, next.groups, next.tab);
         setAttrSafe(meatEl, "phrasebookColor", next.deck && !next.browse ? phrasebookColor(next.deck) : null);
-        meatEl.classList.remove(COLLAPSED_CLASS);
-        invalidateHeaderCache();
+        detent.reset();
         const reader = region("textbook-reader");
-        if (reader) reader.scrollTop = top;
-        updateHeaderMotion();
+        if (restore && reader && restore.groupStates) {
+          const activeTab = (reader.dataset.activeTab as TabKey | undefined) ?? next.tab;
+          const activePage = reader.querySelector<HTMLElement>(`.book-page[data-tab="${activeTab}"]`);
+          activePage?.querySelectorAll<HTMLElement>(".book-group[data-section-key]").forEach((group) => {
+            const key = group.dataset.sectionKey;
+            const saved = key ? restore.groupStates?.[key] : undefined;
+            if (saved) setGroupState(group, saved);
+          });
+        }
+        if (restore) {
+          pendingRestore = null;
+          detent.restoreState(Boolean(restore.headerCollapsed), restore.scrollTop);
+        } else if (previousCollapsed || previousCardTop > 0) {
+          detent.restoreState(previousCollapsed, previousCardTop);
+        }
+        if (!restore && !next.browse && next.deck && isStoredDeck(next.deck)) persistReadingState();
       } else if (!next.browse
         && cardsChanged
         && next.starPatch
@@ -739,7 +663,10 @@ const contentPane = {
           });
         }
       }
-      if (!next.browse && tabChanged) tabMoved();
+      if (!next.browse && tabChanged) {
+        tabMoved();
+        persistReadingState();
+      }
 
       if (cardsChanged || deckChanged || browseChanged) {
         const reviewButton = meatEl.querySelector<HTMLButtonElement>('[data-action="content/review"]');
@@ -767,62 +694,12 @@ const contentPane = {
       });
     });
 
-    // Scroll does not bubble: capturing listeners watch the reader for parallax, header progress, and release snap.
     const listeners = new AbortController();
-    const isInReader = (target: EventTarget | null): boolean =>
-      target instanceof Element && target.closest('[data-region="textbook-reader"]') !== null;
 
-    meatEl.addEventListener("touchstart", (event) => {
-      if (!isInReader(event.target)) return;
-      touching = true;
-      clearSnapTimer();
-    }, { capture: true, passive: true, signal: listeners.signal });
-
-    const endTouch = (): void => {
-      if (!touching) return;
-      touching = false;
-      lastTouchEndAt = Date.now();
-      if (userScrollActive) scheduleSnap();
-    };
-    window.addEventListener("touchend", endTouch, { passive: true, signal: listeners.signal });
-    window.addEventListener("touchcancel", endTouch, { passive: true, signal: listeners.signal });
-
-    meatEl.addEventListener("pointerdown", (event) => {
-      if (event.pointerType === "touch" || !isInReader(event.target)) return;
-      pointerDown = true;
-      clearSnapTimer();
-    }, { capture: true, passive: true, signal: listeners.signal });
-
-    const endPointer = (): void => {
-      if (!pointerDown) return;
-      pointerDown = false;
-      if (userScrollActive) scheduleSnap();
-    };
-    window.addEventListener("pointerup", endPointer, { passive: true, signal: listeners.signal });
-    window.addEventListener("pointercancel", endPointer, { passive: true, signal: listeners.signal });
-
-    meatEl.addEventListener("wheel", (event) => {
-      if (!isInReader(event.target)) return;
-      userScrollActive = true;
-      scheduleSnap();
-    }, { capture: true, passive: true, signal: listeners.signal });
-
-    window.addEventListener("resize", invalidateHeaderCache, { passive: true, signal: listeners.signal });
-
-    meatEl.addEventListener("scroll", (event) => {
-      if (!(event.target instanceof HTMLElement) || event.target.dataset.region !== "textbook-reader") return;
-      if (touching || pointerDown || (lastTouchEndAt > 0 && Date.now() - lastTouchEndAt < TOUCH_FLICK_GRACE_MS)) {
-        userScrollActive = true;
-      }
-      if (userScrollActive && !touching && !pointerDown) scheduleSnap();
-      if (!headerFrame) headerFrame = requestAnimationFrame(() => { headerFrame = 0; updateHeaderMotion(); });
-    }, { capture: true, passive: true, signal: listeners.signal });
-
-    meatEl.addEventListener("scrollend", (event) => {
-      if (!(event.target instanceof HTMLElement) || event.target.dataset.region !== "textbook-reader") return;
-      if (userScrollActive && !touching && !pointerDown) snapHeaderIfNeeded();
-    }, { capture: true, passive: true, signal: listeners.signal });
-
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "hidden") persistReadingState();
+    }, { signal: listeners.signal });
+    window.addEventListener("pagehide", persistReadingState, { signal: listeners.signal });
     rootEl.addEventListener("keydown", (event) => {
       const target = event.target instanceof HTMLElement ? event.target : null;
       if (!target?.matches('.book-tab[role="tab"]') || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -837,9 +714,6 @@ const contentPane = {
       region("deck-tabs")?.querySelector<HTMLElement>(`[role="tab"][data-tab="${tab}"]`)?.focus();
     }, { signal: listeners.signal });
 
-    function isEdit(): boolean {
-      return ui.get("content").editMode;
-    }
     const gestures = wireContentGestures({
       rootEl,
       handleEl,
@@ -864,14 +738,26 @@ const contentPane = {
     // Collapse is transient reading state: it lives on the group, not in the slice.
     delegate.register("content/toggle-section", (_event, element) => {
       const group = element.closest<HTMLElement>(".book-group");
-      if (group) setGroupState(group, nextGroupState(group.dataset.groupState));
+      if (group) {
+        setGroupState(group, nextGroupState(group.dataset.groupState));
+        persistReadingState();
+      }
     });
 
     delegate.register("content/expand-section", (_event, element) => {
       const group = element.closest<HTMLElement>(".book-group");
-      if (group?.dataset.groupState === "peek") setGroupState(group, "expanded");
+      if (group?.dataset.groupState === "peek") {
+        const wasFocused = document.activeElement === element;
+        setGroupState(group, "expanded");
+        persistReadingState();
+        if (wasFocused) {
+          const nextFocus = group.querySelector<HTMLElement>(
+            "[data-peek-overflow] button.card-term, [data-peek-overflow] .card-speak",
+          ) ?? group.querySelector<HTMLElement>(".book-group-label");
+          nextFocus?.focus({ preventScroll: true });
+        }
+      }
     });
-
     // Exchanges play the first option of each turn; conversations play each line in order.
     delegate.register("content/speak-section", (_event, element) => {
       const slice = ui.get("content");
@@ -891,15 +777,16 @@ const contentPane = {
       if (!entry) return;
       ui.transition("content/set-tab", { tab: entryTab(entry) });
       const reader = region("textbook-reader");
+      const pages = region("deck-pages");
       const row = reader?.querySelector<HTMLElement>(`.book-page[data-tab="${entryTab(entry)}"] .card-row-wrapper[data-entry-key="${CSS.escape(entry.key)}"]`);
-      if (!reader || !row) return;
+      if (!reader || !pages || !row) return;
       const group = row.closest<HTMLElement>(".book-group");
       if (group && group.dataset.groupState !== "expanded") setGroupState(group, "expanded");
+      detent.collapseInstant();
       const heading = group?.querySelector<HTMLElement>(".book-group-heading");
-      const pinned = (region("deck-tabs")?.getBoundingClientRect().bottom ?? 0) + (heading?.offsetHeight ?? 0);
-      cancelSnap();
-      reader.scrollTop += row.getBoundingClientRect().top - pinned - 8;
-      updateHeaderMotion();
+      const targetTop = pages.getBoundingClientRect().top + (heading?.offsetHeight ?? 0) + 8;
+      pages.scrollTop += row.getBoundingClientRect().top - targetTop;
+      persistReadingState();
       row.classList.remove(FLASH_CLASS);
       void row.offsetWidth;
       row.classList.add(FLASH_CLASS);
@@ -1004,9 +891,9 @@ const contentPane = {
       unsubLoad();
       unregisterCardActions();
       gestures.dispose();
+      detent.dispose();
       listeners.abort();
-      cancelSnap();
-      cancelAnimationFrame(headerFrame);
+      clearPersistTimer();
       handleEl.removeAttribute("data-reading");
       for (const action of registeredActions) delegate.unregister(action);
     };
