@@ -14,6 +14,7 @@ func breakdownRequestValue(_ value: JSONValue) throws -> BreakdownRequest {
         throw SchemaError(path: "request.schemaVersion", message: "must be \(schemaVersion)")
     }
     let source = try phraseSourceValue(request["source"], "request.source")
+    try assertMeaningful(source.snapshot.text, "request.source.snapshot.text")
     guard request["context"] != nil else { return BreakdownRequest(source: source) }
     let context = try objectValue(request["context"], "request.context")
     try assertExactFields(context, ["generation", "groupTitle", "speaker"], "request.context")
@@ -66,6 +67,39 @@ private func meaningfulBounds(_ units: [UInt16], _ start: Int, _ end: Int) -> (s
     return (start + leading, end - trailing)
 }
 
+private func breakdownGrammarValue(_ value: JSONValue?, _ prefix: String) throws -> BreakdownGrammar {
+    let grammar = try objectValue(value, prefix)
+    try assertExactFields(grammar, ["name", "note"], prefix)
+    let name = try requiredString(grammar["name"], "\(prefix).name", maxGrammarName)
+    let note = try requiredString(grammar["note"], "\(prefix).note", maxGrammarNote)
+    return BreakdownGrammar(name: name, note: note)
+}
+
+private func breakdownExamplesValue(_ value: JSONValue?, _ lang: Lang, _ prefix: String) throws -> [BreakdownExample] {
+    guard let entries = arrayValue(value), (1...maxExamplesPerChunk).contains(entries.count) else {
+        throw SchemaError(path: prefix, message: "must contain 1 to \(maxExamplesPerChunk) items when present")
+    }
+    var seenTexts = Set<[UInt16]>()
+    return try entries.enumerated().map { index, entry in
+        let examplePrefix = "\(prefix)[\(index)]"
+        let example = try objectValue(entry, examplePrefix)
+        try assertExactFields(example, ["text", "translation", "reading", "romanization"], examplePrefix)
+        let form = try formFields(example, examplePrefix, maxExampleText)
+        let translation = try requiredString(example["translation"], "\(examplePrefix).translation", maxExampleTranslation)
+        let requiresReading = lang == .ja || lang == .zh
+        if (example["reading"] != nil) != requiresReading {
+            throw SchemaError(path: "\(examplePrefix).reading", message: "is required for ja and zh and not allowed otherwise")
+        }
+        if requiresReading, let reading = form.reading {
+            try assertHanAnnotated(reading, "\(examplePrefix).reading", label: "example")
+        }
+        if !seenTexts.insert(Array(form.text.utf16)).inserted {
+            throw SchemaError(path: "\(examplePrefix).text", message: "duplicates an earlier example")
+        }
+        return BreakdownExample(text: form.text, translation: translation, reading: form.reading, romanization: form.romanization)
+    }
+}
+
 public func validateBreakdownResponse(_ v: JSONValue, request: BreakdownRequest) throws -> BreakdownResponse {
     try breakdownResponseValue(v, validateBreakdownRequest(request))
 }
@@ -81,14 +115,20 @@ func breakdownResponseValue(_ value: JSONValue, _ request: BreakdownRequest) thr
     }
 
     let sourceUnits = Array(request.source.snapshot.text.utf16)
+    let lang = request.source.snapshot.lang
     var cursor = 0
     var missingSourceCandidates = Set<String>()
+    var readingMismatches = Set<String>()
     var chunks: [BreakdownChunk] = []
     chunks.reserveCapacity(chunkValues.count)
     for (chunkIndex, chunkValue) in chunkValues.enumerated() {
         let prefix = "response.chunks[\(chunkIndex)]"
         let chunk = try objectValue(chunkValue, prefix)
-        try assertExactFields(chunk, ["start", "end", "text", "gloss", "role", "explanation", "words", "target"], prefix)
+        try assertExactFields(
+            chunk,
+            ["start", "end", "text", "gloss", "role", "explanation", "words", "target", "grammar", "examples"],
+            prefix
+        )
         let start = try nonnegativeInteger(chunk["start"], "\(prefix).start")
         let end = try nonnegativeInteger(chunk["end"], "\(prefix).end")
         if start < cursor || end <= start || end > sourceUnits.count {
@@ -126,6 +166,9 @@ func breakdownResponseValue(_ value: JSONValue, _ request: BreakdownRequest) thr
                 throw SchemaError(path: "\(wordPrefix).card.translation", message: "must be at most \(maxGloss) UTF-16 code units")
             }
             try assertGeneratedWordReading(candidate.card, "\(wordPrefix).card")
+            if !readingSyllableMismatches(lang: lang, reading: candidate.card.reading).isEmpty {
+                readingMismatches.insert("\(chunkIndex):word:\(wordIndex)")
+            }
             if let sources = candidate.sources {
                 for (sourceIndex, source) in sources.enumerated() {
                     let sourcePrefix = "\(wordPrefix).sources[\(sourceIndex)]"
@@ -184,9 +227,22 @@ func breakdownResponseValue(_ value: JSONValue, _ request: BreakdownRequest) thr
             }
             breakdownTarget = .chunk(card: card)
         }
+        let grammar = chunk["grammar"] == nil ? nil : try breakdownGrammarValue(chunk["grammar"], "\(prefix).grammar")
+        let examples: [BreakdownExample]?
+        if chunk["examples"] != nil {
+            let parsedExamples = try breakdownExamplesValue(chunk["examples"], lang, "\(prefix).examples")
+            for (exampleIndex, example) in parsedExamples.enumerated() {
+                if !readingSyllableMismatches(lang: lang, reading: example.reading).isEmpty {
+                    readingMismatches.insert("\(chunkIndex):example:\(exampleIndex)")
+                }
+            }
+            examples = parsedExamples
+        } else {
+            examples = nil
+        }
         chunks.append(BreakdownChunk(
             start: start, end: end, text: text, gloss: gloss, role: role, explanation: explanation,
-            words: words, target: breakdownTarget
+            words: words, target: breakdownTarget, grammar: grammar, examples: examples
         ))
     }
     try assertIgnorableGap(sourceUnits, cursor, sourceUnits.count, "response.chunks")
@@ -198,17 +254,31 @@ func breakdownResponseValue(_ value: JSONValue, _ request: BreakdownRequest) thr
     for (flagIndex, flagValue) in flagValues.enumerated() {
         let prefix = "response.flags[\(flagIndex)]"
         let flag = try objectValue(flagValue, prefix)
-        try assertExactFields(flag, ["code", "chunkIndex", "wordIndex", "reason"], prefix)
-        guard case let .string(code)? = flag["code"], sameText(code, "word-source-missing") else {
-            throw SchemaError(path: "\(prefix).code", message: "must be \"word-source-missing\"")
+        let code = try enumValue(flag["code"], ["word-source-missing", "reading-mismatch"], "\(prefix).code")
+        if code == "reading-mismatch" {
+            let field = flag["exampleIndex"] != nil ? "exampleIndex" : "wordIndex"
+            try assertExactFields(flag, ["code", "chunkIndex", field], prefix)
+            let chunkIndex = try nonnegativeInteger(flag["chunkIndex"], "\(prefix).chunkIndex")
+            let itemIndex = try nonnegativeInteger(flag[field], "\(prefix).\(field)")
+            let identity = "\(chunkIndex):\(field == "wordIndex" ? "word" : "example"):\(itemIndex)"
+            if readingMismatches.remove(identity) == nil {
+                throw SchemaError(path: prefix, message: "must reference a Word or example whose reading misses or adds syllables, once")
+            }
+            if field == "wordIndex" {
+                flags.append(.readingMismatchWord(chunkIndex: chunkIndex, wordIndex: itemIndex))
+            } else {
+                flags.append(.readingMismatchExample(chunkIndex: chunkIndex, exampleIndex: itemIndex))
+            }
+            continue
         }
+        try assertExactFields(flag, ["code", "chunkIndex", "wordIndex", "reason"], prefix)
         let chunkIndex = try nonnegativeInteger(flag["chunkIndex"], "\(prefix).chunkIndex")
         let wordIndex = try nonnegativeInteger(flag["wordIndex"], "\(prefix).wordIndex")
         let reason = BreakdownFlag.Reason(rawValue: try enumValue(flag["reason"], ["omitted", "unresolved"], "\(prefix).reason"))!
         if missingSourceCandidates.remove("\(chunkIndex):\(wordIndex)") == nil {
             throw SchemaError(path: prefix, message: "must reference a Word without source evidence exactly once")
         }
-        flags.append(BreakdownFlag(chunkIndex: chunkIndex, wordIndex: wordIndex, reason: reason))
+        flags.append(.wordSourceMissing(chunkIndex: chunkIndex, wordIndex: wordIndex, reason: reason))
     }
     if !missingSourceCandidates.isEmpty {
         throw SchemaError(path: "response.flags", message: "must identify every Word without source evidence")

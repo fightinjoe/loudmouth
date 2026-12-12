@@ -10,6 +10,7 @@ struct DeckSettingsView: View {
     @State private var renameDraft = ""
     @State private var isRenaming = false
     @State private var isConfirmingDelete = false
+    @State private var showPrivacyNotice = false
     @State private var failure: String?
 
     var body: some View {
@@ -38,9 +39,6 @@ struct DeckSettingsView: View {
                 }
                 .foregroundStyle(Theme.textBody)
 
-                Picker("Card template", selection: binding(deck.mode, DeckUpdate.mode)) {
-                    ForEach(DeckMode.allCases, id: \.self) { Text(Self.modeLabel($0)).tag($0) }
-                }
                 Picker("Card order", selection: binding(deck.order, DeckUpdate.order)) {
                     ForEach(DeckOrder.allCases, id: \.self) { Text(Self.orderLabel($0)).tag($0) }
                 }
@@ -48,7 +46,18 @@ struct DeckSettingsView: View {
                     ForEach(ReadingDisplay.allCases, id: \.self) { Text(Self.readingLabel($0)).tag($0) }
                 }
 
+                Button("Reorder cards") {
+                    router.enterReorderMode()
+                }
+                .foregroundStyle(router.activeTab == .starred ? Theme.fgCaption : Theme.textBody)
+                .disabled(router.activeTab == .starred)
+
                 Button("Export JSON") { router.present(.jsonExport(deckId: deckId)) }
+                    .foregroundStyle(Theme.textBody)
+            }
+
+            Section("About") {
+                Button("Privacy notice") { showPrivacyNotice = true }
                     .foregroundStyle(Theme.textBody)
             }
 
@@ -59,6 +68,9 @@ struct DeckSettingsView: View {
         }
         .pickerStyle(.menu)
         .tint(Theme.accent)
+        .sheet(isPresented: $showPrivacyNotice) {
+            PrivacyNoticeView()
+        }
         .alert("Rename phrasebook", isPresented: $isRenaming) {
             TextField("Name", text: $renameDraft)
             Button("Cancel", role: .cancel) {}
@@ -75,7 +87,6 @@ struct DeckSettingsView: View {
         }
     }
 
-    /// A picker binding that persists the choice; the graph refresh moves the selection.
     private func binding<Value: Hashable>(_ current: Value, _ update: @escaping (Value) -> DeckUpdate) -> Binding<Value> {
         Binding {
             current
@@ -110,15 +121,6 @@ struct DeckSettingsView: View {
         }
     }
 
-    // Labels from web `MODE_LABELS`, `ORDER_LABELS`, `READING_DISPLAY_LABELS`.
-    private static func modeLabel(_ mode: DeckMode) -> String {
-        switch mode {
-        case .study: "Study"
-        case .review: "Review"
-        case .reverse: "Reverse"
-        }
-    }
-
     private static func orderLabel(_ order: DeckOrder) -> String {
         switch order {
         case .standard: "Default"
@@ -132,5 +134,59 @@ struct DeckSettingsView: View {
         case .reading: "Native"
         case .romanization: "Romanized"
         }
+    }
+}
+
+/// Native in-app privacy notice sheet mirroring `web/app/public/privacy.html`.
+private struct PrivacyNoticeView: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("HatchPhrase privacy notice")
+                        .font(Theme.headingFont(size: 26, weight: .semibold))
+                        .foregroundStyle(Theme.textBody)
+                    Text("Last updated: 1 December 2026.")
+                        .font(PhrasebookStyle.body(14))
+                        .foregroundStyle(Theme.fgCaption)
+                    Text("Questions: help@hatchphrase.app.")
+                        .font(PhrasebookStyle.body(16))
+
+                    section("The short version")
+                    Text("Your phrasebooks are saved on your device. To make them, the app sends what you enter in the app to our server and to third-party AI services, which generate the phrasebook off your device. Generation uses only data and interactions from within the app. No other data is processed or shared off your device. If you lose the device or remove the app, your phrasebooks are lost too.")
+                        .font(PhrasebookStyle.body(16))
+
+                    section("Stopping misuse")
+                    Text("Making phrasebooks costs money, so we limit how much each person can make. The first time you make a phrasebook, the app creates an anonymous ID on your device. There is no account, name or email. Apple App Attest confirms that requests come from the app on a genuine device. We keep usage counts linked to a scrambled form of the anonymous ID, and delete them within about two months.")
+                        .font(PhrasebookStyle.body(16))
+
+                    section("Your choices")
+                    Text("You can read and review your phrasebooks without sending anything. To delete your phrasebooks and the anonymous ID, remove the app from your device. For anything else, write to help@hatchphrase.app.")
+                        .font(PhrasebookStyle.body(16))
+
+                    section("Changes")
+                    Text("If this notice changes, the date at the top changes.")
+                        .font(PhrasebookStyle.body(16))
+                }
+                .foregroundStyle(Theme.textBody)
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .background(Theme.textbookPaper.ignoresSafeArea())
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { dismiss() }
+                }
+            }
+        }
+        .tint(Theme.accent)
+    }
+
+    private func section(_ title: String) -> some View {
+        Text(title)
+            .font(PhrasebookStyle.body(18, weight: .semibold))
+            .padding(.top, 10)
     }
 }

@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: "POST /phrase-breakdown contract: exact-source contextual chunks, dictionary Words and Word/Chunk save targets."
 sources: [api/src/phrase-breakdown/index.js, api/src/phrase-breakdown/prompt.js, api/src/phrase-breakdown/prompt.txt, api/src/schema/index.ts, api/src/reading.js, api/src/protection/body.js]
-verified: 2026-12-11
+verified: 2026-12-12
 ---
 
 # POST /phrase-breakdown
@@ -165,8 +165,8 @@ These IDs name logical checkpoints, not an additional log emitted for every row.
 - The request body limit is the API's 64 KiB maximum (`BODY_LIMITS` in `api/src/protection/body.js`), but the field checks do not bound the total size: reading annotations and the `ref` IDs have no length limit. A field-valid request can therefore be refused with 413; for example, a 2,000-unit Japanese snapshot with one reading token per character is about 73 KB. Real cards are far smaller.
 - Successful usage `failureLevel` is currently derived from whether `flags` (including `reading-mismatch`) is nonempty or any grammar or example was dropped; it does not individually report every pronunciation normalization or safe equivalence fallback. Such shaping must not be described as an emitted warning when none is recorded.
 - The prompt (`api/src/phrase-breakdown/prompt.txt`) asks for a grammar note only when a chunk shows a reusable pattern and for 1–2 examples only on chunks worth reusing, so many chunks have neither. Example readings are checked for alignment with the example text, not for correctness: a wrong but aligned reading reaches the learner ([evaluation](../evals/results/2026-12-05-breakdown-grammar-examples.md)).
-- A client whose validator predates `reading-mismatch` rejects a response that carries it, as for the extras below: web builds before 2026-12-10 and the iOS Core validator.
-- Clients whose validator predates `grammar` and `examples` reject any chunk carrying them, so their breakdowns fail with an invalid-response error: web builds before 2026-12-05 (see [API deployment](deployment.md#production) for what each environment runs; an open tab or installed app keeps old code until it updates) and the iOS Core validator ([iOS architecture](../ios/architecture.md#source-layout)). `schemaVersion` stays 2 and the extras are not opt-in. The owner accepted this on 2026-12-05 because neither client is live.
+- A client whose validator predates `reading-mismatch` rejects a response that carries it, as for the extras below (web builds before 2026-12-10 and iOS builds before 2026-12-12).
+- Clients whose validator predates `grammar` and `examples` reject any chunk carrying them, so their breakdowns fail with an invalid-response error (web builds before 2026-12-05 and iOS builds before 2026-12-12; see [API deployment](deployment.md#production) for what each environment runs). `schemaVersion` stays 2 and the extras are not opt-in. The owner accepted this on 2026-12-05 because neither client is live.
 
 ## Implementation references
 

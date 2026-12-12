@@ -52,6 +52,8 @@ const runners = {
   validatePhrasebookGroup: (c, ids) => { groupIdentities(schema.validatePhrasebookGroup(c.input, c.path), ids); },
   validatePhrasebookResponse: (c, ids) => { for (const group of schema.validatePhrasebookResponse(c.input).groups) groupIdentities(group, ids); },
   validateContextResult: (c) => { schema.validateContextResult(c.input); },
+  validateTopicsRequest: (c) => { schema.validateTopicsRequest(c.input); },
+  validateTopicsResponse: (c) => { schema.validateTopicsResponse(c.input); },
   validateStampSubjects: (c) => { schema.validateStampSubjects(c.input, c.path); },
   validateContextArtwork: (c) => { schema.validateContextArtwork(c.input, c.path); },
   validatePhrasebookImageRequest: (c) => { schema.validatePhrasebookImageRequest(c.input); },
@@ -339,6 +341,7 @@ const mutations = [
   ['mixed languages', (value) => { value.groups[0].exampleConversation[1].card.lang = 'es'; }],
   ['latin romanization', (value) => { value.groups[0].exampleConversation[0].card.romanization = 'Niku mo sakana mo tabemasen.'; }],
   ['accented romanization', (value) => { value.groups[0].exampleConversation[0].card.romanization = 'Nikú mo sakana-mo, tabemasen!'; }],
+  ['currency and math romanization', (value) => { value.groups[0].exampleConversation[0].card.romanization = '¥500 + 20° × 2'; }],
   ['combining romanization', (value) => { value.groups[0].exampleConversation[0].card.romanization = 'Niku\u0304 1'; }],
   ['kana romanization', (value) => { value.groups[0].exampleConversation[0].card.romanization = 'にくもさかなも'; }],
   ['digits-only romanization', (value) => { value.groups[0].exampleConversation[0].card.romanization = '123'; }],
@@ -462,7 +465,48 @@ variant('all sections missing', (value) => {
   group.thingsToSay = []; group.exampleConversation = []; group.words = [];
   value.flags = ['thingsToSay', 'likelyExchanges', 'exampleConversation', 'words'].map((section) => ({ code: 'section-missing', groupIndex: 0, section }));
 }, repaired);
-valid('phrasebook/all sections missing');
+variant('three sections missing with thingsToSay kept', (value) => {
+  const group = value.groups[0];
+  group.exampleConversation = []; group.words = [];
+  value.flags = ['likelyExchanges', 'exampleConversation', 'words'].map((section) => ({ code: 'section-missing', groupIndex: 0, section }));
+}, repaired);
+valid('phrasebook/three sections missing with thingsToSay kept');
+
+// Chinese reading-mismatch flags across all four sections
+const zhGood = { lang: 'zh', text: '很高兴', translation: 'very happy', reading: [['很高兴', 'hěn gāoxìng']] };
+const zhBad = { lang: 'zh', text: '很高兴', translation: 'very happy', reading: [['很高兴', 'hěn gāo']] };
+const zhErhua = { lang: 'zh', text: '一点儿', translation: 'a little', reading: [['一点儿', 'yīdiǎnr']] };
+const zhPhrase = (index, snap) => ({ id: uuid(index), card: { type: 'phrase', ...snap } });
+const zhResponse = {
+  schemaVersion: 4, title: 'Chinese', usage,
+  flags: [
+    { code: 'reading-mismatch', groupIndex: 0, section: 'thingsToSay', index: 1 },
+    { code: 'reading-mismatch', groupIndex: 0, section: 'likelyExchanges', exchangeIndex: 0, lineIndex: 0, responseIndex: 1 },
+    { code: 'reading-mismatch', groupIndex: 0, section: 'words', wordIndex: 1 },
+    { code: 'reading-mismatch', groupIndex: 0, section: 'exampleConversation', lineIndex: 1 },
+  ],
+  groups: [{
+    id: uuid(201), title: 'Greetings',
+    thingsToSay: [zhPhrase(202, zhErhua), zhPhrase(203, zhBad)],
+    likelyExchanges: [{ id: uuid(204), title: 'Chat', lines: [
+      { speaker: 'partner', responses: [zhPhrase(205, zhGood), zhPhrase(206, zhBad)] },
+      { speaker: 'you', responses: [zhPhrase(207, zhGood)] },
+    ] }],
+    exampleConversation: [{ ...zhPhrase(208, zhGood), speaker: 'you' }, { ...zhPhrase(209, zhBad), speaker: 'partner' }],
+    words: [{ id: uuid(210), title: 'Feelings', items: [
+      { card: { type: 'word', ...zhGood, partOfSpeech: 'adjective', senseKey: 'very-happy' } },
+      { card: { type: 'word', ...zhBad, partOfSpeech: 'adjective', senseKey: 'happy-bad' } },
+    ] }],
+  }],
+};
+add('validatePhrasebookResponse', 'phrasebook/zh reading mismatch flags', zhResponse);
+valid('phrasebook/zh reading mismatch flags');
+variant('zh reading mismatch omitted ok', (value) => { value.flags = []; }, zhResponse);
+valid('phrasebook/zh reading mismatch omitted ok');
+variant('zh reading mismatch duplicate', (value) => { value.flags.push(value.flags[0]); }, zhResponse);
+variant('zh reading mismatch on valid reading', (value) => { value.flags = [{ code: 'reading-mismatch', groupIndex: 0, section: 'thingsToSay', index: 0 }]; }, zhResponse);
+variant('zh reading mismatch bad field', (value) => { value.flags = [{ code: 'reading-mismatch', groupIndex: 0, section: 'thingsToSay', lineIndex: 1 }]; }, zhResponse);
+variant('ja reading mismatch rejected', (value) => { value.flags = [{ code: 'reading-mismatch', groupIndex: 0, section: 'thingsToSay', index: 0 }]; });
 
 const other = {
   id: uuid(20), title: 'Other', thingsToSay: [phrase(21)],
@@ -558,9 +602,68 @@ for (const [name, mutate] of [
   ['nine topics', (value) => { value.checklist = Array(9).fill(value.checklist[0]); }],
   ['topic over limit', (value) => { value.checklist[1].label = family.repeat(15) + 'x'; }],
   ['question unknown field', (value) => { value.questions[0].hint = 'x'; }],
+  ['question label at limit', (value) => { value.questions[0].label = 'q'.repeat(200); }],
+  ['question label over limit', (value) => { value.questions[0].label = 'q'.repeat(201); }],
+  ['question duplicate trimmed label', (value) => { value.questions = [value.questions[0], { ...value.questions[0], label: ` ${value.questions[0].label} ` }]; }],
+  ['option at limit', (value) => { value.questions[0].options[0] = 'o'.repeat(500); }],
+  ['option over limit', (value) => { value.questions[0].options[0] = 'o'.repeat(501); }],
+  ['artwork with token', (value) => { value.artwork.token = 'signed-token-123'; }],
+  ['artwork blank token', (value) => { value.artwork.token = ' '; }],
+  ['artwork token over limit', (value) => { value.artwork.token = 't'.repeat(129); }],
+  ['artwork null token', (value) => { value.artwork.token = null; }],
   ['usage null', (value) => { value.usage = null; }],
 ]) contextVariant(name, mutate);
 valid('context/artwork every color');
+valid('context/artwork with token');
+
+// MARK: /topics
+
+const topicsRequest = {
+  seed: "dinner at a friend's house, I'm allergic to sesame",
+  language: 'es',
+  ability: 'basics',
+  answers: { 'How does a reaction start?': 'From traces or shared cookware' },
+  draftTopics: [
+    { label: 'Explain the allergy', checked: true },
+    { label: 'Ask about dishes', checked: false },
+  ],
+};
+const topicsReqVariant = (name, mutate) => { const value = structuredClone(topicsRequest); mutate(value); add('validateTopicsRequest', `topics request/${name}`, value); };
+add('validateTopicsRequest', 'topics request/valid', topicsRequest);
+valid('topics request/valid');
+for (const [name, mutate] of [
+  ['empty answers', (value) => { value.answers = {}; }],
+  ['duplicate draft topics allowed', (value) => { value.draftTopics.push({ label: 'Explain the allergy', checked: false }); }],
+  ['six answers', (value) => { value.answers = { a: '1', b: '2', c: '3', d: '4', e: '5', f: '6' }; }],
+  // Lexicographically smaller key first so Swift's sorted dictionary order matches JS insertion order.
+  ['duplicate trimmed answer keys', (value) => { value.answers = { ' Where? ': 'Home', 'Where?': 'Work' }; }],
+  ['seed over limit', (value) => { value.seed = 's'.repeat(201); }],
+  ['bad ability', (value) => { value.ability = 'fluent'; }],
+  ['seven draft topics', (value) => { value.draftTopics = Array(7).fill({ label: 'Topic', checked: true }); }],
+  ['empty draft topics', (value) => { value.draftTopics = []; }],
+  ['unknown field', (value) => { value.llm = 'google'; }],
+]) topicsReqVariant(name, mutate);
+valid('topics request/empty answers');
+valid('topics request/duplicate draft topics allowed');
+
+const topicsResponse = {
+  checklist: [
+    { label: 'Explain the allergy', checked: true },
+    { label: 'Ask about dishes', checked: true },
+  ],
+  usage,
+};
+const topicsResVariant = (name, mutate) => { const value = structuredClone(topicsResponse); mutate(value); add('validateTopicsResponse', `topics response/${name}`, value); };
+add('validateTopicsResponse', 'topics response/valid', topicsResponse);
+valid('topics response/valid');
+for (const [name, mutate] of [
+  ['duplicate topic', (value) => { value.checklist.push({ label: 'Explain the allergy', checked: false }); }],
+  ['duplicate trimmed topic', (value) => { value.checklist.push({ label: ' Explain the allergy ', checked: false }); }],
+  ['empty checklist', (value) => { value.checklist = []; }],
+  ['seven topics', (value) => { value.checklist = Array.from({ length: 7 }, (_, i) => ({ label: `T${i}`, checked: true })); }],
+  ['blank topic', (value) => { value.checklist[0].label = ' '; }],
+  ['unknown field', (value) => { value.extra = true; }],
+]) topicsResVariant(name, mutate);
 
 // MARK: stamp subjects and the /phrasebook-image request
 
@@ -604,9 +707,15 @@ valid('stamps/subject at limit');
 stampsVariant('custom path', (value) => { value[3].size = 'big'; }, { path: 'illustration.stamps' });
 add('validateStampSubjects', 'stamps/object', { ...stampSubjects });
 add('validateContextArtwork', 'context artwork/valid', contextArtwork);
+add('validateContextArtwork', 'context artwork/with token', { ...contextArtwork, token: 'tok-1' });
+add('validateContextArtwork', 'context artwork/token over limit', { ...contextArtwork, token: 't'.repeat(129) });
 add('validateContextArtwork', 'context artwork/custom path', { ...contextArtwork, color: 'pink' }, { path: 'deck.illustration' });
 add('validateContextArtwork', 'context artwork/string', 'green');
 add('validatePhrasebookImageRequest', 'image request/valid', { stamps: stampSubjects });
+add('validatePhrasebookImageRequest', 'image request/with token', { stamps: stampSubjects, token: 'tok-1' });
+add('validatePhrasebookImageRequest', 'image request/blank token', { stamps: stampSubjects, token: '' });
+add('validatePhrasebookImageRequest', 'image request/null token', { stamps: stampSubjects, token: null });
+valid('image request/with token');
 // One unknown key: Swift reports the smallest of several unknown keys, TypeScript the first inserted.
 add('validatePhrasebookImageRequest', 'image request/legacy prompt', { prompt: 'A watercolor.' });
 add('validatePhrasebookImageRequest', 'image request/prompt beside stamps', { stamps: stampSubjects, prompt: 'A watercolor.' });
@@ -858,6 +967,7 @@ for (const [name, mutate] of [
   ['unknown field', (value) => { value.mode = 'deep'; }],
   ['source with span', (value) => { value.source.span = { start: 0, end: 2 }; }],
   ['source with ref', (value) => { value.source.ref = { cardId: 'card-1', occurrenceId: 'occ-1' }; }],
+  ['source punctuation only', (value) => { value.source.snapshot = { lang: 'es', text: '!!!', translation: 'exclaim' }; }],
   ['empty context', (value) => { value.context = {}; }],
   ['null context', (value) => { value.context = null; }],
   ['context unknown field', (value) => { value.context.title = 'x'; }],
@@ -941,6 +1051,59 @@ breakdownVariant('japanese flag for sourced word', jaRequest, jaResponse, (value
 breakdownVariant('japanese flag unknown reason', jaRequest, jaResponse, (value) => { value.flags[0].reason = 'guessed'; });
 breakdownVariant('japanese flag omitted', jaRequest, jaResponse, (value) => { value.flags[0].reason = 'omitted'; });
 breakdownVariant('japanese word without reading', jaRequest, jaResponse, (value) => { delete value.chunks[0].words[0].card.reading; });
+breakdownVariant('japanese word unannotated han', jaRequest, jaResponse, (value) => { value.chunks[0].words[0].card.reading = [['肉', null]]; });
+breakdownVariant('japanese grammar and examples', jaRequest, jaResponse, (value) => {
+  value.chunks[0].grammar = { name: 'も…も negative', note: 'Lists two items negated together.' };
+  value.chunks[0].examples = [
+    { text: '水も飲まない', translation: 'not even drink water', reading: [['水', 'みず'], ['も', null], ['飲', 'の'], ['まない', null]], romanization: 'mizu mo nomanai' },
+  ];
+});
+valid('breakdown/japanese grammar and examples');
+breakdownVariant('japanese grammar blank name', jaRequest, jaResponse, (value) => { value.chunks[0].grammar = { name: ' ', note: 'ok' }; });
+breakdownVariant('japanese grammar name over limit', jaRequest, jaResponse, (value) => { value.chunks[0].grammar = { name: 'g'.repeat(81), note: 'ok' }; });
+breakdownVariant('japanese grammar note over limit', jaRequest, jaResponse, (value) => { value.chunks[0].grammar = { name: 'ok', note: 'n'.repeat(1001) }; });
+breakdownVariant('japanese grammar unknown field', jaRequest, jaResponse, (value) => { value.chunks[0].grammar = { name: 'ok', note: 'ok', extra: 1 }; });
+breakdownVariant('japanese examples empty', jaRequest, jaResponse, (value) => { value.chunks[0].examples = []; });
+breakdownVariant('japanese examples five', jaRequest, jaResponse, (value) => {
+  value.chunks[0].examples = Array.from({ length: 5 }, (_, i) => ({ text: `例${i}`, translation: `ex ${i}`, reading: [['例', 'れい'], [`${i}`, null]] }));
+});
+breakdownVariant('japanese example missing reading', jaRequest, jaResponse, (value) => {
+  value.chunks[0].examples = [{ text: '水も飲まない', translation: 'no water' }];
+});
+breakdownVariant('japanese example unannotated han', jaRequest, jaResponse, (value) => {
+  value.chunks[0].examples = [{ text: '水も', translation: 'water too', reading: [['水', null], ['も', null]] }];
+});
+breakdownVariant('japanese example duplicate text', jaRequest, jaResponse, (value) => {
+  const ex = { text: '水も', translation: 'water too', reading: [['水', 'みず'], ['も', null]] };
+  value.chunks[0].examples = [ex, { ...ex, translation: 'different' }];
+});
+breakdownVariant('spanish example with reading rejected', esRequest, esResponse, (value) => {
+  value.chunks[0].examples = [{ text: 'Hace calor.', translation: 'It is hot.', reading: [['Hace calor.', null]] }];
+});
+breakdownVariant('spanish example valid', esRequest, esResponse, (value) => {
+  value.chunks[0].grammar = { name: 'weather adjective', note: 'Describes heat.' };
+  value.chunks[0].examples = [{ text: 'Día caluroso.', translation: 'Hot day.' }];
+});
+valid('breakdown/spanish example valid');
+
+const zhBdSnap = { lang: 'zh', text: '很高兴', translation: 'very happy', reading: [['很高兴', 'hěn gāoxìng']] };
+const zhBdReq = { schemaVersion: 2, source: { snapshot: zhBdSnap } };
+const zhBdRes = breakdown(zhBdReq, [{
+  start: 0, end: 3, text: '很高兴', gloss: 'very happy', role: 'adjective phrase', explanation: 'Expresses happiness.',
+  words: [{ card: { type: 'word', lang: 'zh', text: '高兴', reading: [['高兴', 'gāo']], translation: 'happy', partOfSpeech: 'adjective', senseKey: 'happy' }, sources: [{ snapshot: zhBdSnap, span: { start: 1, end: 3 } }] }],
+  target: { kind: 'chunk', card: { type: 'chunk', lang: 'zh', text: '很高兴', translation: 'very happy', role: 'adjective phrase', explanation: 'Expresses happiness.', source: { snapshot: zhBdSnap, span: { start: 0, end: 3 } } } },
+  examples: [{ text: '我很高兴', translation: 'I am happy', reading: [['我', 'wǒ'], ['很高兴', 'hěn gāo']] }],
+}], [
+  { code: 'reading-mismatch', chunkIndex: 0, wordIndex: 0 },
+  { code: 'reading-mismatch', chunkIndex: 0, exampleIndex: 0 },
+]);
+addBreakdown('chinese reading mismatch flags', zhBdReq, zhBdRes);
+valid('breakdown/chinese reading mismatch flags');
+breakdownVariant('chinese reading mismatch duplicate', zhBdReq, zhBdRes, (value) => { value.flags.push(value.flags[0]); });
+breakdownVariant('chinese reading mismatch both indexes', zhBdReq, zhBdRes, (value) => { value.flags = [{ code: 'reading-mismatch', chunkIndex: 0, wordIndex: 0, exampleIndex: 0 }]; });
+breakdownVariant('chinese reading mismatch on valid reading', zhBdReq, zhBdRes, (value) => {
+  value.chunks[0].words[0].card.reading = [['高兴', 'gāoxìng']];
+});
 breakdownVariant('japanese source outside chunk', jaRequest, jaResponse, (value) => { value.chunks[0].words[0].sources[0].span = { start: 2, end: 3 }; });
 breakdownVariant('japanese source without reading', jaRequest, jaResponse, (value) => { delete value.chunks[0].words[0].sources[0].snapshot.reading; });
 breakdownVariant('japanese source changed reading', jaRequest, jaResponse, (value) => { value.chunks[0].words[0].sources[0].snapshot.reading[0][1] = 'ニク'; });

@@ -6,6 +6,7 @@ public func normalizeIdentityText(_ text: String) -> String {
 }
 
 /// The card's library identity, byte-identical to the TypeScript `cardIdentity` (`JSON.stringify` of a tuple).
+@inline(never)
 public func cardIdentity(_ card: Card) -> String {
     switch card.kind {
     case let .word(partOfSpeech, senseKey):

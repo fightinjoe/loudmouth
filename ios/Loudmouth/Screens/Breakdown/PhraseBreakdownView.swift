@@ -1,9 +1,12 @@
 import SwiftUI
 import LoudmouthCore
 
-/// The details layer: an expanding phrase breakdown card over a scrim (port of
-/// `web/app/src/panes/details-pane.ts` and `components/phrase-breakdown.ts`). The view owns the whole
-/// layer: scrim, inset surface, and its open/close motion. Model text is untrusted and renders verbatim.
+/// The details layer: a bottom modal sheet over a scrim (Figma 1376:37362; port of
+/// `web/app/src/panes/details-pane.ts` and `components/phrase-breakdown.ts`).
+///
+/// Slides up from the bottom with 40 pt top corners on a `#eaecf1` sheet surface, supports
+/// swipe-down dismissal when scrolled to the top (80 pt threshold), and floats a **Close** pill
+/// bottom-right while the body scrolls. Model text is untrusted and renders verbatim.
 struct PhraseBreakdownView: View {
     let selection: BreakdownSelection
     @Environment(LibraryModel.self) private var library
@@ -13,15 +16,12 @@ struct PhraseBreakdownView: View {
     }
 }
 
-private enum Metrics {
-    static let maxSurfaceWidth: CGFloat = 456
-    static let sideMargin: CGFloat = 12
-    static let verticalMargin: CGFloat = 36
-    static let contentPadding: CGFloat = 16
-    /// Room under the scrolling content for the pinned Close button.
-    static let closeClearance: CGFloat = 76
-    static let collapsedFallbackHeight: CGFloat = 120
-    static let motion = Animation.timingCurve(0.22, 0.75, 0.2, 1, duration: 0.4)
+private enum BreakdownMetrics {
+    static let maxSurfaceWidth: CGFloat = 480
+    static let cornerRadius: CGFloat = 40
+    static let dismissDragThreshold: CGFloat = 80
+    static let closeClearance: CGFloat = 84
+    static let slideDuration: Double = 0.30
 }
 
 private struct PhraseBreakdownLayer: View {
@@ -31,12 +31,10 @@ private struct PhraseBreakdownLayer: View {
     @Environment(PaneRouter.self) private var router
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var expanded = false
-    @State private var revealed = false
-    @State private var scrimShown = false
+    @State private var presented = false
     @State private var closing = false
-    @State private var sourceHeight: CGFloat = 0
-    @State private var scrollPosition = ScrollPosition(edge: .top)
+    @State private var dragOffset: CGFloat = 0
+    @State private var scrollOffset: CGFloat = 0
     @AccessibilityFocusState private var closeFocused: Bool
 
     init(selection: BreakdownSelection, graph: LibraryGraph) {
@@ -46,31 +44,32 @@ private struct PhraseBreakdownLayer: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let insets = proxy.safeAreaInsets
-            let horizontal = Metrics.sideMargin + max(insets.leading, insets.trailing)
-            let top = max(Metrics.verticalMargin, insets.top + 8)
-            let bottom = max(Metrics.verticalMargin, insets.bottom + 8)
-            let available = max(0, proxy.size.height - top - bottom)
-            let width = max(0, min(Metrics.maxSurfaceWidth, proxy.size.width - 2 * horizontal))
-            let collapsed = min(
-                available,
-                sourceHeight > 0 ? sourceHeight + 2 * Metrics.contentPadding : Metrics.collapsedFallbackHeight
+            let safeTop = proxy.safeAreaInsets.top
+            let topInset = max(safeTop + 12, min(64, proxy.size.height * 0.08))
+            let sheetHeight = max(0, proxy.size.height - topInset)
+            let sheetWidth = min(BreakdownMetrics.maxSurfaceWidth, proxy.size.width)
+            let sheetShape = UnevenRoundedRectangle(
+                topLeadingRadius: BreakdownMetrics.cornerRadius,
+                topTrailingRadius: BreakdownMetrics.cornerRadius,
+                style: .continuous
             )
-            ZStack(alignment: .top) {
+
+            ZStack(alignment: .bottom) {
                 Theme.textBody.opacity(0.34)
-                    .opacity(scrimShown ? 1 : 0)
+                    .opacity(presented ? 1 : 0)
                     .contentShape(Rectangle())
                     .onTapGesture { close() }
                     .accessibilityHidden(true)
 
-                surface
-                    .frame(width: width, height: expanded ? available : collapsed, alignment: .top)
-                    .background(Theme.bgSurface)
-                    .clipShape(RoundedRectangle(cornerRadius: expanded ? 20 : 16, style: .continuous))
-                    .shadow(color: Theme.textBody.opacity(0.18), radius: 20, x: 0, y: 12)
-                    .padding(.top, top)
+                sheetSurface(bottomInset: proxy.safeAreaInsets.bottom)
+                    .frame(width: sheetWidth, height: sheetHeight, alignment: .top)
+                    .background(Theme.textbookSheet)
+                    .clipShape(sheetShape)
+                    .shadow(color: .black.opacity(0.25), radius: 14, x: 0, y: -4)
+                    .offset(y: presented ? max(0, dragOffset) : sheetHeight + 40)
+                    .simultaneousGesture(dismissDragGesture)
             }
-            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
+            .frame(width: proxy.size.width, height: proxy.size.height, alignment: .bottom)
         }
         .ignoresSafeArea()
         .allowsHitTesting(!closing)
@@ -78,44 +77,47 @@ private struct PhraseBreakdownLayer: View {
             model.open()
             beginOpen()
         }
-        .onDisappear { model.cancel() }
+        .onDisappear {
+            model.cancel()
+            TTSService.shared.stop()
+        }
     }
 
-    // MARK: Surface
+    // MARK: Sheet Surface
 
-    private var surface: some View {
+    private func sheetSurface(bottomInset: CGFloat) -> some View {
         ZStack(alignment: .bottomTrailing) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 8) {
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 20) {
                     BreakdownSourceCard(model: model)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { sourceHeight = $0 }
-                    BreakdownBody(model: model, deckId: selection.deckId)
-                        .reveal(revealed)
+                    BreakdownBody(model: model)
                 }
-                .padding(.horizontal, Metrics.contentPadding)
-                .padding(.top, Metrics.contentPadding)
-                .padding(.bottom, Metrics.closeClearance)
+                .padding(.bottom, BreakdownMetrics.closeClearance + bottomInset)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .scrollPosition($scrollPosition)
             .scrollIndicators(.hidden)
+            .onScrollGeometryChange(for: CGFloat.self) { geo in
+                geo.contentOffset.y + geo.contentInsets.top
+            } action: { _, offset in
+                scrollOffset = offset
+            }
 
+            // Floating bottom-right Close pill.
             Button(action: close) {
                 Text(verbatim: "Close")
-                    .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(Theme.accent)
-                    .padding(.horizontal, 4)
-                    .frame(minWidth: 64, minHeight: 44)
-                    .background(Theme.bgSurface)
-                    .shadow(color: Theme.bgSurface, radius: 9)
-                    .contentShape(Rectangle())
+                    .font(PhrasebookStyle.body(14, weight: .semibold))
+                    .foregroundStyle(Theme.textbookBlue)
+                    .padding(.horizontal, 18)
+                    .frame(minWidth: 76, minHeight: 44)
+                    .background(Theme.bgSurface, in: Capsule())
+                    .shadow(color: .black.opacity(0.22), radius: 6, x: 0, y: 2)
+                    .contentShape(Capsule())
             }
             .buttonStyle(.plain)
             .keyboardShortcut(.cancelAction)
             .accessibilityFocused($closeFocused)
-            .padding(.trailing, 12)
-            .padding(.bottom, 8)
-            .reveal(revealed)
+            .padding(.trailing, 16)
+            .padding(.bottom, max(16, bottomInset + 12))
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: "Phrase breakdown"))
@@ -123,90 +125,113 @@ private struct PhraseBreakdownLayer: View {
         .accessibilityAction(.escape) { close() }
     }
 
+    private var dismissDragGesture: some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { value in
+                guard scrollOffset <= 1, value.translation.height > 0,
+                      value.translation.height > abs(value.translation.width) else { return }
+                dragOffset = value.translation.height
+            }
+            .onEnded { value in
+                guard dragOffset > 0 else { return }
+                if dragOffset >= BreakdownMetrics.dismissDragThreshold || value.predictedEndTranslation.height >= BreakdownMetrics.dismissDragThreshold * 1.5 {
+                    close()
+                } else {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
+                        dragOffset = 0
+                    }
+                }
+            }
+    }
+
     // MARK: Motion
 
     private func beginOpen() {
         closeFocused = true
         if reduceMotion {
-            expanded = true
-            revealed = true
-            scrimShown = true
+            presented = true
             return
         }
-        withAnimation(Metrics.motion) { expanded = true }
-        withAnimation(.easeOut(duration: 0.2).delay(0.14)) { revealed = true }
-        withAnimation(.easeInOut(duration: 0.18)) { scrimShown = true }
+        withAnimation(.timingCurve(0.22, 0.75, 0.2, 1, duration: BreakdownMetrics.slideDuration)) {
+            presented = true
+        }
     }
 
-    /// Close and the scrim reverse the growth, then release the details layer. Other dismissals
-    /// (opening an action pane, navigating) clear `router.details` directly and close immediately.
     private func close() {
         guard !closing else { return }
         closing = true
         model.cancel()
+        TTSService.shared.stop()
         guard !reduceMotion else {
             router.dismissDetails()
             return
         }
-        withAnimation(.easeOut(duration: 0.1)) { revealed = false }
-        withAnimation(.easeInOut(duration: 0.18)) { scrimShown = false }
-        withAnimation(Metrics.motion, completionCriteria: .logicallyComplete) {
-            scrollPosition.scrollTo(edge: .top)
-            expanded = false
+        withAnimation(.easeIn(duration: BreakdownMetrics.slideDuration), completionCriteria: .logicallyComplete) {
+            presented = false
         } completion: {
             if router.details?.id == selection.id { router.dismissDetails() }
         }
     }
 }
 
-private extension View {
-    /// The details body and Close fade and rise in after the card starts growing.
-    func reveal(_ shown: Bool) -> some View {
-        opacity(shown ? 1 : 0).offset(y: shown ? 0 : 6)
-    }
-}
+// MARK: - Full-bleed Source Card
 
-// MARK: - Source
-
-/// English before the source phrase; ruby above the characters in reading mode; the romanization line only
-/// in romanization mode (so Japanese reading mode never also shows romaji).
+/// Full-bleed top source card (`.details-source-card`): target phrase first (with selectable chunks,
+/// ruby above characters, and optional reading mismatch warning), romanization only in romanization
+/// mode, light italic English translation below, and top-right sound control.
 private struct BreakdownSourceCard: View {
     let model: PhraseBreakdownModel
 
+    private var showReadings: Bool { model.readingDisplay == .reading }
+
+    private var hasSourceMismatch: Bool {
+        let snapshot = model.sourceSnapshot
+        guard showReadings else { return false }
+        return !readingSyllableMismatches(lang: snapshot.lang, reading: snapshot.reading).isEmpty
+    }
+
     var body: some View {
         let snapshot = model.sourceSnapshot
-        VStack(alignment: .leading, spacing: 6) {
-            Text(verbatim: snapshot.translation)
-                .font(.system(size: 18))
-                .foregroundStyle(Theme.textSecondary)
-                .padding(.trailing, 32)
-            BreakdownPhrase(model: model)
-                .padding(.trailing, 32)
-            if model.readingDisplay == .romanization, let romanization = snapshot.romanization, !romanization.isEmpty {
-                Text(verbatim: romanization)
-                    .font(.system(size: 16))
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
+                BreakdownPhrase(model: model)
+                if model.readingDisplay == .romanization,
+                   let romanization = snapshot.romanization, !romanization.isEmpty {
+                    Text(verbatim: romanization)
+                        .font(PhrasebookStyle.body(16))
+                        .foregroundStyle(Theme.fgCaption)
+                }
+                if hasSourceMismatch {
+                    ReadingWarningLabel()
+                }
+                Text(verbatim: snapshot.translation)
+                    .font(PhrasebookStyle.translation(18))
                     .foregroundStyle(Theme.fgCaption)
             }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .overlay(alignment: .bottomTrailing) {
+            .frame(maxWidth: .infinity, alignment: .leading)
+
             Button {
                 TTSService.shared.speak(ttsText(model.entry.card), lang: model.entry.card.lang)
             } label: {
                 Image(systemName: "speaker.wave.2")
                     .font(.system(size: 18))
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 44, height: 44)
+                    .foregroundStyle(Theme.textbookIcon)
+                    .frame(width: 40, height: 40)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .offset(x: 4, y: 4)
             .accessibilityLabel(Text(verbatim: "Play pronunciation: \(snapshot.translation)"))
         }
+        .padding(.top, 30)
+        .padding(.bottom, 30)
+        .padding(.leading, 20)
+        .padding(.trailing, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.textbookCard)
     }
 }
 
-/// The source phrase; once analysed, each chunk is a selectable part.
+/// The source phrase; once analysed, each chunk is a selectable part highlighted with `#b8dfff` + `#1e9aff` bottom border.
 private struct BreakdownPhrase: View {
     let model: PhraseBreakdownModel
 
@@ -214,15 +239,15 @@ private struct BreakdownPhrase: View {
         let snapshot = model.sourceSnapshot
         let showReadings = model.readingDisplay == .reading
         if let breakdown = model.breakdown {
-            FlowLayout {
+            FlowLayout(lineSpacing: 6) {
                 ForEach(phraseAtoms(snapshot, breakdown: breakdown, showReadings: showReadings)) { atom in
                     part(atom, chunk: atom.chunk.map { breakdown.chunks[$0] })
                 }
             }
         } else {
-            FlowLayout {
+            FlowLayout(lineSpacing: 6) {
                 ForEach(rubyAtoms(readingSegments(snapshot, start: 0, end: snapshot.text.utf16.count, showReadings: showReadings))) { atom in
-                    RubyAtomView(atom: atom, baseFont: .system(size: 22), rubyFont: .system(size: 12), color: Theme.textBody, rubyColor: Theme.fgCaption)
+                    RubyAtomView(atom: atom, baseFont: PhrasebookStyle.body(22), rubyFont: PhrasebookStyle.body(12))
                 }
             }
             .accessibilityElement(children: .ignore)
@@ -233,317 +258,416 @@ private struct BreakdownPhrase: View {
     @ViewBuilder
     private func part(_ atom: RubyAtom, chunk: BreakdownChunk?) -> some View {
         if let index = atom.chunk, let chunk {
-            let selected = model.showsAll || model.selectedIndex == index
-            RubyAtomView(
-                atom: atom, baseFont: .system(size: 22), rubyFont: .system(size: 12),
-                color: selected ? Theme.accent : Theme.textBody, rubyColor: selected ? Theme.accent : Theme.fgCaption
-            )
-            .padding(.leading, atom.opensChunk ? 4 : 0)
-            .padding(.trailing, atom.closesChunk ? 4 : 0)
-            .background(selected ? Theme.bgSpeaker : Color.clear)
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(selected ? Theme.accent : Color.clear).frame(height: 2)
-            }
-            .contentShape(Rectangle())
-            .onTapGesture { model.select(index) }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: chunk.text))
-            .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-            .accessibilityAction { model.select(index) }
-            .accessibilityHidden(!atom.opensChunk)
+            let selected = model.selectedIndex == index
+            RubyAtomView(atom: atom, baseFont: PhrasebookStyle.body(22), rubyFont: PhrasebookStyle.body(12))
+                .padding(.leading, atom.opensChunk ? 4 : 0)
+                .padding(.trailing, atom.closesChunk ? 4 : 0)
+                .background(selected ? Theme.textbookHighlight : Color.clear)
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(selected ? Theme.textbookHighlightEdge : Color.clear).frame(height: 2)
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { model.select(index) }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: chunk.text))
+                .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+                .accessibilityAction { model.select(index) }
+                .accessibilityHidden(!atom.opensChunk)
         } else {
-            RubyAtomView(atom: atom, baseFont: .system(size: 22), rubyFont: .system(size: 12), color: Theme.textBody, rubyColor: Theme.fgCaption)
+            RubyAtomView(atom: atom, baseFont: PhrasebookStyle.body(22), rubyFont: PhrasebookStyle.body(12))
                 .accessibilityHidden(true)
         }
     }
 }
 
-// MARK: - Body
+// MARK: - Body & Two Card Stacks
 
 private struct BreakdownBody: View {
     let model: PhraseBreakdownModel
-    let deckId: String
-    @Environment(LibraryModel.self) private var library
 
     var body: some View {
         switch model.status {
         case .loading:
             VStack(spacing: 12) {
-                ProgressView().tint(Theme.accent)
+                ProgressView().tint(Theme.textbookBlue)
                 Text(verbatim: "Breaking down this phrase…")
-                    .font(.system(size: 14, weight: .bold))
+                    .font(PhrasebookStyle.body(14, weight: .semibold))
             }
-            .foregroundStyle(Theme.textSecondary)
+            .foregroundStyle(Theme.fgCaption)
             .frame(maxWidth: .infinity, minHeight: 180)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 20)
             .accessibilityElement(children: .combine)
+
         case let .failed(message):
             VStack(spacing: 12) {
                 Text(verbatim: "The phrase breakdown couldn’t be generated.")
-                    .font(.system(size: 14, weight: .bold))
+                    .font(PhrasebookStyle.body(15, weight: .semibold))
                 Text(verbatim: message)
-                    .font(.system(size: 14))
-                PillButton(title: "Retry", fontSize: 14, minWidth: 76, minHeight: 40, color: Theme.accent) { model.retry() }
+                    .font(PhrasebookStyle.body(14))
+                Button {
+                    model.retry()
+                } label: {
+                    Text("Retry")
+                        .font(PhrasebookStyle.body(14, weight: .semibold))
+                        .foregroundStyle(model.isRetryHeld ? Theme.fgCaption : Theme.textbookBlue)
+                        .padding(.horizontal, 18)
+                        .padding(.vertical, 8)
+                        .frame(minWidth: 76, minHeight: 40)
+                        .overlay(Capsule().stroke(model.isRetryHeld ? Theme.divider : Theme.textbookBlue, lineWidth: 1))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(model.isRetryHeld)
             }
-            .foregroundStyle(Theme.textSecondary)
+            .foregroundStyle(Theme.fgCaption)
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity, minHeight: 180)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 20)
+
         case let .ready(breakdown):
-            ready(breakdown)
-        }
-    }
-
-    @ViewBuilder
-    private func ready(_ breakdown: BreakdownResponse) -> some View {
-        let count = breakdown.chunks.count
-        let shown = model.showsAll ? Array(breakdown.chunks.indices) : [model.selectedIndex]
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(shown, id: \.self) { index in
-                    BreakdownExplanation(model: model, chunk: breakdown.chunks[index], chunkIndex: index)
-                }
-            }
-            if model.deck == nil {
-                Text(verbatim: "Open a phrasebook to star learning items.")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.textSecondary)
-                    .padding(.vertical, 10)
-                    .padding(.horizontal, 12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.accentTint, in: RoundedRectangle(cornerRadius: Theme.radiusSm))
-                    .padding(.top, 12)
-                    .padding(.bottom, 4)
-            }
-            HStack(spacing: 12) {
-                Text(verbatim: model.showsAll ? "All \(count) parts" : "Part \(model.selectedIndex + 1) of \(count)")
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.textSecondary)
-                Spacer(minLength: 0)
-                HStack(spacing: 0) {
-                    if count > 1 {
-                        toolButton(model.showsAll ? "SHOW SELECTED" : "SHOW ALL") { model.toggleShowsAll() }
-                            .accessibilityAddTraits(model.showsAll ? .isSelected : [])
-                    }
-                    toolButton(model.regenerating ? "REGENERATING…" : "REGENERATE") { model.regenerate() }
-                        .disabled(model.regenerating)
-                }
-            }
-            .frame(minHeight: 44)
-            .padding(.top, 4)
-            .padding(.bottom, 16)
-            if let error = model.regenerateError {
-                HStack(spacing: 12) {
-                    Text(verbatim: error)
-                        .font(.system(size: 12))
-                    Spacer(minLength: 0)
-                    PillButton(title: "Retry", fontSize: 12, minWidth: 0, minHeight: 36, color: Theme.danger) { model.retry() }
-                }
-                .foregroundStyle(Theme.danger)
-                .padding(.top, -10)
-                .padding(.bottom, 16)
+            if breakdown.chunks.indices.contains(model.selectedIndex) {
+                BreakdownChunkStacks(
+                    model: model,
+                    chunk: breakdown.chunks[model.selectedIndex],
+                    chunkIndex: model.selectedIndex
+                )
+                .id(model.selectedIndex)
             }
         }
-    }
-
-    private func toolButton(_ title: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(verbatim: title)
-                .font(.system(size: 11, weight: .medium))
-                .kerning(0.55)
-                .foregroundStyle(Theme.accent)
-                .padding(.leading, 12)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 }
 
-/// One chunk's contextual meaning, exact source fragment, role, explanation, primary target and Words.
-private struct BreakdownExplanation: View {
+/// Renders the selected chunk as two `.card-stack` blocks (`#f9fafb` cards, 20 pt radius, 3 pt gaps):
+/// 1. What it is: primary target (Chunk or equivalent Word) + optional collapsible `Grammar: …` + nested Words.
+/// 2. How it is used: optional example sentences, each with its own sound control.
+private struct BreakdownChunkStacks: View {
     let model: PhraseBreakdownModel
     let chunk: BreakdownChunk
     let chunkIndex: Int
 
+    @State private var isGrammarExpanded = false
+
     var body: some View {
         let locations = breakdownCandidates(chunk, chunkIndex: chunkIndex)
-        let snapshot = model.sourceSnapshot
+        let primary = locations.first(where: \.primary)
+        let secondaryWords = locations.filter { $0.kind == .word && !$0.primary }
+        let lang = model.sourceSnapshot.lang
+
+        VStack(alignment: .leading, spacing: 24) {
+            // Stack 1: Primary target, optional Grammar row, remaining nested Words.
+            VStack(spacing: 3) {
+                if let primary {
+                    BreakdownTargetCard(
+                        model: model,
+                        location: primary,
+                        chunk: chunk,
+                        isPrimary: true
+                    )
+                }
+
+                if let grammar = chunk.grammar {
+                    grammarRow(grammar)
+                }
+
+                ForEach(secondaryWords, id: \.wordIndex) { location in
+                    BreakdownTargetCard(
+                        model: model,
+                        location: location,
+                        chunk: chunk,
+                        isPrimary: false
+                    )
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+
+            // Stack 2: Optional example sentences.
+            if let examples = chunk.examples, !examples.isEmpty {
+                VStack(spacing: 3) {
+                    ForEach(Array(examples.enumerated()), id: \.offset) { _, example in
+                        BreakdownExampleCard(
+                            example: example,
+                            lang: lang,
+                            readingDisplay: model.readingDisplay
+                        )
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Examples")
+            }
+
+            if model.deck == nil {
+                Text(verbatim: "Open a phrasebook to star learning items.")
+                    .font(PhrasebookStyle.body(13))
+                    .foregroundStyle(Theme.fgCaption)
+                    .padding(.vertical, 14)
+                    .padding(.horizontal, 16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.textbookCard, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            }
+        }
+        .padding(.horizontal, 10)
+    }
+
+    private func grammarRow(_ grammar: BreakdownGrammar) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(verbatim: chunk.gloss)
-                .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(Theme.textBody)
-                .padding(.bottom, 8)
-            FlowLayout {
-                ForEach(rubyAtoms(readingSegments(snapshot, start: chunk.start, end: chunk.end, showReadings: model.readingDisplay == .reading))) { atom in
-                    RubyAtomView(atom: atom, baseFont: .system(size: 22), rubyFont: .system(size: 12), color: Theme.accent, rubyColor: Theme.accent)
+            Button {
+                isGrammarExpanded.toggle()
+            } label: {
+                HStack(spacing: 12) {
+                    Text(verbatim: "Grammar: \(grammar.name)")
+                        .font(PhrasebookStyle.translation(18))
+                        .foregroundStyle(Theme.textBody)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Theme.textbookIcon)
+                        .rotationEffect(.degrees(isGrammarExpanded ? 90 : 0))
+                }
+                .padding(.horizontal, 20)
+                .frame(minHeight: 60)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if isGrammarExpanded {
+                Text(verbatim: grammar.note)
+                    .font(PhrasebookStyle.definition(14))
+                    .lineSpacing(3)
+                    .foregroundStyle(Theme.fgCaption)
+                    .padding(.horizontal, 20)
+                    .padding(.bottom, 16)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .background(Theme.textbookCard)
+    }
+}
+
+/// Primary chunk/word target card or nested dictionary Word card, with star toggle and sound button.
+private struct BreakdownTargetCard: View {
+    let model: PhraseBreakdownModel
+    let location: BreakdownCandidateLocation
+    let chunk: BreakdownChunk
+    let isPrimary: Bool
+
+    @Environment(LibraryModel.self) private var library
+
+    private var card: Card { location.candidate.card }
+    private var showReadings: Bool { model.readingDisplay == .reading }
+
+    private var isStarred: Bool {
+        model.deck.map { library.graph.breakdownTarget(identity: location.identity, deckId: $0.id).starredAt != nil } ?? false
+    }
+
+    private var hasMismatch: Bool {
+        guard showReadings else { return false }
+        if location.kind == .chunk {
+            return readingSegments(model.sourceSnapshot, start: chunk.start, end: chunk.end, showReadings: true)
+                .contains(where: \.isMismatched)
+        }
+        return !readingSyllableMismatches(lang: card.lang, reading: card.reading).isEmpty
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 4) {
+            VStack(alignment: .leading, spacing: 6) {
+                targetHeading
+
+                if model.readingDisplay == .romanization,
+                   let romanization = card.romanization, !romanization.isEmpty {
+                    Text(verbatim: romanization)
+                        .font(PhrasebookStyle.body(15))
+                        .foregroundStyle(Theme.fgCaption)
+                }
+
+                if hasMismatch {
+                    ReadingWarningLabel()
+                }
+
+                Text(verbatim: meaningLine)
+                    .font(PhrasebookStyle.translation(18))
+                    .foregroundStyle(Theme.fgCaption)
+
+                if isPrimary {
+                    Text(verbatim: "\(chunk.role) — \(chunk.explanation)")
+                        .font(PhrasebookStyle.definition(14))
+                        .lineSpacing(3)
+                        .foregroundStyle(Theme.fgCaption)
+                        .padding(.top, 2)
+                }
+
+                if let error = model.targetError(location.identity) {
+                    Text(verbatim: error)
+                        .font(PhrasebookStyle.body(12))
+                        .foregroundStyle(Theme.danger)
+                        .padding(.top, 2)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            HStack(spacing: 0) {
+                if model.deck != nil {
+                    let pending = model.isPending(location.identity)
+                    Button {
+                        Task { await model.toggleStar(location, library: library) }
+                    } label: {
+                        Image(systemName: isStarred ? "star.fill" : "star")
+                            .font(.system(size: 19))
+                            .foregroundStyle(isStarred ? Theme.textbookBlue : Theme.textbookIcon)
+                            .frame(width: 40, height: 40)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(pending)
+                    .opacity(pending ? 0.55 : 1)
+                    .accessibilityLabel(Text(verbatim: "\(isStarred ? "Unstar" : "Star"): \(card.translation)"))
+                    .accessibilityAddTraits(isStarred ? .isSelected : [])
+                }
+
+                Button(action: speak) {
+                    Image(systemName: "speaker.wave.2")
+                        .font(.system(size: 18))
+                        .foregroundStyle(Theme.textbookIcon)
+                        .frame(width: 40, height: 40)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(verbatim: "Play pronunciation: \(card.translation)"))
+            }
+        }
+        .padding(.top, 18)
+        .padding(.bottom, 14)
+        .padding(.leading, 20)
+        .padding(.trailing, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(isStarred ? Theme.textbookBlueSoft : Theme.textbookCard)
+    }
+
+    private var meaningLine: String {
+        if case let .word(partOfSpeech, _) = card.kind {
+            return "\(card.translation) (\(partOfSpeech.rawValue))"
+        }
+        return chunk.gloss
+    }
+
+    @ViewBuilder
+    private var targetHeading: some View {
+        if location.kind == .chunk {
+            let segments = readingSegments(model.sourceSnapshot, start: chunk.start, end: chunk.end, showReadings: showReadings)
+            FlowLayout(lineSpacing: 4) {
+                ForEach(rubyAtoms(segments)) { atom in
+                    RubyAtomView(atom: atom, baseFont: PhrasebookStyle.body(22), rubyFont: PhrasebookStyle.body(11))
                 }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: chunk.text))
-            .padding(.top, 4)
-            .padding(.bottom, 10)
-            Text(verbatim: chunk.role)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Theme.accent)
-                .padding(.bottom, 6)
-            Text(verbatim: chunk.explanation)
-                .font(.system(size: 14))
+        } else if showReadings, let reading = card.reading {
+            RubyFlowText(units: RubyUnit.units(reading, lang: card.lang), baseFont: PhrasebookStyle.body(20), rubyFont: PhrasebookStyle.body(11))
+        } else if model.readingDisplay == .romanization, card.lang == .ja, let romaji = card.romanization {
+            Text(verbatim: romaji)
+                .font(PhrasebookStyle.body(20))
                 .foregroundStyle(Theme.textBody)
-            if let target = locations.first(where: { $0.kind == .chunk }) {
-                TargetRow(model: model, location: target) {
-                    Text(verbatim: "LEARNING CHUNK")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Theme.textSecondary)
-                    Text(verbatim: target.candidate.card.translation)
-                        .font(.system(size: 14))
-                        .foregroundStyle(Theme.textBody)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding(.top, 14)
-            }
-            let words = locations.filter { $0.kind == .word }
-            if !words.isEmpty {
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(verbatim: "Words")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Theme.textSecondary)
-                        .padding(.bottom, 4)
-                        .accessibilityAddTraits(.isHeader)
-                    ForEach(words, id: \.wordIndex) { location in
-                        TargetRow(model: model, location: location, verticalPadding: 10) {
-                            WordCopy(card: location.candidate.card, readingDisplay: model.readingDisplay)
-                        }
-                    }
-                }
-                .padding(.top, 14)
-            }
+        } else {
+            Text(verbatim: card.text)
+                .font(PhrasebookStyle.body(20))
+                .foregroundStyle(Theme.textBody)
         }
-        .padding(16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.bgSpeaker, in: RoundedRectangle(cornerRadius: Theme.radiusSm))
+    }
+
+    private func speak() {
+        if location.kind == .chunk {
+            let segments = readingSegments(model.sourceSnapshot, start: chunk.start, end: chunk.end, showReadings: true)
+            let spoken = card.lang == .ja
+                ? segments.map { $0.annotation ?? $0.text }.joined()
+                : chunk.text
+            TTSService.shared.speak(spoken, lang: card.lang)
+        } else {
+            TTSService.shared.speak(ttsText(card), lang: card.lang)
+        }
     }
 }
 
-private struct WordCopy: View {
-    let card: Card
+/// One optional example sentence in Stack 2, with its own ruby, mismatch warning, translation, and sound button.
+private struct BreakdownExampleCard: View {
+    let example: BreakdownExample
+    let lang: Lang
     let readingDisplay: ReadingDisplay
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: card.translation)
-                .font(.system(size: 12))
-                .foregroundStyle(Theme.textSecondary)
-            if readingDisplay == .reading, let reading = card.reading {
-                RubyTextView(reading, baseFont: .system(size: 18), rubyFont: .system(size: 10))
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(Text(verbatim: card.text))
-            } else {
-                Text(verbatim: card.text)
-                    .font(.system(size: 18))
-                    .foregroundStyle(Theme.textBody)
-            }
-            if readingDisplay == .romanization, let romanization = card.romanization, !romanization.isEmpty {
-                Text(verbatim: romanization)
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.textSecondary)
-            }
-            if case let .word(partOfSpeech, _) = card.kind {
-                Text(verbatim: partOfSpeech.rawValue.prefix(1).uppercased() + partOfSpeech.rawValue.dropFirst())
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.textSecondary)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// A learning item row with its independent star. Star state comes from the library graph: the card with
-/// the candidate's identity and its membership in the open phrasebook.
-private struct TargetRow<Content: View>: View {
-    let model: PhraseBreakdownModel
-    let location: BreakdownCandidateLocation
-    var verticalPadding: CGFloat = 0
-    @ViewBuilder let content: Content
-    @Environment(LibraryModel.self) private var library
-
-    var body: some View {
-        let starred = model.deck.map { library.graph.breakdownTarget(identity: location.identity, deckId: $0.id).starredAt != nil } ?? false
-        HStack(spacing: 10) {
-            VStack(alignment: .leading, spacing: 0) { content }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if model.deck != nil {
-                star(starred: starred)
-            }
-        }
-        .padding(.top, location.kind == .chunk ? 12 : verticalPadding)
-        .padding(.bottom, verticalPadding)
-        .background(starred ? Theme.accentTint : Color.clear)
-        .overlay(alignment: .top) {
-            Rectangle().fill(Theme.border).frame(height: 1)
-        }
+    private var showRomaji: Bool {
+        lang == .ja && readingDisplay == .romanization && example.romanization != nil
     }
 
-    private func star(starred: Bool) -> some View {
-        let pending = model.isPending(location.identity)
-        return VStack(alignment: .trailing, spacing: 4) {
+    private var hasRuby: Bool {
+        !showRomaji && (lang == .ja || readingDisplay == .reading) && example.reading != nil
+    }
+
+    private var hasMismatch: Bool {
+        guard hasRuby else { return false }
+        return !readingSyllableMismatches(lang: lang, reading: example.reading).isEmpty
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
+                if showRomaji, let romaji = example.romanization {
+                    Text(verbatim: romaji)
+                        .font(PhrasebookStyle.body(20))
+                        .foregroundStyle(Theme.textBody)
+                } else if hasRuby, let reading = example.reading {
+                    RubyFlowText(units: RubyUnit.units(reading, lang: lang), baseFont: PhrasebookStyle.body(20), rubyFont: PhrasebookStyle.body(11))
+                } else {
+                    Text(verbatim: example.text)
+                        .font(PhrasebookStyle.body(20))
+                        .foregroundStyle(Theme.textBody)
+                }
+
+                if lang != .ja, !hasRuby, readingDisplay == .romanization,
+                   let romanization = example.romanization, !romanization.isEmpty {
+                    Text(verbatim: romanization)
+                        .font(PhrasebookStyle.body(15))
+                        .foregroundStyle(Theme.fgCaption)
+                }
+
+                if hasMismatch {
+                    ReadingWarningLabel()
+                }
+
+                Text(verbatim: example.translation)
+                    .font(PhrasebookStyle.translation(18))
+                    .foregroundStyle(Theme.fgCaption)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
             Button {
-                Task { await model.toggleStar(location, library: library) }
+                TTSService.shared.speak(ttsText(example, lang: lang), lang: lang)
             } label: {
-                Image(systemName: starred ? "star.fill" : "star")
-                    .font(.system(size: 20))
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
+                Image(systemName: "speaker.wave.2")
+                    .font(.system(size: 18))
+                    .foregroundStyle(Theme.textbookIcon)
+                    .frame(width: 40, height: 40)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(pending)
-            .opacity(pending ? 0.55 : 1)
-            .accessibilityLabel(Text(verbatim: "\(starred ? "Unstar" : "Star"): \(location.candidate.card.translation)"))
-            .accessibilityAddTraits(starred ? .isSelected : [])
-            if let error = model.targetError(location.identity) {
-                Text(verbatim: error)
-                    .font(.system(size: 11))
-                    .foregroundStyle(Theme.danger)
-                    .multilineTextAlignment(.trailing)
-                    .frame(maxWidth: 180, alignment: .trailing)
-            }
+            .accessibilityLabel(Text(verbatim: "Play example: \(example.translation)"))
         }
-    }
-}
-
-private struct PillButton: View {
-    let title: String
-    let fontSize: CGFloat
-    let minWidth: CGFloat
-    let minHeight: CGFloat
-    let color: Color
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text(verbatim: title)
-                .font(.system(size: fontSize, weight: .semibold))
-                .foregroundStyle(color)
-                .padding(.horizontal, fontSize == 12 ? 12 : 16)
-                .padding(.vertical, fontSize == 12 ? 6 : 8)
-                .frame(minWidth: minWidth, minHeight: minHeight)
-                .overlay(Capsule().stroke(color, lineWidth: 1))
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
+        .padding(.top, 18)
+        .padding(.bottom, 14)
+        .padding(.leading, 20)
+        .padding(.trailing, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.textbookCard)
     }
 }
 
 // MARK: - Ruby text that wraps
 
-/// One unbreakable piece of source text: a whole annotated reading token, or a word (or single CJK
-/// character) of plain text.
 private struct RubyAtom: Identifiable {
     let id: Int
     let text: String
     let annotation: String?
-    /// The chunk this piece belongs to in the analysed phrase.
+    let isMismatched: Bool
     var chunk: Int? = nil
     var opensChunk = false
     var closesChunk = false
@@ -553,17 +677,16 @@ private func rubyAtoms(_ segments: [ReadingSegment], startingAt firstId: Int = 0
     var atoms: [RubyAtom] = []
     for segment in segments {
         if let annotation = segment.annotation {
-            atoms.append(RubyAtom(id: firstId + atoms.count, text: segment.text, annotation: annotation))
+            atoms.append(RubyAtom(id: firstId + atoms.count, text: segment.text, annotation: annotation, isMismatched: segment.isMismatched))
             continue
         }
         for piece in breakablePieces(segment.text) {
-            atoms.append(RubyAtom(id: firstId + atoms.count, text: piece, annotation: nil))
+            atoms.append(RubyAtom(id: firstId + atoms.count, text: piece, annotation: nil, isMismatched: false))
         }
     }
     return atoms
 }
 
-/// The phrase with gaps between chunks kept as plain text and chunk pieces tagged with their chunk.
 private func phraseAtoms(_ snapshot: Snapshot, breakdown: BreakdownResponse, showReadings: Bool) -> [RubyAtom] {
     var atoms: [RubyAtom] = []
     var offset = 0
@@ -582,7 +705,6 @@ private func phraseAtoms(_ snapshot: Snapshot, breakdown: BreakdownResponse, sho
     return atoms
 }
 
-/// Line-break opportunities: after whitespace, and around each CJK (or later-block) character.
 private func breakablePieces(_ text: String) -> [String] {
     var pieces: [String] = []
     var current = ""
@@ -606,21 +728,20 @@ private struct RubyAtomView: View {
     let atom: RubyAtom
     let baseFont: Font
     let rubyFont: Font
-    let color: Color
-    let rubyColor: Color
 
     var body: some View {
         VStack(spacing: 0) {
             if let annotation = atom.annotation {
                 Text(verbatim: annotation)
                     .font(rubyFont)
-                    .foregroundStyle(rubyColor)
+                    .foregroundStyle(atom.isMismatched ? Theme.fgWarning : Theme.fgCaption)
+                    .underline(atom.isMismatched, pattern: .dot, color: Theme.fgWarning)
                     .lineLimit(1)
                     .fixedSize()
             }
             Text(verbatim: atom.text)
                 .font(baseFont)
-                .foregroundStyle(color)
+                .foregroundStyle(Theme.textBody)
         }
     }
 }

@@ -114,6 +114,7 @@ final class StoredGroup {
     var position: Int = 0
     var exchanges: Data = Data()
     var wordFamilies: Data = Data()
+    var conversationStarredAt: Date?
 
     init(id: String) {
         self.id = id
@@ -125,6 +126,7 @@ final class StoredGroup {
         position = group.position
         exchanges = try StoredCoding.encode(group.exchanges)
         wordFamilies = try StoredCoding.encode(group.wordFamilies)
+        conversationStarredAt = group.conversationStarredAt
     }
 
     func record() throws -> GroupRecord {
@@ -133,8 +135,9 @@ final class StoredGroup {
             deckId: deckId,
             title: title,
             position: position,
-            exchanges: try StoredCoding.decode([TitledPosition].self, from: exchanges),
-            wordFamilies: try StoredCoding.decode([TitledPosition].self, from: wordFamilies)
+            exchanges: try StoredCoding.decode([GroupExchange].self, from: exchanges),
+            wordFamilies: try StoredCoding.decode([TitledPosition].self, from: wordFamilies),
+            conversationStarredAt: conversationStarredAt
         )
     }
 }

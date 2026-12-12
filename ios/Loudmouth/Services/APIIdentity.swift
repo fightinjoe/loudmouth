@@ -5,23 +5,56 @@ import FirebaseAuth
 import FirebaseAppCheck
 
 struct APIConfiguration: Sendable {
+    enum Mode: Sendable {
+        #if DEBUG
+        /// Unprotected local dev API (`PROTECTION_ENV=local`, e.g. `http://127.0.0.1:3001` or LAN IP).
+        /// Compiled out of Release builds.
+        case local
+        #endif
+        case protected(
+            projectID: String,
+            appID: String,
+            apiKey: String,
+            senderID: String,
+            bundleID: String,
+            useDebugProvider: Bool
+        )
+    }
+
     let baseURL: URL
-    let projectID: String
-    let appID: String
-    let apiKey: String
-    let senderID: String
-    let bundleID: String
-    let useDebugProvider: Bool
+    let mode: Mode
+
+    var isLocal: Bool {
+        #if DEBUG
+        if case .local = mode { return true }
+        #endif
+        return false
+    }
 
     static func load() throws -> APIConfiguration {
-        func value(_ key: String) throws -> String {
+        func optionalValue(_ key: String) -> String? {
             guard let text = Bundle.main.object(forInfoDictionaryKey: key) as? String,
                   !text.isEmpty, !text.contains("$("),
                   text == text.trimmingCharacters(in: .whitespacesAndNewlines) else {
+                return nil
+            }
+            return text
+        }
+        func value(_ key: String) throws -> String {
+            guard let text = optionalValue(key) else {
                 throw APIClientError.configuration
             }
             return text
         }
+
+        let process = ProcessInfo.processInfo.environment
+
+        #if DEBUG
+        if let localConfig = try loadLocalDebugConfiguration(optionalValue: optionalValue, process: process) {
+            return localConfig
+        }
+        #endif
+
         let environment = try value("LoudmouthProtectionEnvironment")
         let bundleID = try value("LoudmouthFirebaseBundleID")
         let projectID = try value("LoudmouthFirebaseProjectID")
@@ -49,7 +82,6 @@ struct APIConfiguration: Sendable {
         guard (environment == "production") == (bundleID == "com.fightinjoe.Loudmouth") else {
             throw APIClientError.configuration
         }
-        let process = ProcessInfo.processInfo.environment
         guard process["FIREBASE_AUTH_EMULATOR_HOST"] == nil,
               process["FIRESTORE_EMULATOR_HOST"] == nil,
               environment != "production" || process["FIRAAppCheckDebugToken"] == nil else {
@@ -64,10 +96,97 @@ struct APIConfiguration: Sendable {
             throw APIClientError.configuration
         }
         #endif
-        return APIConfiguration(baseURL: url, projectID: projectID, appID: appID,
-                                apiKey: apiKey, senderID: senderID, bundleID: bundleID,
-                                useDebugProvider: useDebugProvider)
+        return APIConfiguration(
+            baseURL: url,
+            mode: .protected(
+                projectID: projectID,
+                appID: appID,
+                apiKey: apiKey,
+                senderID: senderID,
+                bundleID: bundleID,
+                useDebugProvider: useDebugProvider
+            )
+        )
     }
+
+    #if DEBUG
+    /// Resolves a DEBUG-only local API target (`PROTECTION_ENV=local`, matching web `getApiConfiguration`).
+    /// Accepts either the `LOUDMOUTH_LOCAL_API_URL` launch environment variable, or `LoudmouthAPIURL`
+    /// with `LoudmouthProtectionEnvironment == "local"` (or empty Firebase keys and a local host).
+    private static func loadLocalDebugConfiguration(
+        optionalValue: (String) -> String?,
+        process: [String: String]
+    ) throws -> APIConfiguration? {
+        let firebaseKeys = [
+            "LoudmouthFirebaseBundleID",
+            "LoudmouthFirebaseProjectID",
+            "LoudmouthFirebaseSenderID",
+            "LoudmouthFirebaseAppID",
+            "LoudmouthFirebaseAPIKey",
+        ]
+        let hasAnyFirebaseKey = firebaseKeys.contains { optionalValue($0) != nil }
+
+        if let envURL = process["LOUDMOUTH_LOCAL_API_URL"]?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !envURL.isEmpty {
+            return APIConfiguration(baseURL: try validatedLocalURL(envURL), mode: .local)
+        }
+
+        let environment = optionalValue("LoudmouthProtectionEnvironment")
+        if environment == "local" {
+            guard !hasAnyFirebaseKey, let urlString = optionalValue("LoudmouthAPIURL") else {
+                throw APIClientError.configuration
+            }
+            return APIConfiguration(baseURL: try validatedLocalURL(urlString), mode: .local)
+        }
+
+        if !hasAnyFirebaseKey, let urlString = optionalValue("LoudmouthAPIURL"),
+           let components = URLComponents(string: urlString),
+           let host = components.host, isLocalHost(host) {
+            return APIConfiguration(baseURL: try validatedLocalURL(urlString), mode: .local)
+        }
+
+        return nil
+    }
+
+    private static func validatedLocalURL(_ raw: String) throws -> URL {
+        guard let components = URLComponents(string: raw),
+              let scheme = components.scheme?.lowercased(),
+              scheme == "http" || scheme == "https",
+              let host = components.host, !host.isEmpty,
+              isLocalHost(host),
+              components.user == nil, components.password == nil,
+              components.query == nil, components.fragment == nil,
+              components.path.isEmpty || components.path == "/",
+              let url = components.url else {
+            throw APIClientError.configuration
+        }
+        return url
+    }
+
+    /// True for loopback, Bonjour/mDNS `.local`, `.localhost`, `.internal`, unqualified names,
+    /// IPv6 literals (e.g. `::1`), and RFC1918 / loopback / link-local IPv4 addresses.
+    private static func isLocalHost(_ rawHost: String) -> Bool {
+        var host = rawHost.lowercased()
+        while host.hasSuffix(".") { host.removeLast() }
+        if host.isEmpty { return false }
+        if !host.contains(".") || host == "localhost" || host.hasSuffix(".localhost")
+            || host.hasSuffix(".local") || host.hasSuffix(".internal") || host.contains(":") {
+            return true
+        }
+        let octets = host.split(separator: ".").compactMap { UInt8($0) }
+        guard octets.count == 4, octets.map(String.init).joined(separator: ".") == host else {
+            return false
+        }
+        switch (octets[0], octets[1]) {
+        case (127, _), (10, _), (192, 168), (169, 254):
+            return true
+        case (172, 16...31):
+            return true
+        default:
+            return false
+        }
+    }
+    #endif
 }
 
 private final class StrictAppAttestProviderFactory: NSObject, AppCheckProviderFactory {
@@ -84,38 +203,51 @@ struct APICredentials: Sendable {
 
 actor APIIdentity {
     static let shared = APIIdentity()
+    private static let hangResetSeconds: TimeInterval = 45
     @MainActor private static var configuration: APIConfiguration?
-    private var acquisition: (id: UUID, task: Task<APICredentials, Error>)?
+    private var acquisition: (id: UUID, startedAt: Date, task: Task<APICredentials, Error>)?
     private var forceRefresh = false
 
     @MainActor static func configureAtStartup() {
-        guard configuration == nil, FirebaseApp.app() == nil,
-              let config = try? APIConfiguration.load() else { return }
+        guard configuration == nil, let config = try? APIConfiguration.load() else { return }
+        switch config.mode {
         #if DEBUG
-        if config.useDebugProvider {
-            AppCheck.setAppCheckProviderFactory(AppCheckDebugProviderFactory())
-        } else {
-            AppCheck.setAppCheckProviderFactory(StrictAppAttestProviderFactory())
-        }
-        #else
-        AppCheck.setAppCheckProviderFactory(StrictAppAttestProviderFactory())
+        case .local:
+            // Local dev API runs with PROTECTION_ENV=local and needs no Firebase credentials.
+            configuration = config
+            return
         #endif
-        let options = FirebaseOptions(googleAppID: config.appID, gcmSenderID: config.senderID)
-        options.apiKey = config.apiKey
-        options.projectID = config.projectID
-        options.bundleID = config.bundleID
-        FirebaseApp.configure(options: options)
-        configuration = config
+        case let .protected(projectID, appID, apiKey, senderID, bundleID, useDebugProvider):
+            guard FirebaseApp.app() == nil else { return }
+            #if DEBUG
+            if useDebugProvider {
+                AppCheck.setAppCheckProviderFactory(AppCheckDebugProviderFactory())
+            } else {
+                AppCheck.setAppCheckProviderFactory(StrictAppAttestProviderFactory())
+            }
+            #else
+            AppCheck.setAppCheckProviderFactory(StrictAppAttestProviderFactory())
+            #endif
+            let options = FirebaseOptions(googleAppID: appID, gcmSenderID: senderID)
+            options.apiKey = apiKey
+            options.projectID = projectID
+            options.bundleID = bundleID
+            FirebaseApp.configure(options: options)
+            configuration = config
+        }
     }
 
     func credentials() async throws -> APICredentials {
         try Task.checkCancellation()
         guard let config = await Self.configuration else { throw APIClientError.configuration }
-        guard config.useDebugProvider || DCAppAttestService.shared.isSupported else {
+        guard case let .protected(_, _, _, _, _, useDebugProvider) = config.mode else {
+            throw APIClientError.configuration
+        }
+        guard useDebugProvider || DCAppAttestService.shared.isSupported else {
             throw APIClientError.unsupportedDevice
         }
-        let pending: (id: UUID, task: Task<APICredentials, Error>)
-        if let acquisition {
+        let pending: (id: UUID, startedAt: Date, task: Task<APICredentials, Error>)
+        if let acquisition, Date().timeIntervalSince(acquisition.startedAt) < Self.hangResetSeconds {
             pending = acquisition
         } else {
             let id = UUID()
@@ -125,13 +257,20 @@ actor APIIdentity {
                 do {
                     let auth = Auth.auth()
                     // Firebase serializes persisted-user loading before this synchronous getter.
-                    let user: User
+                    let identity: String
                     if let current = auth.currentUser {
-                        user = current
+                        do {
+                            identity = try await current.getIDToken(forcingRefresh: refresh)
+                        } catch let error as NSError where error.domain == AuthErrorDomain
+                            && error.code == AuthErrorCode.userTokenExpired.rawValue {
+                            // Persisted anonymous user was deleted or expired; create a fresh one.
+                            let freshUser = try await auth.signInAnonymously().user
+                            identity = try await freshUser.getIDToken(forcingRefresh: true)
+                        }
                     } else {
-                        user = try await auth.signInAnonymously().user
+                        let user = try await auth.signInAnonymously().user
+                        identity = try await user.getIDToken(forcingRefresh: refresh)
                     }
-                    let identity = try await user.getIDToken(forcingRefresh: refresh)
                     let appCheck = AppCheck.appCheck()
                     let evidence = try await appCheck.token(forcingRefresh: refresh)
                     return APICredentials(identityToken: identity, appCheckToken: evidence.token)
@@ -139,9 +278,9 @@ actor APIIdentity {
                     throw APIClientError.verification
                 }
             }
-            pending = (id, task)
+            pending = (id, Date(), task)
             acquisition = pending
-            // Clear only when SDK work actually ends, not when one caller stops waiting.
+            // Clear when SDK work actually ends, not when one caller stops waiting.
             Task {
                 _ = await task.result
                 self.finished(id)

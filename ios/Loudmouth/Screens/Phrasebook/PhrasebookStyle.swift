@@ -2,24 +2,47 @@ import SwiftUI
 import LoudmouthCore
 
 /// Phrasebook-view metrics, type, and small helpers from `web/app/src/styles/textbook-content.css`,
-/// `components.css`, and the content-pane modules. Colors come from `Theme`; the gray primitives
-/// `Theme` does not name live here.
+/// `components.css`, and the content-pane modules.
 enum PhrasebookStyle {
     /// `--gray-200` (#e2e7f0): card group borders, hairlines.
-    static let gray200 = Color(.sRGB, red: 0.8862, green: 0.9059, blue: 0.9412, opacity: 1)
+    static let gray200 = Theme.textbookRule
     /// `--gray-400`.
     static let gray400 = Theme.textTertiary
-    /// `--gray-500 / .3`: the chapter sheet scrim.
+    /// `--gray-500 / .3`: modal scrim.
     static let scrim = Theme.textSecondary.opacity(0.3)
 
-    /// Header switches from bubble to bar past this offset…
-    static let collapseAt: CGFloat = 150
-    /// …and back below this one; the gap prevents flicker.
-    static let expandAt: CGFloat = 110
-    /// Where the white reading surface starts below the illustration (`--phrasebook-content-top`).
-    static let contentTop: CGFloat = 360
-    /// Display height of the tallest stamp in the header's stamp tile; one scale for every stamp.
-    static let stampHeight: CGFloat = 88
+    /// Where the reading surface starts below the illustration (`--phrasebook-content-top`).
+    static let contentTop: CGFloat = 412
+    /// Slim collapsed title bar height excluding top safe area (`--phrasebook-titlebar-height`).
+    static let titleBarHeight: CGFloat = 64
+    /// Sticky category tabs height (`--phrasebook-tabs-height`).
+    static let tabsHeight: CGFloat = 41
+    /// Swipe-to-star tray width (`--card-tray-width`).
+    static let cardTrayWidth: CGFloat = 64
+    /// Display height of the tallest stamp in the header's stamp tile (`STAMP_DISPLAY_HEIGHT`, 88 pt).
+    static let stampHeight: CGFloat = CGFloat(stampDisplayHeight)
+
+    /// Number of cards visible in a section's initial `peek` state (`PEEK_CARD_LIMIT`).
+    static let peekCardLimit: Int = 2
+
+    /// Raw pull distance required to break through the header detent (`DETENT_PX`).
+    static let detentThreshold: CGFloat = 56
+    /// Immediate rubber-band resistance multiplier before breakaway (`RESISTANCE_GIVE`).
+    static let detentResistanceGive: CGFloat = 0.34
+    /// Overpull rubber-band multiplier (`OVERPULL_GIVE`).
+    static let detentOverpullGive: CGFloat = 0.16
+    /// Crisp pop duration once the detent breaks (`POP_MS`).
+    static let detentPopDuration: Double = 0.17
+    /// Crisp snap-back duration when released below the detent (`REBOUND_MS`).
+    static let detentReboundDuration: Double = 0.13
+    /// Illustration parallax factor during header collapse (`PARALLAX_FACTOR`).
+    static let detentParallaxFactor: CGFloat = 0.5
+    /// Asymptotic rubber-band curve matching `web/app/src/panes/phrasebook-detent.ts`.
+    static func rubberBand(_ raw: CGFloat, threshold: CGFloat = detentThreshold, give: CGFloat = detentResistanceGive) -> CGFloat {
+        guard raw > 0 else { return 0 }
+        let cap = threshold * give * 1.45
+        return (cap * raw * give) / (cap + raw * give)
+    }
 
     /// Roboto Condensed labels (system condensed width stands in).
     static func condensed(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
@@ -31,7 +54,17 @@ enum PhrasebookStyle {
         .system(size: size, weight: weight)
     }
 
-    /// `plural` from `chapter-card.ts`: "1 word", "3 words".
+    /// Inter 300 italic English translations (`.card-term-english`).
+    static func translation(_ size: CGFloat = 18) -> Font {
+        .system(size: size, weight: .light).italic()
+    }
+
+    /// Inter 300 Word definitions and grammar notes (`.card-term-definition`).
+    static func definition(_ size: CGFloat = 14) -> Font {
+        .system(size: size, weight: .light)
+    }
+
+    /// `"1 word"`, `"3 words"`.
     static func plural(_ count: Int, _ word: String) -> String {
         "\(count) \(word)\(count == 1 ? "" : "s")"
     }
@@ -42,27 +75,5 @@ enum PhrasebookStyle {
         if let library = error as? LibraryError { return library.description }
         let description = error.localizedDescription
         return description.isEmpty ? "The change could not be saved." : description
-    }
-
-    /// Topic and word-family label used by Starred items, e.g. "Ordering drinks · Drinks" (web `entryContextLabel`).
-    static func entryContextLabel(_ entry: LibraryEntry, chapters: [DeckChapter]) -> String {
-        let groupId = entry.wordPlacement?.groupId ?? entry.occurrence?.groupId
-        var topics: [Topic] = []
-        for chapter in chapters {
-            if case let .category(category) = chapter { topics = category.topics; break }
-        }
-        guard let topic = topics.first(where: { $0.groupId == groupId }) else {
-            return chapters.first { chapter in
-                switch chapter {
-                case .starred, .category: false
-                default: chapter.entries.contains { $0.key == entry.key }
-                }
-            }?.title ?? ""
-        }
-        if let placement = entry.wordPlacement,
-           let family = topic.words.first(where: { $0.id == placement.familyId })?.title, !family.isEmpty {
-            return "\(topic.title) · \(family)"
-        }
-        return topic.title
     }
 }

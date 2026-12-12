@@ -37,47 +37,69 @@ enum PhrasebookAPI {
     }
 
     static func context(seed: String, language: Lang, ability: Ability?) async throws -> ContextResponse {
-        let value = try await post("/context", ContextBody(seed: seed, language: language, ability: ability))
+        let (value, _) = try await post("/context", ContextBody(seed: seed, language: language, ability: ability))
         return try validated { try validateContextResult(value) }
     }
 
+    static func topics(_ request: TopicsRequest) async throws -> TopicsResponse {
+        let checked: TopicsRequest
+        do {
+            checked = try validateTopicsRequest(request)
+        } catch {
+            throw APIClientError(message: "This generation request is not supported. Review the input or update the app.")
+        }
+        let (value, _) = try await post("/topics", checked)
+        return try validated { try validateTopicsResponse(value) }
+    }
+
     static func title(seed: String) async throws -> String {
-        let value = try await post("/phrasebook-title", TitleBody(seed: seed))
+        let (value, _) = try await post("/phrasebook-title", TitleBody(seed: seed))
         return try validated { try validatePhrasebookTitleResponse(value) }
     }
 
-    /// Rejects a response whose topics are not exactly the submitted checklist, in order.
+    /// Rejects a response whose topics are not exactly the submitted trimmed checklist, in order.
     static func phrasebook(
         seed: String, language: Lang, ability: Ability, answers: [String: String], checklist: [String]
     ) async throws -> PhrasebookResponse {
-        let body = PhrasebookBody(seed: seed, language: language, ability: ability, answers: answers, checklist: checklist)
-        let value = try await post("/phrasebook", body)
+        let expected = checklist.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let body = PhrasebookBody(seed: seed, language: language, ability: ability, answers: answers, checklist: expected)
+        let (value, _) = try await post("/phrasebook", body)
         let result = try validated { try validatePhrasebookResponse(value) }
-        guard result.groups.map(\.title) == checklist else { throw topicsMismatch }
+        guard result.groups.count == expected.count,
+              zip(result.groups.map(\.title), expected).allSatisfy({ $0.utf16.elementsEqual($1.utf16) }) else {
+            throw topicsMismatch
+        }
         return result
     }
 
     /// Requests the stamp sheet for the `/context` artwork plan's subjects.
-    static func image(stamps: [StampSubject]) async throws -> StampArtwork {
-        let value = try await post("/phrasebook-image", PhrasebookImageRequest(stamps: stamps))
+    static func image(stamps: [StampSubject], token: String? = nil) async throws -> StampArtwork {
+        let checked: PhrasebookImageRequest
+        do {
+            checked = try validatePhrasebookImageRequest(PhrasebookImageRequest(stamps: stamps, token: token))
+        } catch {
+            throw responseInvalid
+        }
+        let (value, _) = try await post("/phrasebook-image", checked)
         return try validated { try validatePhrasebookImageResponse(value) }.artwork
     }
 
-    static func breakdown(_ request: BreakdownRequest) async throws -> BreakdownResponse {
+    static func breakdown(_ request: BreakdownRequest) async throws -> (response: BreakdownResponse, rawJSON: Data) {
         let checked: BreakdownRequest
         do {
             checked = try validateBreakdownRequest(request)
         } catch {
             throw breakdownUnsupported
         }
-        let value = try await post("/phrase-breakdown", checked)
-        return try validated { try validateBreakdownResponse(value, request: checked) }
+        let (value, rawData) = try await post("/phrase-breakdown", checked)
+        let validatedResponse = try validated { try validateBreakdownResponse(value, request: checked) }
+        return (validatedResponse, rawData)
     }
 
-    private static func post(_ path: String, _ body: some Encodable) async throws -> JSONValue {
+    private static func post(_ path: String, _ body: some Encodable) async throws -> (JSONValue, Data) {
         let data = try await APIClient.shared.post(path: path, body: try JSONEncoder().encode(body))
         do {
-            return try JSONValue.parse(data)
+            return (try JSONValue.parse(data), data)
         } catch {
             throw responseUncertain
         }

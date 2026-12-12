@@ -50,6 +50,8 @@ public enum LibraryError: Error, Equatable, CustomStringConvertible {
     case invalidInput(path: String, message: String)
     case deckNotFound(String)
     case cardNotFound(String)
+    case groupNotFound(groupId: String, deckId: String)
+    case exchangeNotFound(exchangeId: String, groupId: String)
     /// A card's language differs from the phrasebook's.
     case languageMismatch(String)
     /// A stored card no longer matches its indexed language, type or identity key.
@@ -66,6 +68,8 @@ public enum LibraryError: Error, Equatable, CustomStringConvertible {
         case let .invalidInput(path, message): "\(path) \(message)"
         case let .deckNotFound(id): "Deck \(id) does not exist."
         case let .cardNotFound(id): "Card \(id) does not exist."
+        case let .groupNotFound(groupId, deckId): "Group \(groupId) does not exist in deck \(deckId)."
+        case let .exchangeNotFound(exchangeId, groupId): "Exchange \(exchangeId) does not exist in group \(groupId)."
         case let .languageMismatch(message): message
         case let .corruptCard(id): "Stored card \(id) violates its identity invariants."
         case let .unselectedDraftReference(id): "Source refers to unselected draft occurrence \(id)."
@@ -280,6 +284,88 @@ public struct LibraryGraph: Sendable, Equatable {
             guard entry.membership?.starredAt != nil else { return false }
             return seen.insert(entry.cardId).inserted
         }
+    }
+
+    /// `getStarredByLang`: all starred cards, starred exchanges, and starred conversations across every
+    /// phrasebook in `lang`. Groups stay in deck-recency then topic-position order.
+    public func starredByLang(_ lang: Lang) -> LangStarredData {
+        let langDecks = decks(lang: lang).sorted { left, right in
+            let leftTime = left.lastAccessedAt ?? left.createdAt
+            let rightTime = right.lastAccessedAt ?? right.createdAt
+            if leftTime != rightTime { return leftTime > rightTime }
+            if left.name != right.name { return left.name < right.name }
+            return left.id < right.id
+        }
+        guard !langDecks.isEmpty else { return LangStarredData(entries: [], groups: [], starredCount: 0) }
+
+        var resultGroups: [GroupRecord] = []
+        var resultEntries: [LibraryEntry] = []
+        var starredCardIds = Set<String>()
+        var starredExchangeCount = 0
+        var starredConversationCount = 0
+
+        for deck in langDecks {
+            let deckEntries = entries(deckId: deck.id)
+            let deckGroups = groups(deckId: deck.id)
+
+            var starredExchangeIds = Set<String>()
+            var starredConversationGroupIds = Set<String>()
+            var groupsWithStarredEntries = Set<String>()
+
+            for entry in deckEntries {
+                guard entry.membership?.starredAt != nil else { continue }
+                starredCardIds.insert(entry.cardId)
+                if let groupId = entry.occurrence?.groupId ?? entry.wordPlacement?.groupId {
+                    groupsWithStarredEntries.insert(groupId)
+                }
+            }
+
+            for group in deckGroups {
+                var hasStarredGroup = false
+                for exchange in group.exchanges where exchange.starredAt != nil {
+                    starredExchangeIds.insert(exchange.id)
+                    starredExchangeCount += 1
+                    hasStarredGroup = true
+                }
+                if group.conversationStarredAt != nil {
+                    starredConversationGroupIds.insert(group.id)
+                    starredConversationCount += 1
+                    hasStarredGroup = true
+                }
+                if hasStarredGroup || groupsWithStarredEntries.contains(group.id) {
+                    resultGroups.append(group)
+                }
+            }
+
+            for entry in deckEntries {
+                let isCardStarred = entry.membership?.starredAt != nil
+                let inStarredExchange = entry.occurrence?.section == .likelyExchanges
+                    && entry.occurrence?.exchangeId.map(starredExchangeIds.contains) == true
+                let inStarredConversation = entry.occurrence?.section == .exampleConversation
+                    && entry.occurrence?.groupId.map(starredConversationGroupIds.contains) == true
+                if isCardStarred || inStarredExchange || inStarredConversation {
+                    resultEntries.append(entry)
+                }
+            }
+        }
+
+        return LangStarredData(
+            entries: resultEntries,
+            groups: resultGroups,
+            starredCount: starredCardIds.count + starredExchangeCount + starredConversationCount
+        )
+    }
+}
+
+public struct LangStarredData: Hashable, Sendable {
+    public var entries: [LibraryEntry]
+    public var groups: [GroupRecord]
+    public var starredCount: Int
+
+    public init(entries: [LibraryEntry], groups: [GroupRecord], starredCount: Int) {
+        self.entries = entries
+        self.groups = groups
+        self.starredCount = starredCount
     }
 }
 

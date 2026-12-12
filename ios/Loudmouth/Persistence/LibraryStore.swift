@@ -80,6 +80,18 @@ actor LibraryStore: ModelActor {
         return (result.cardId, result.starredAt)
     }
 
+    func toggleExchangeStar(deckId: String, groupId: String, exchangeId: String) throws -> Date? {
+        let result = try graph.toggleExchangeStar(deckId: deckId, groupId: groupId, exchangeId: exchangeId, now: Date())
+        try persist(result.changes)
+        return result.starredAt
+    }
+
+    func toggleConversationStar(deckId: String, groupId: String) throws -> Date? {
+        let result = try graph.toggleConversationStar(deckId: deckId, groupId: groupId, now: Date())
+        try persist(result.changes)
+        return result.starredAt
+    }
+
     func reorderEntries(deckId: String, entryKeys: [String]) throws {
         try persist(try graph.reorderEntries(deckId: deckId, entryKeys: entryKeys))
     }

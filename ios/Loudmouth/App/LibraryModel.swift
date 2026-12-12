@@ -29,6 +29,20 @@ import LoudmouthCore
         return result
     }
 
+    func toggleExchangeStar(deckId: String, groupId: String, exchangeId: String) async throws -> Date? {
+        let store = try requireStore()
+        let starredAt = try await store.toggleExchangeStar(deckId: deckId, groupId: groupId, exchangeId: exchangeId)
+        graph = await store.snapshot()
+        return starredAt
+    }
+
+    func toggleConversationStar(deckId: String, groupId: String) async throws -> Date? {
+        let store = try requireStore()
+        let starredAt = try await store.toggleConversationStar(deckId: deckId, groupId: groupId)
+        graph = await store.snapshot()
+        return starredAt
+    }
+
     func reorderEntries(deckId: String, entryKeys: [String]) async throws {
         let store = try requireStore()
         try await store.reorderEntries(deckId: deckId, entryKeys: entryKeys)
@@ -45,6 +59,7 @@ import LoudmouthCore
         let store = try requireStore()
         try await store.deleteDeck(id: id)
         graph = await store.snapshot()
+        BreakdownCache.shared.deleteDeck(id)
     }
 
     /// False when the request is stale or the deck no longer accepts it.

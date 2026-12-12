@@ -2,252 +2,502 @@ import SwiftUI
 import ImageIO
 import LoudmouthCore
 
-/// The phrasebook reading frame (web `renderDeckBody` + `renderPhrasebookTitle`): a fixed title layer
-/// over a scroller whose illustration and target-language pill scroll with the white reading surface,
-/// then an optional footer (error line, Review tray). Language browse uses the same frame.
-struct PhrasebookFrame<Surface: View, Footer: View>: View {
+/// The shared phrasebook reader frame (Figma 1376:37362; web `content-pane.ts` + `phrasebook-detent.ts`).
+/// Powers both stored phrasebooks and the read-only Language Starred view.
+///
+/// Two-state detent architecture:
+/// - Fixed illustration lead (`412 + safeTop`) behind a translating sheet (category tabs + dedicated
+///   card scroller).
+/// - Pulling up against the expanded hero applies asymptotic rubber-band resistance (`give: 0.34`);
+///   releasing below `56 pt` rebounds (`130 ms`), while crossing `56 pt` (or a brisk flick) pops
+///   mid-gesture (`170 ms`) straight into the collapsed state with `0.5×` artwork parallax and
+///   non-overlapping bubble-to-minibar crossfade.
+/// - Once collapsed, the card `ScrollView` unlocks for native 1:1 scrolling; pulling down from the top
+///   (past `56 pt` overscroll, or dragging down on the tab bar/minibar) pops back to expanded.
+/// - Switching tabs while collapsed resets the card scroller to top without pulling the hero back.
+struct PhrasebookReaderFrame<Content: View>: View {
     let title: String
     let lang: Lang
     let illustration: DeckIllustration?
-    /// Shows the Settings button when set (stored phrasebooks only).
-    var onSettings: (() -> Void)?
-    /// The chapter sheet is open: the landing, title layer, and footer ignore input and VoiceOver.
-    var isInert: Bool = false
-    @ViewBuilder var surface: () -> Surface
-    @ViewBuilder var footer: () -> Footer
+    let tabs: [DeckTab]
+    let activeTab: TabKey
+    let starredCount: Int
+    var isEditing: Bool = false
+    var isSaving: Bool = false
+    var initialCollapsed: Bool = false
+    var onHeaderCollapsedChange: ((Bool) -> Void)? = nil
+    var onSelectTab: (TabKey) -> Void
+    var onLibrary: () -> Void
+    var onSettings: (() -> Void)? = nil
+    var onCancelEdit: (() -> Void)? = nil
+    var onDoneEdit: (() -> Void)? = nil
+    var scrollToId: String? = nil
+    var scrollTrigger: Int = 0
+    @ViewBuilder var content: () -> Content
 
-    @Environment(PaneRouter.self) private var router
+    @Environment(\.phrasebookPalette) private var palette
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var isCollapsed = false
-    /// Top content inset the scroll view applies on its own (0 until measured); the lead shrinks by it
-    /// so the reading surface starts at the same screen position either way.
-    @State private var scrollInsetTop: CGFloat = 0
+
+    @State private var isCollapsed: Bool
+    @State private var collapsePx: CGFloat
+    @State private var gesturePopped = false
+    @State private var cardScrollTop: CGFloat = 0
+    @State private var cardScrollPosition = ScrollPosition(y: 0)
+
+    private static var snapY: CGFloat { PhrasebookStyle.contentTop - PhrasebookStyle.titleBarHeight } // 348
+    private static var popAnimation: Animation { .timingCurve(0.22, 1, 0.36, 1, duration: PhrasebookStyle.detentPopDuration) }
+    private static var reboundAnimation: Animation { .timingCurve(0.22, 1, 0.36, 1, duration: PhrasebookStyle.detentReboundDuration) }
+
+    init(
+        title: String,
+        lang: Lang,
+        illustration: DeckIllustration?,
+        tabs: [DeckTab],
+        activeTab: TabKey,
+        starredCount: Int,
+        isEditing: Bool = false,
+        isSaving: Bool = false,
+        initialCollapsed: Bool = false,
+        onHeaderCollapsedChange: ((Bool) -> Void)? = nil,
+        onSelectTab: @escaping (TabKey) -> Void,
+        onLibrary: @escaping () -> Void,
+        onSettings: (() -> Void)? = nil,
+        onCancelEdit: (() -> Void)? = nil,
+        onDoneEdit: (() -> Void)? = nil,
+        scrollToId: String? = nil,
+        scrollTrigger: Int = 0,
+        @ViewBuilder content: @escaping () -> Content
+    ) {
+        self.title = title
+        self.lang = lang
+        self.illustration = illustration
+        self.tabs = tabs
+        self.activeTab = activeTab
+        self.starredCount = starredCount
+        self.isEditing = isEditing
+        self.isSaving = isSaving
+        self.initialCollapsed = initialCollapsed
+        self.onHeaderCollapsedChange = onHeaderCollapsedChange
+        self.onSelectTab = onSelectTab
+        self.onLibrary = onLibrary
+        self.onSettings = onSettings
+        self.onCancelEdit = onCancelEdit
+        self.onDoneEdit = onDoneEdit
+        self.scrollToId = scrollToId
+        self.scrollTrigger = scrollTrigger
+        self.content = content
+        _isCollapsed = State(initialValue: initialCollapsed)
+        _collapsePx = State(initialValue: initialCollapsed ? Self.snapY : 0)
+    }
+
+    /// Effective visual collapse offset including subtle pull-down feedback when overscrolling at top.
+    private var effectiveCollapsePx: CGFloat {
+        if isCollapsed && cardScrollTop < 0 {
+            return max(0, collapsePx - PhrasebookStyle.rubberBand(-cardScrollTop))
+        }
+        return collapsePx
+    }
+
+    private var progress: CGFloat {
+        guard Self.snapY > 0 else { return 0 }
+        return min(1, max(0, effectiveCollapsePx / Self.snapY))
+    }
+
+    /// Non-overlapping crossfade: bubble finishes fading out at 0.55; minibar starts fading in at 0.58.
+    private var bubbleOpacity: Double {
+        let t = min(1, max(0, (progress - 0.15) / 0.40))
+        return Double(1 - t)
+    }
+
+    private var minibarOpacity: Double {
+        let t = min(1, max(0, (progress - 0.58) / 0.34))
+        return Double(t)
+    }
+
+    private var pillOpacity: Double {
+        let t = min(1, max(0, (progress - 0.35) / 0.35))
+        return Double(1 - t)
+    }
 
     var body: some View {
         GeometryReader { proxy in
             let safeTop = proxy.safeAreaInsets.top
             let width = proxy.size.width
+            let sheetHeight = max(0, proxy.size.height - (safeTop + PhrasebookStyle.titleBarHeight))
+            let sheetY = safeTop + PhrasebookStyle.contentTop - collapsePx
+
             ZStack(alignment: .top) {
+                // Layer 1: fixed illustration lead behind the translating sheet.
+                hero(safeTop: safeTop, width: width)
+
+                // Layer 2: translating sheet (pinned category tabs + dedicated card scroller).
                 VStack(spacing: 0) {
-                    reader(safeTop: safeTop, width: width, height: proxy.size.height)
-                    footer()
+                    tabBar(width: width)
+                        .gesture(isCollapsed && !isEditing ? collapsedPullDownGesture : nil)
+
+                    ScrollViewReader { scrollProxy in
+                        ScrollView(.vertical) {
+                            content()
+                                .frame(maxWidth: .infinity, alignment: .topLeading)
+                                .background(Theme.bgSurface)
+                        }
+                        .scrollPosition($cardScrollPosition)
+                        .scrollDisabled(!isCollapsed && !isEditing)
+                        .scrollIndicators(.hidden)
+                        .background(Theme.bgSurface)
+                        .onScrollGeometryChange(for: CGFloat.self) { geo in
+                            geo.contentOffset.y + geo.contentInsets.top
+                        } action: { _, offset in
+                            cardScrollTop = offset
+                            if isCollapsed && !isEditing && offset <= -PhrasebookStyle.detentThreshold {
+                                popToExpanded()
+                            }
+                        }
+                        .onChange(of: scrollTrigger) { _, _ in
+                            guard let scrollToId else { return }
+                            collapseInstant()
+                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+                                scrollProxy.scrollTo(scrollToId, anchor: .center)
+                            }
+                        }
+                        .onChange(of: activeTab) { _, _ in
+                            if isCollapsed {
+                                cardScrollPosition.scrollTo(y: 0)
+                            }
+                        }
+                    }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .ignoresSafeArea(.container, edges: .top)
-                PhrasebookTitleLayer(
-                    title: title,
-                    safeTop: safeTop,
-                    width: width,
-                    isCollapsed: isCollapsed,
-                    onLibrary: { router.revealNavigation() },
-                    onSettings: onSettings
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                .ignoresSafeArea(.container, edges: .top)
+                .frame(width: width, height: sheetHeight, alignment: .top)
+                .background(Theme.bgSurface)
+                .offset(y: sheetY)
+
+                // Layer 3: slim single-line collapsed title bar (tapping expands header).
+                minibar(safeTop: safeTop, width: width)
+                    .opacity(minibarOpacity)
+                    .allowsHitTesting(isCollapsed && !isEditing)
+                    .onTapGesture {
+                        if isCollapsed && !isEditing { popToExpanded() }
+                    }
+                    .gesture(isCollapsed && !isEditing ? collapsedPullDownGesture : nil)
+                    .accessibilityHidden(!isCollapsed)
+
+                // Layer 4: fixed topbar controls (Library left; Settings or Cancel/Done right).
+                topbarControls(safeTop: safeTop)
             }
-            .allowsHitTesting(!isInert)
-            .accessibilityHidden(isInert)
+            .frame(width: width, height: proxy.size.height, alignment: .top)
+            .clipped()
+            .background(Theme.bgSurface)
+            .simultaneousGesture(!isCollapsed && !isEditing ? expandedPullUpGesture : nil)
         }
         .ignoresSafeArea(.container, edges: .top)
-        .background(Theme.bgSurface)
+        .onChange(of: isEditing) { _, editing in
+            if editing { collapseInstant() }
+        }
     }
 
-    private func reader(safeTop: CGFloat, width: CGFloat, height: CGFloat) -> some View {
-        let leadTop = max(0, safeTop - scrollInsetTop)
-        let leadHeight = PhrasebookStyle.contentTop + leadTop
-        return ScrollView(.vertical) {
-            VStack(spacing: 0) {
-                ZStack(alignment: .topTrailing) {
-                    PhrasebookIllustration(illustration: illustration)
-                        .frame(width: width, height: leadHeight + 28)
-                        .mask(HeaderMaskShape())
-                        .accessibilityHidden(true)
-                    Text(verbatim: "\(lang.displayName) \(lang.flag)")
-                        .textCase(.uppercase)
-                        .font(PhrasebookStyle.condensed(14))
-                        .foregroundStyle(Theme.phrasebookAccent)
-                        .padding(.vertical, 4)
-                        .padding(.horizontal, 12)
-                        .background(Theme.phrasebookAccentSoft, in: Capsule())
-                        .overlay(Capsule().strokeBorder(Theme.bgSurface, lineWidth: 2))
-                        .padding(.top, leadTop + 195)
-                        .padding(.trailing, 24)
-                }
-                .frame(width: width, height: leadHeight, alignment: .top)
+    // MARK: Detent Gestures & Transitions
 
-                surface()
-                    .frame(maxWidth: .infinity, alignment: .top)
-                    .padding(.top, 7)
-                    .padding(.bottom, 36)
-                    .frame(minHeight: max(0, height - PhrasebookStyle.contentTop), alignment: .top)
-                    .background(Theme.bgSurface)
+    /// Pull up anywhere while expanded to pop into collapsed state (with rubber-band resistance).
+    private var expandedPullUpGesture: some Gesture {
+        DragGesture(minimumDistance: 10, coordinateSpace: .local)
+            .onChanged { value in
+                guard !isCollapsed, !gesturePopped else { return }
+                let dx = value.translation.width
+                let dy = value.translation.height
+                guard abs(dy) > abs(dx) * 1.15 else { return }
+                if dy < 0 {
+                    let raw = -dy
+                    if raw >= PhrasebookStyle.detentThreshold {
+                        gesturePopped = true
+                        popToCollapsed()
+                    } else {
+                        collapsePx = PhrasebookStyle.rubberBand(raw)
+                    }
+                } else {
+                    collapsePx = -PhrasebookStyle.rubberBand(dy, give: PhrasebookStyle.detentOverpullGive)
+                }
+            }
+            .onEnded { value in
+                let wasPopped = gesturePopped
+                gesturePopped = false
+                guard !wasPopped, !isCollapsed else { return }
+                let dy = value.translation.height
+                let predictedDy = value.predictedEndTranslation.height
+                if -dy >= PhrasebookStyle.detentThreshold || -predictedDy >= PhrasebookStyle.detentThreshold * 1.6 {
+                    popToCollapsed()
+                } else {
+                    reboundToExpanded()
+                }
+            }
+    }
+
+    /// Pull down on the collapsed tab bar or minibar to pop back into expanded state.
+    private var collapsedPullDownGesture: some Gesture {
+        DragGesture(minimumDistance: 10, coordinateSpace: .local)
+            .onChanged { value in
+                guard isCollapsed, !gesturePopped else { return }
+                let dx = value.translation.width
+                let dy = value.translation.height
+                guard dy > 0, abs(dy) > abs(dx) * 1.15 else { return }
+                if dy >= PhrasebookStyle.detentThreshold {
+                    gesturePopped = true
+                    popToExpanded()
+                } else {
+                    collapsePx = Self.snapY - PhrasebookStyle.rubberBand(dy)
+                }
+            }
+            .onEnded { value in
+                let wasPopped = gesturePopped
+                gesturePopped = false
+                guard !wasPopped, isCollapsed else { return }
+                let dy = value.translation.height
+                let predictedDy = value.predictedEndTranslation.height
+                if dy >= PhrasebookStyle.detentThreshold || predictedDy >= PhrasebookStyle.detentThreshold * 1.6 {
+                    popToExpanded()
+                } else {
+                    reboundToCollapsed()
+                }
+            }
+    }
+
+    private func popToCollapsed() {
+        isCollapsed = true
+        if reduceMotion {
+            collapsePx = Self.snapY
+        } else {
+            withAnimation(Self.popAnimation) {
+                collapsePx = Self.snapY
             }
         }
-        .scrollIndicators(.hidden)
-        .onScrollGeometryChange(for: CGFloat.self) { geometry in
-            geometry.contentInsets.top
-        } action: { _, inset in
-            scrollInsetTop = inset
+        onHeaderCollapsedChange?(true)
+    }
+
+    private func popToExpanded() {
+        isCollapsed = false
+        cardScrollPosition.scrollTo(y: 0)
+        if reduceMotion {
+            collapsePx = 0
+        } else {
+            withAnimation(Self.popAnimation) {
+                collapsePx = 0
+            }
         }
-        .onScrollGeometryChange(for: CGFloat.self) { geometry in
-            geometry.contentOffset.y + geometry.contentInsets.top
-        } action: { _, offset in
-            let next = isCollapsed ? offset >= PhrasebookStyle.expandAt : offset > PhrasebookStyle.collapseAt
-            guard next != isCollapsed else { return }
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) { isCollapsed = next }
+        onHeaderCollapsedChange?(false)
+    }
+
+    private func reboundToExpanded() {
+        if reduceMotion {
+            collapsePx = 0
+        } else {
+            withAnimation(Self.reboundAnimation) {
+                collapsePx = 0
+            }
         }
     }
-}
 
-// MARK: - Title layer
-
-/// Bubble title with Library and Settings; past the collapse threshold a slim single-line bar replaces it.
-private struct PhrasebookTitleLayer: View {
-    let title: String
-    let safeTop: CGFloat
-    let width: CGFloat
-    let isCollapsed: Bool
-    let onLibrary: () -> Void
-    let onSettings: (() -> Void)?
-
-    var body: some View {
-        ZStack(alignment: .top) {
-            bubble
-                .opacity(isCollapsed ? 0 : 1)
-                .offset(y: isCollapsed ? -24 : 0)
-                .allowsHitTesting(!isCollapsed)
-            minibar
-                .opacity(isCollapsed ? 1 : 0)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            controls
+    private func reboundToCollapsed() {
+        if reduceMotion {
+            collapsePx = Self.snapY
+        } else {
+            withAnimation(Self.reboundAnimation) {
+                collapsePx = Self.snapY
+            }
         }
-        .frame(width: width, height: 248 + safeTop, alignment: .top)
+    }
+
+    private func collapseInstant() {
+        isCollapsed = true
+        collapsePx = Self.snapY
+        onHeaderCollapsedChange?(true)
+    }
+
+    // MARK: Hero
+
+    private func hero(safeTop: CGFloat, width: CGFloat) -> some View {
+        let totalHeight = PhrasebookStyle.contentTop + safeTop
+        let parallax = reduceMotion ? 0 : -effectiveCollapsePx * PhrasebookStyle.detentParallaxFactor
+        let bubbleWidth = min(396, max(280, width - 8))
+        let titleFontSize = min(max(20, width * 0.062), 28)
+
+        return ZStack(alignment: .top) {
+            PhrasebookIllustration(illustration: illustration)
+                .frame(width: width, height: totalHeight + 180)
+                .offset(y: parallax)
+                .frame(width: width, height: totalHeight, alignment: .top)
+                .clipped()
+                .accessibilityHidden(true)
+
+            SpeechBubbleView(
+                topColor: palette.bubbleTop,
+                bottomColor: palette.bubbleBottom,
+                width: bubbleWidth,
+                height: 244
+            ) {
+                Text(verbatim: title)
+                    .font(Theme.headingFont(size: titleFontSize, weight: .semibold))
+                    .lineSpacing(3)
+                    .foregroundStyle(palette.accent)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            .padding(.top, safeTop + 84)
+            .offset(y: -effectiveCollapsePx)
+            .opacity(bubbleOpacity)
+            .allowsHitTesting(false)
+
+            HStack {
+                Spacer()
+                Text(verbatim: "\(lang.displayName) \(lang.flag)")
+                    .textCase(.uppercase)
+                    .font(PhrasebookStyle.condensed(14, weight: .medium))
+                    .foregroundStyle(palette.accent)
+                    .padding(.vertical, 4)
+                    .padding(.horizontal, 12)
+                    .background(palette.accentSoft, in: Capsule())
+                    .overlay(Capsule().strokeBorder(Theme.bgSurface, lineWidth: 2))
+            }
+            .padding(.top, safeTop + 314)
+            .padding(.trailing, 20)
+            .offset(y: -effectiveCollapsePx)
+            .opacity(pillOpacity)
+            .allowsHitTesting(false)
+        }
+        .frame(width: width, height: totalHeight, alignment: .top)
         .clipped()
     }
 
-    private var bubble: some View {
-        ZStack(alignment: .top) {
-            BubbleShape()
-                .fill(LinearGradient(
-                    stops: [
-                        .init(color: Theme.phrasebookBubbleTop, location: 73.5 / 265.446),
-                        .init(color: Theme.phrasebookBubbleBottom, location: 248.87 / 265.446),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                ))
-                .overlay(BubbleShape().stroke(Color.white, lineWidth: 8).clipShape(BubbleShape()))
-                .compositingGroup()
-                .shadow(color: .black.opacity(0.25), radius: 5, x: 0, y: 4)
-                .frame(width: width * 1.06, height: 248)
-                .offset(y: safeTop - 8)
+    // MARK: Collapsed Minibar & Topbar Controls
 
+    private func minibar(safeTop: CGFloat, width: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            Color.clear.frame(height: safeTop)
             Text(verbatim: title)
-                .font(Theme.headingFont(size: min(max(22, width * 0.07), 32)))
-                .lineSpacing(4)
-                .foregroundStyle(Theme.phrasebookAccent)
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .frame(width: max(0, width - 64))
-                .rotationEffect(.degrees(-4))
-                .padding(.top, safeTop + 60)
-                .accessibilityAddTraits(.isHeader)
+                .font(PhrasebookStyle.condensed(22, weight: .medium))
+                .foregroundStyle(Theme.textBody)
+                .lineLimit(1)
+                .padding(.horizontal, isEditing ? 120 : 72)
+                .frame(width: width, height: PhrasebookStyle.titleBarHeight)
         }
-        .frame(width: width, alignment: .top)
+        .background(Theme.bgSurface.ignoresSafeArea(edges: .top))
     }
 
-    private var minibar: some View {
-        Text(verbatim: title)
-            .font(Theme.headingFont(size: 18))
-            .foregroundStyle(Theme.phrasebookAccent)
-            .multilineTextAlignment(.center)
-            .lineLimit(1)
-            .padding(.horizontal, 64)
-            .padding(.bottom, 18)
-            .frame(width: width, height: safeTop + 64, alignment: .bottom)
-            .background(Theme.bgSurface.opacity(0.96))
-            .overlay(alignment: .bottom) {
-                Rectangle().fill(PhrasebookStyle.gray200).frame(height: 1).offset(y: 1)
+    private func topbarControls(safeTop: CGFloat) -> some View {
+        let shadowOpacity: Double = isCollapsed ? 0 : 0.22
+        return HStack(spacing: 8) {
+            if !isEditing {
+                Button(action: onLibrary) {
+                    Image(systemName: "line.3.horizontal")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(Theme.textbookIcon)
+                        .frame(width: 44, height: 44)
+                        .background(Theme.bgSurface, in: Circle())
+                        .shadow(color: .black.opacity(shadowOpacity), radius: 5)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Library")
             }
-    }
 
-    private var controls: some View {
-        HStack(spacing: 8) {
-            iconButton("line.3.horizontal", label: "Library", action: onLibrary)
             Spacer(minLength: 0)
-            if let onSettings {
-                iconButton("gearshape", label: "Phrasebook settings", action: onSettings)
+
+            if isEditing {
+                if let onCancelEdit {
+                    Button("Cancel", action: onCancelEdit)
+                        .font(PhrasebookStyle.condensed(16, weight: .medium))
+                        .foregroundStyle(Theme.fgCaption)
+                        .padding(.horizontal, 14)
+                        .frame(height: 38)
+                        .background(Theme.bgSurface, in: Capsule())
+                        .shadow(color: .black.opacity(shadowOpacity), radius: 5)
+                        .buttonStyle(.plain)
+                        .disabled(isSaving)
+                }
+                if let onDoneEdit {
+                    Button(action: onDoneEdit) {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 18, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .background(palette.accent, in: Circle())
+                            .shadow(color: .black.opacity(shadowOpacity), radius: 5)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isSaving)
+                    .accessibilityLabel("Done reordering")
+                }
+            } else if let onSettings {
+                Button(action: onSettings) {
+                    Image(systemName: "gearshape")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(Theme.textbookIcon)
+                        .frame(width: 44, height: 44)
+                        .background(Theme.bgSurface, in: Circle())
+                        .shadow(color: .black.opacity(shadowOpacity), radius: 5)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Phrasebook settings")
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.top, safeTop + 8)
+        .padding(.horizontal, 16)
+        .padding(.top, safeTop + 12)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isCollapsed)
     }
 
-    private func iconButton(_ systemImage: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 20, weight: .medium))
-                .foregroundStyle(Theme.phrasebookAccent)
-                .frame(width: 44, height: 44)
-                .background(Theme.bgSurface, in: Circle())
+    // MARK: Pinned Category Tabs
+
+    private func tabBar(width: CGFloat) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 0) {
+                ForEach(tabs) { tab in
+                    let selected = tab.key == activeTab
+                    Button {
+                        guard !isEditing else { return }
+                        onSelectTab(tab.key)
+                    } label: {
+                        Group {
+                            if tab.key == .starred {
+                                Image(systemName: "star.fill")
+                                    .font(.system(size: 16))
+                                    .foregroundStyle(selected ? palette.accent : Theme.textbookIcon)
+                                    .padding(.horizontal, 14)
+                            } else {
+                                Text(tab.title.uppercased())
+                                    .font(PhrasebookStyle.condensed(14, weight: .semibold))
+                                    .tracking(0.5)
+                                    .foregroundStyle(selected ? palette.accent : Theme.fgCaption)
+                                    .padding(.horizontal, 12)
+                            }
+                        }
+                        .frame(minWidth: tab.key == .starred ? 44 : 74)
+                        .frame(height: PhrasebookStyle.tabsHeight)
+                        .overlay(alignment: .bottom) {
+                            if selected {
+                                Rectangle().fill(palette.accent).frame(height: 2)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isEditing)
+                    .accessibilityLabel(tab.key == .starred
+                        ? "Starred, \(PhrasebookStyle.plural(starredCount, "card"))"
+                        : tab.title)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                }
+            }
+            .frame(minWidth: width)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(Text(label))
-    }
-}
-
-/// Speech-bubble outline from Figma v04 (`BUBBLE_PATH`, viewBox 426 × 265.446), stretched to its frame.
-private struct BubbleShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        let sx = rect.width / 426
-        let sy = rect.height / 265.446
-        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: rect.minX + x * sx, y: rect.minY + y * sy) }
-        var path = Path()
-        path.move(to: p(414, 141.097))
-        path.addCurve(to: p(376.681, 181.007), control1: p(414, 162.147), control2: p(397.684, 179.596))
-        path.addLine(to: p(132.838, 197.384))
-        path.addCurve(to: p(138.102, 248.87), control1: p(127.91, 203.921), control2: p(114.137, 226.458))
-        path.addCurve(to: p(81.4648, 200.834), control1: p(97.3941, 244.815), control2: p(83.9774, 208.898))
-        path.addLine(to: p(54.6807, 202.634))
-        path.addCurve(to: p(12, 162.724), control1: p(31.5864, 204.185), control2: p(12.0002, 185.87))
-        path.addLine(to: p(12, 8))
-        path.addLine(to: p(414, 8))
-        path.closeSubpath()
-        return path
-    }
-}
-
-/// `header-mask.svg` (833.795 × 321.066) at `calc(50% + 33px) 100%`, unscaled and not repeated:
-/// the illustration shows only inside it, ending in a torn lower edge.
-private struct HeaderMaskShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        let left = rect.minX + (rect.width - 833.795) / 2 + 33
-        let top = rect.maxY - 321.066
-        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: left + x, y: top + y) }
-        var path = Path()
-        path.move(to: p(0, 321.066))
-        path.addLine(to: p(151.344, 321.066))
-        path.addLine(to: p(194.5, 285.5))
-        path.addLine(to: p(244.5, 273))
-        path.addLine(to: p(286.5, 300.5))
-        path.addLine(to: p(343, 283))
-        path.addLine(to: p(376, 308))
-        path.addLine(to: p(435.5, 290.5))
-        path.addLine(to: p(490.5, 290.5))
-        path.addLine(to: p(728.5, 269.5))
-        path.addLine(to: p(833.795, 0))
-        path.addLine(to: p(0, 0))
-        path.closeSubpath()
-        return path
+        .background(Theme.bgSurface)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Theme.textbookRule).frame(height: 1)
+        }
     }
 }
 
 // MARK: - Illustration
 
-/// Ready stamp artwork tiles the header as the stamp lattice; a ready legacy watercolor cover fills it without
-/// repeating; missing, pending, failed, or undecodable artwork shows the repeating static frog paper. The
-/// artwork is decoded once per request off the main actor.
+/// Ready stamp artwork tiles the header as the stamp tile; a ready legacy watercolor cover fills it without
+/// repeating; missing, pending, failed, or undecodable artwork shows the repeating static frog paper.
 struct PhrasebookIllustration: View {
     let illustration: DeckIllustration?
     @State private var decoded: DecodedArt?

@@ -137,10 +137,13 @@ public enum CardKind: Hashable, Sendable {
     case chunk(source: Evidence, role: String, explanation: String)
 
     public var type: CardType {
-        switch self {
-        case .word: .word
-        case .phrase: .phrase
-        case .chunk: .chunk
+        @inline(never)
+        get {
+            switch self {
+            case .word: .word
+            case .phrase: .phrase
+            case .chunk: .chunk
+            }
         }
     }
 }
@@ -362,34 +365,47 @@ public struct PhrasebookFlag: Hashable, Sendable {
         case wordFamilyMerged = "word-family-merged"
         case speakerRepeated = "speaker-repeated"
         case sectionMissing = "section-missing"
+        case readingMismatch = "reading-mismatch"
     }
 
     public var code: Code
     public var groupIndex: Int
     public var section: String?
     public var reason: String?
+    public var index: Int?
     public var wordIndex: Int?
     public var familyIndex: Int?
     public var exchangeIndex: Int?
     public var lineIndex: Int?
+    public var responseIndex: Int?
     public var received: Int?
     public var limit: Int?
 
     public init(
-        code: Code, groupIndex: Int, section: String? = nil, reason: String? = nil, wordIndex: Int? = nil,
-        familyIndex: Int? = nil, exchangeIndex: Int? = nil, lineIndex: Int? = nil, received: Int? = nil, limit: Int? = nil
+        code: Code, groupIndex: Int, section: String? = nil, reason: String? = nil, index: Int? = nil,
+        wordIndex: Int? = nil, familyIndex: Int? = nil, exchangeIndex: Int? = nil, lineIndex: Int? = nil,
+        responseIndex: Int? = nil, received: Int? = nil, limit: Int? = nil
     ) {
         self.code = code
         self.groupIndex = groupIndex
         self.section = section
         self.reason = reason
+        self.index = index
         self.wordIndex = wordIndex
         self.familyIndex = familyIndex
         self.exchangeIndex = exchangeIndex
         self.lineIndex = lineIndex
+        self.responseIndex = responseIndex
         self.received = received
         self.limit = limit
     }
+}
+
+public enum PhrasebookReadingMismatch: Hashable, Sendable {
+    case thingsToSay(index: Int)
+    case likelyExchanges(exchangeIndex: Int, lineIndex: Int, responseIndex: Int)
+    case words(wordIndex: Int)
+    case exampleConversation(lineIndex: Int)
 }
 
 public struct PhrasebookResponse: Hashable, Sendable {
@@ -399,16 +415,26 @@ public struct PhrasebookResponse: Hashable, Sendable {
     public var usage: Usage
 }
 
-// MARK: - /context, /phrasebook-title, /phrasebook-image
+// MARK: - /context, /topics, /phrasebook-title, /phrasebook-image
 
 public struct ContextQuestion: Hashable, Sendable {
     public var label: String
     public var options: [String]
+
+    public init(label: String, options: [String]) {
+        self.label = label
+        self.options = options
+    }
 }
 
-public struct ChecklistItem: Hashable, Sendable {
+public struct ChecklistItem: Hashable, Sendable, Codable {
     public var label: String
     public var checked: Bool
+
+    public init(label: String, checked: Bool) {
+        self.label = label
+        self.checked = checked
+    }
 }
 
 public struct ContextResponse: Hashable, Sendable {
@@ -416,6 +442,39 @@ public struct ContextResponse: Hashable, Sendable {
     public var checklist: [ChecklistItem]
     public var artwork: ContextArtwork
     public var usage: Usage
+
+    public init(questions: [ContextQuestion], checklist: [ChecklistItem], artwork: ContextArtwork, usage: Usage) {
+        self.questions = questions
+        self.checklist = checklist
+        self.artwork = artwork
+        self.usage = usage
+    }
+}
+
+public struct TopicsRequest: Hashable, Sendable, Codable {
+    public var seed: String
+    public var language: Lang
+    public var ability: Ability
+    public var answers: [String: String]
+    public var draftTopics: [ChecklistItem]
+
+    public init(seed: String, language: Lang, ability: Ability, answers: [String: String], draftTopics: [ChecklistItem]) {
+        self.seed = seed
+        self.language = language
+        self.ability = ability
+        self.answers = answers
+        self.draftTopics = draftTopics
+    }
+}
+
+public struct TopicsResponse: Hashable, Sendable {
+    public var checklist: [ChecklistItem]
+    public var usage: Usage
+
+    public init(checklist: [ChecklistItem], usage: Usage) {
+        self.checklist = checklist
+        self.usage = usage
+    }
 }
 
 public enum ArtworkColor: String, Codable, CaseIterable, Hashable, Sendable {
@@ -449,18 +508,22 @@ public struct StampSubject: Hashable, Sendable, Codable {
 public struct ContextArtwork: Hashable, Sendable, Codable {
     public var color: ArtworkColor
     public var stamps: [StampSubject]
+    public var token: String?
 
-    public init(color: ArtworkColor, stamps: [StampSubject]) {
+    public init(color: ArtworkColor, stamps: [StampSubject], token: String? = nil) {
         self.color = color
         self.stamps = stamps
+        self.token = token
     }
 }
 
 public struct PhrasebookImageRequest: Hashable, Sendable, Codable {
     public var stamps: [StampSubject]
+    public var token: String?
 
-    public init(stamps: [StampSubject]) {
+    public init(stamps: [StampSubject], token: String? = nil) {
         self.stamps = stamps
+        self.token = token
     }
 }
 
@@ -477,19 +540,85 @@ public struct OklchColor: Hashable, Sendable {
     }
 }
 
+/// Expanded editorial print-ink color names from the stamp color palette (`STAMP_PALETTE_COLORS`).
+public enum StampPaletteColor: String, Hashable, Sendable, Codable, CaseIterable {
+    case crimson, terracotta, ochre, olive, forest, teal, cobalt, indigo, plum
+}
+
 public struct ArtworkPaletteEntry: Hashable, Sendable {
     public var base: OklchColor
     public var accent: OklchColor
+    public var ui: OklchColor
+
+    public init(base: OklchColor, accent: OklchColor, ui: OklchColor) {
+        self.base = base
+        self.accent = accent
+        self.ui = ui
+    }
 }
 
-/// Rendering palette (`ARTWORK_PALETTE`). Each stamp's tint shifts only the base.
+/// Per-stamp OKLCH lightness spread (±0.14) and hue swing (±8% = ±28.8°) applied around `base`.
+public let stampBaseLightnessSpread: Double = 0.14
+public let stampBaseHueSwingDeg: Double = 28.8
+
+/// Expanded 9-color editorial print-ink palette in OKLCH (`STAMP_PALETTE`).
+public let stampPalette: [StampPaletteColor: ArtworkPaletteEntry] = [
+    .crimson: ArtworkPaletteEntry(
+        base: OklchColor(l: 0.6638, c: 0.085, h: 22),
+        accent: OklchColor(l: 0.5239, c: 0.105, h: 346),
+        ui: OklchColor(l: 0.445, c: 0.135, h: 22)
+    ),
+    .terracotta: ArtworkPaletteEntry(
+        base: OklchColor(l: 0.7001, c: 0.085, h: 48),
+        accent: OklchColor(l: 0.5376, c: 0.105, h: 12),
+        ui: OklchColor(l: 0.445, c: 0.1214, h: 48)
+    ),
+    .ochre: ArtworkPaletteEntry(
+        base: OklchColor(l: 0.7488, c: 0.085, h: 86),
+        accent: OklchColor(l: 0.5949, c: 0.105, h: 50),
+        ui: OklchColor(l: 0.445, c: 0.0912, h: 86)
+    ),
+    .olive: ArtworkPaletteEntry(
+        base: OklchColor(l: 0.7199, c: 0.085, h: 124),
+        accent: OklchColor(l: 0.6494, c: 0.105, h: 88),
+        ui: OklchColor(l: 0.445, c: 0.1106, h: 124)
+    ),
+    .forest: ArtworkPaletteEntry(
+        base: OklchColor(l: 0.6706, c: 0.085, h: 156),
+        accent: OklchColor(l: 0.6218, c: 0.105, h: 120),
+        ui: OklchColor(l: 0.445, c: 0.1081, h: 156)
+    ),
+    .teal: ArtworkPaletteEntry(
+        base: OklchColor(l: 0.6433, c: 0.085, h: 198),
+        accent: OklchColor(l: 0.5481, c: 0.105, h: 162),
+        ui: OklchColor(l: 0.445, c: 0.0758, h: 198)
+    ),
+    .cobalt: ArtworkPaletteEntry(
+        base: OklchColor(l: 0.6401, c: 0.085, h: 242),
+        accent: OklchColor(l: 0.5222, c: 0.0894, h: 206),
+        ui: OklchColor(l: 0.445, c: 0.1057, h: 242)
+    ),
+    .indigo: ArtworkPaletteEntry(
+        base: OklchColor(l: 0.64, c: 0.085, h: 278),
+        accent: OklchColor(l: 0.5201, c: 0.105, h: 242),
+        ui: OklchColor(l: 0.445, c: 0.135, h: 278)
+    ),
+    .plum: ArtworkPaletteEntry(
+        base: OklchColor(l: 0.6411, c: 0.085, h: 330),
+        accent: OklchColor(l: 0.5201, c: 0.105, h: 294),
+        ui: OklchColor(l: 0.445, c: 0.135, h: 330)
+    ),
+]
+
+/// Wire-color rendering palette (`ARTWORK_PALETTE`), mapping the six `/context` colors onto
+/// their `stampPalette` editorial print-ink entries.
 public let artworkPalette: [ArtworkColor: ArtworkPaletteEntry] = [
-    .red: ArtworkPaletteEntry(base: OklchColor(l: 0.4781, c: 0.0829, h: 27), accent: OklchColor(l: 0.7333, c: 0.1283, h: 329.4)),
-    .orange: ArtworkPaletteEntry(base: OklchColor(l: 0.4781, c: 0.0829, h: 55), accent: OklchColor(l: 0.7333, c: 0.1283, h: 357.4)),
-    .yellow: ArtworkPaletteEntry(base: OklchColor(l: 0.4781, c: 0.0829, h: 100), accent: OklchColor(l: 0.7333, c: 0.1283, h: 42.4)),
-    .green: ArtworkPaletteEntry(base: OklchColor(l: 0.4781, c: 0.0829, h: 157.0585), accent: OklchColor(l: 0.7333, c: 0.1283, h: 99.4585)),
-    .blue: ArtworkPaletteEntry(base: OklchColor(l: 0.4781, c: 0.0829, h: 255), accent: OklchColor(l: 0.7333, c: 0.1248, h: 197.4)),
-    .purple: ArtworkPaletteEntry(base: OklchColor(l: 0.4781, c: 0.0829, h: 305), accent: OklchColor(l: 0.7333, c: 0.1283, h: 247.4)),
+    .red: stampPalette[.crimson]!,
+    .orange: stampPalette[.terracotta]!,
+    .yellow: stampPalette[.ochre]!,
+    .green: stampPalette[.forest]!,
+    .blue: stampPalette[.cobalt]!,
+    .purple: stampPalette[.plum]!,
 ]
 
 public struct PhrasebookImage: Hashable, Sendable, Codable {
@@ -724,6 +853,30 @@ public enum BreakdownTarget: Hashable, Sendable {
     case chunk(card: Card)
 }
 
+public struct BreakdownGrammar: Hashable, Sendable, Codable {
+    public var name: String
+    public var note: String
+
+    public init(name: String, note: String) {
+        self.name = name
+        self.note = note
+    }
+}
+
+public struct BreakdownExample: Hashable, Sendable, Codable {
+    public var text: String
+    public var translation: String
+    public var reading: [ReadingToken]?
+    public var romanization: String?
+
+    public init(text: String, translation: String, reading: [ReadingToken]? = nil, romanization: String? = nil) {
+        self.text = text
+        self.translation = translation
+        self.reading = reading
+        self.romanization = romanization
+    }
+}
+
 public struct BreakdownChunk: Hashable, Sendable {
     public var start: Int
     public var end: Int
@@ -733,19 +886,44 @@ public struct BreakdownChunk: Hashable, Sendable {
     public var explanation: String
     public var words: [Candidate]
     public var target: BreakdownTarget
+    public var grammar: BreakdownGrammar?
+    public var examples: [BreakdownExample]?
+
+    public init(
+        start: Int, end: Int, text: String, gloss: String, role: String, explanation: String,
+        words: [Candidate], target: BreakdownTarget, grammar: BreakdownGrammar? = nil,
+        examples: [BreakdownExample]? = nil
+    ) {
+        self.start = start
+        self.end = end
+        self.text = text
+        self.gloss = gloss
+        self.role = role
+        self.explanation = explanation
+        self.words = words
+        self.target = target
+        self.grammar = grammar
+        self.examples = examples
+    }
 }
 
-public struct BreakdownFlag: Hashable, Sendable {
+public enum BreakdownFlag: Hashable, Sendable {
     public enum Reason: String, Hashable, Sendable { case omitted, unresolved }
-    public var chunkIndex: Int
-    public var wordIndex: Int
-    public var reason: Reason
+    case wordSourceMissing(chunkIndex: Int, wordIndex: Int, reason: Reason)
+    case readingMismatchWord(chunkIndex: Int, wordIndex: Int)
+    case readingMismatchExample(chunkIndex: Int, exampleIndex: Int)
 }
 
 public struct BreakdownResponse: Hashable, Sendable {
     public var chunks: [BreakdownChunk]
     public var flags: [BreakdownFlag]
     public var usage: Usage
+
+    public init(chunks: [BreakdownChunk], flags: [BreakdownFlag], usage: Usage) {
+        self.chunks = chunks
+        self.flags = flags
+        self.usage = usage
+    }
 }
 
 /// `{schemaVersion:2, cards:Candidate[]}`: the content export opened from phrasebook settings.

@@ -16,6 +16,17 @@ import LoudmouthCore
         synthesizer.speak(utterance)
     }
 
+    /// Speaks each phrase in order, replacing any utterance in progress.
+    func speakAll(_ texts: [String], lang: Lang) {
+        stop()
+        let voice = AVSpeechSynthesisVoice(language: Self.voiceLanguage(lang))
+        for text in texts where !text.isEmpty {
+            let utterance = AVSpeechUtterance(string: text)
+            utterance.voice = voice
+            synthesizer.speak(utterance)
+        }
+    }
+
     func stop() {
         synthesizer.stopSpeaking(at: .immediate)
     }
@@ -32,14 +43,22 @@ import LoudmouthCore
     }
 }
 
-/// The text to speak for a validated card: Japanese speaks its reading annotations (base text where a
-/// token has none); every other card speaks its text.
-func ttsText(_ card: Card) -> String {
-    if card.lang == .ja, let reading = card.reading {
+/// The text to speak for any target form: Japanese speaks its reading annotations (base text where a token
+/// has none); every other language speaks its text.
+func ttsText(lang: Lang, text: String, reading: [ReadingToken]?) -> String {
+    if lang == .ja, let reading {
         return reading.map { token in
             if let annotation = token.annotation, !annotation.isEmpty { return annotation }
             return token.base
         }.joined()
     }
-    return card.text
+    return text
+}
+
+func ttsText(_ card: Card) -> String {
+    ttsText(lang: card.lang, text: card.text, reading: card.reading)
+}
+
+func ttsText(_ example: BreakdownExample, lang: Lang) -> String {
+    ttsText(lang: lang, text: example.text, reading: example.reading)
 }

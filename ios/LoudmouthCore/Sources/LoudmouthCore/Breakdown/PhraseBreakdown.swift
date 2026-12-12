@@ -45,12 +45,16 @@ public func cardRequest(_ entry: LibraryEntry, deck: Deck? = nil, group: GroupRe
     return try validateBreakdownRequest(BreakdownRequest(source: source, context: context))
 }
 
-/// The cache key for a breakdown request: canonical JSON (sorted keys) of the validated request. Bytes, not
-/// `String`, so requests that differ only in Unicode normalization never share analysis.
+public let breakdownCacheKeyVersion = "v1"
+
+/// The cache key for a breakdown request: version prefix + canonical JSON (sorted keys) of the validated request.
+/// Bytes, not `String`, so requests that differ only in Unicode normalization never share analysis.
 public func breakdownCacheKey(_ request: BreakdownRequest) throws -> Data {
     let encoder = JSONEncoder()
     encoder.outputFormatting = [.sortedKeys]
-    return try encoder.encode(validateBreakdownRequest(request))
+    var data = Data("\(breakdownCacheKeyVersion):".utf8)
+    data.append(try encoder.encode(validateBreakdownRequest(request)))
+    return data
 }
 
 public enum BreakdownTargetKind: String, Hashable, Sendable {
@@ -151,10 +155,12 @@ extension LibraryGraph {
 public struct ReadingSegment: Hashable, Sendable {
     public var text: String
     public var annotation: String?
+    public var isMismatched: Bool
 
-    public init(text: String, annotation: String? = nil) {
+    public init(text: String, annotation: String? = nil, isMismatched: Bool = false) {
         self.text = text
         self.annotation = annotation
+        self.isMismatched = isMismatched
     }
 }
 
@@ -168,9 +174,10 @@ public func readingSegments(_ snapshot: Snapshot, start: Int, end: Int, showRead
     guard showReadings, let reading = snapshot.reading else {
         return upper > lower ? [ReadingSegment(text: slice(lower, upper))] : []
     }
+    let mismatches = Set(readingSyllableMismatches(lang: snapshot.lang, reading: reading))
     var segments: [ReadingSegment] = []
     var offset = 0
-    for token in reading {
+    for (tokenIndex, token) in reading.enumerated() {
         let tokenStart = offset
         offset += token.base.utf16.count
         let from = max(lower, tokenStart)
@@ -178,7 +185,11 @@ public func readingSegments(_ snapshot: Snapshot, start: Int, end: Int, showRead
         guard to > from else { continue }
         let whole = from == tokenStart && to == offset
         let annotation = whole ? token.annotation.flatMap { $0.isEmpty ? nil : $0 } : nil
-        segments.append(ReadingSegment(text: slice(from, to), annotation: annotation))
+        segments.append(ReadingSegment(
+            text: slice(from, to),
+            annotation: annotation,
+            isMismatched: whole && annotation != nil && mismatches.contains(tokenIndex)
+        ))
     }
     return segments
 }

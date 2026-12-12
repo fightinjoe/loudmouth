@@ -20,7 +20,7 @@ import LoudmouthCore
         request = Task {
             let state: IllustrationState<StampArtwork>
             do {
-                state = .ready(try await PhrasebookAPI.image(stamps: artwork.stamps))
+                state = .ready(try await PhrasebookAPI.image(stamps: artwork.stamps, token: artwork.token))
             } catch {
                 state = .failed
             }

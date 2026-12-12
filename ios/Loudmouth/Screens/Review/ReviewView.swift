@@ -28,6 +28,7 @@ struct ReviewView: View {
             }
         }
         .onAppear(perform: open)
+        .onDisappear { TTSService.shared.stop() }
     }
 
     // MARK: Session
@@ -58,6 +59,7 @@ struct ReviewView: View {
     }
 
     private func toggleDirection() {
+        TTSService.shared.stop()
         reversed.toggle()
         hideAnswer()
     }
@@ -171,7 +173,10 @@ struct ReviewView: View {
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $currentKey)
         .scrollIndicators(.hidden)
-        .onChange(of: currentKey) { hideAnswer() }
+        .onChange(of: currentKey) {
+            TTSService.shared.stop()
+            hideAnswer()
+        }
     }
 
     private func page(_ entry: LibraryEntry) -> some View {
@@ -259,21 +264,35 @@ private struct ReviewEntryContent {
         return entry.card.translation
     }
 
+    private var hasTargetMismatch: Bool {
+        if case let .chunk(source, _, _) = entry.card.kind {
+            return !readingSyllableMismatches(lang: source.snapshot.lang, reading: source.snapshot.reading).isEmpty
+        }
+        return !readingSyllableMismatches(lang: entry.card.lang, reading: entry.card.reading).isEmpty
+    }
+
     @ViewBuilder var prompt: some View {
         if case let .chunk(source, _, _) = entry.card.kind {
-            VStack(spacing: 18) {
+            let runs = ReviewRun.sourceContext(source.snapshot, span: source.span, mask: !reversed && !showsAnswer)
+            VStack(spacing: 12) {
                 if !reversed {
                     promptText(entry.card.translation)
                 }
                 ReviewRichText(
-                    runs: ReviewRun.sourceContext(source.snapshot, span: source.span, mask: !reversed && !showsAnswer),
+                    runs: runs,
                     size: Self.contextSize,
                     color: Theme.textBody,
                     centered: true
                 )
+                if runs.contains(where: \.isMismatched) {
+                    ReadingWarningLabel()
+                }
             }
         } else if reversed {
-            ReviewRichText(runs: ReviewRun.target(entry.card), size: Self.promptSize, color: Theme.textBody, centered: true)
+            VStack(spacing: 8) {
+                ReviewRichText(runs: ReviewRun.target(entry.card), size: Self.promptSize, color: Theme.textBody, centered: true)
+                if hasTargetMismatch { ReadingWarningLabel() }
+            }
         } else {
             promptText(translation)
         }
@@ -301,13 +320,16 @@ private struct ReviewEntryContent {
                 if reversed {
                     answerText(translation)
                 } else {
-                    ReviewRichText(
-                        runs: ReviewRun.target(entry.card),
-                        size: Self.answerSize,
-                        color: Theme.accent,
-                        centered: false,
-                        tracking: Self.answerTracking
-                    )
+                    VStack(alignment: .leading, spacing: 6) {
+                        ReviewRichText(
+                            runs: ReviewRun.target(entry.card),
+                            size: Self.answerSize,
+                            color: Theme.accent,
+                            centered: false,
+                            tracking: Self.answerTracking
+                        )
+                        if hasTargetMismatch { ReadingWarningLabel() }
+                    }
                 }
                 if entry.card.type == .word, !entry.sources.isEmpty {
                     sourceExamples(isExpanded: sourcesExpanded)
@@ -343,13 +365,17 @@ private struct ReviewEntryContent {
             VStack(alignment: .leading, spacing: 12) {
                 ForEach(entry.sources.indices, id: \.self) { index in
                     let source = entry.sources[index]
+                    let runs = ReviewRun.sourceContext(source.snapshot, span: source.span, mask: false)
                     VStack(alignment: .leading, spacing: 4) {
                         ReviewRichText(
-                            runs: ReviewRun.sourceContext(source.snapshot, span: source.span, mask: false),
+                            runs: runs,
                             size: 18,
                             color: Theme.textBody,
                             centered: false
                         )
+                        if runs.contains(where: \.isMismatched) {
+                            ReadingWarningLabel()
+                        }
                         Text(verbatim: source.snapshot.translation)
                             .font(.system(size: 14))
                             .foregroundStyle(Theme.textSecondary)

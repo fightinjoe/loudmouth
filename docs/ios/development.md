@@ -3,7 +3,7 @@ kind: guide
 status: current
 summary: iOS development — Xcode project, the LoudmouthCore package and its conformance tests, build configurations, protected-request build inputs, bundle identifiers, App Attest and the Firebase SDK pin.
 sources: [ios/Config/Protection.xcconfig, ios/Config/Info.plist, ios/Config/Debug.xcconfig, ios/Config/Release.xcconfig, ios/Loudmouth/Loudmouth.entitlements, ios/Loudmouth/Services/APIIdentity.swift, ios/Loudmouth.xcodeproj/project.pbxproj, ios/LoudmouthCore/Package.swift, scripts/ios-conformance-fixtures.mjs]
-verified: 2026-12-11
+verified: 2026-12-12
 ---
 
 # iOS development
@@ -14,7 +14,7 @@ How the native app in `ios/` is built, tested and configured to make [protected 
 
 `ios/Loudmouth.xcodeproj` builds the app. Its `Loudmouth` folder is a file-system synchronized group, so new Swift files under `ios/Loudmouth/` join the target without project edits. The app links Firebase and the local Swift package `ios/LoudmouthCore` (`XCLocalSwiftPackageReference`). Building the app requires full Xcode; the Command Line Tools cannot build it.
 
-`ios/LoudmouthCore` holds the contract types, strict validators, identity keys, library graph operations, chapter grouping and breakdown request helpers. It imports only Foundation, so its tests run without Xcode:
+`ios/LoudmouthCore` holds the contract types, strict validators, identity keys, library graph operations, tabbed phrasebook view model and breakdown request helpers. It imports only Foundation, so its tests run without Xcode:
 
 ```sh
 cd ios/LoudmouthCore && swift test
@@ -24,7 +24,7 @@ The tests use Swift Testing. `ios/LoudmouthCore/Tests/LoudmouthCoreTests/Fixture
 
 ## Build configurations and inputs
 
-`ios/Config/Debug.xcconfig` selects the `staging` environment and `ios/Config/Release.xcconfig` selects `production` (`LOUDMOUTH_PROTECTION_ENV`); both include `ios/Config/Protection.xcconfig`, which declares the inputs empty. Supply the environment's values through command-line build settings or an operator-owned `-xcconfig`:
+`ios/Config/Debug.xcconfig` selects the `staging` environment and `ios/Config/Release.xcconfig` selects `production` (`LOUDMOUTH_PROTECTION_ENV`); both include `ios/Config/Protection.xcconfig`, which declares the inputs empty. `Debug.xcconfig` also optionally includes an untracked `ios/Config/Local.xcconfig` (ignored by `ios/.gitignore`) for local development; `Release.xcconfig` does not. Supply protected-environment values through command-line build settings or an operator-owned `-xcconfig`:
 
 | Input | Value |
 |---|---|
@@ -35,9 +35,29 @@ The tests use Swift Testing. `ios/LoudmouthCore/Tests/LoudmouthCoreTests/Fixture
 | `LOUDMOUTH_FIREBASE_SENDER_ID` | The Firebase app's sender ID |
 | `LOUDMOUTH_FIREBASE_BUNDLE_ID` | The bundle identifier registered for that app |
 
-`ios/Config/Info.plist` is a partial Info.plist (`INFOPLIST_FILE`) that Xcode merges with the generated one. It carries the `Loudmouth*` keys that `APIConfiguration.load` reads, plus the Firebase settings that turn off App Check token auto-refresh and default data collection, because Xcode drops custom `INFOPLIST_KEY_*` settings it does not know. The display name, HatchPhrase, is `INFOPLIST_KEY_CFBundleDisplayName` in the project. After a build, check with `plutil -p <built app>/Info.plist` that every key holds its value and none still contains `$(`.
+`ios/Config/Info.plist` is a partial Info.plist (`INFOPLIST_FILE`) that Xcode merges with the generated one. It carries the `Loudmouth*` keys that `APIConfiguration.load` reads, the Firebase settings that turn off App Check token auto-refresh and default data collection, and `NSAppTransportSecurity` with `NSAllowsLocalNetworking = true` (permitting cleartext HTTP only to local/LAN addresses while keeping HTTPS mandatory for public domains), because Xcode drops custom `INFOPLIST_KEY_*` settings it does not know. The display name, HatchPhrase, is `INFOPLIST_KEY_CFBundleDisplayName` in the project. After a build, check with `plutil -p <built app>/Info.plist` that every key holds its value and none still contains `$(`.
 
 In xcconfig syntax write URL schemes as `https:/$()/`, because `//` starts a comment. These Firebase registration values are public and are not credentials; never put service-account keys or debug tokens in a build input, plist or source file. No project ID, app ID, staging bundle, API hostname or registration is checked in. `APIConfiguration.load` in `ios/Loudmouth/Services/APIIdentity.swift` validates the inputs at startup; when they are missing or invalid the app runs with generation unavailable.
+
+## Testing against the local API (Debug only)
+
+To run the iOS app against the local Node API (`api/src/dev.js`, started with `scripts/dev-server.py api`, which runs with `PROTECTION_ENV=local` and requires no Firebase credentials), a `DEBUG` build accepts a local-only origin (`localhost`, `127.0.0.1`, `.local`, `.internal`, or an RFC1918 LAN IP) without Firebase inputs. Local mode is gated behind `#if DEBUG` and completely compiled out of `Release` builds.
+
+Choose any one of three ways (no tracked file changes required):
+
+1. **Untracked `ios/Config/Local.xcconfig`** (best for running from Xcode repeatedly; gitignored and included only by `Debug.xcconfig`):
+   ```xcconfig
+   LOUDMOUTH_PROTECTION_ENV = local
+   LOUDMOUTH_API_URL = http:/$()/127.0.0.1:3001
+   ```
+   For a physical iPhone on the same Wi-Fi network, replace `127.0.0.1` with your Mac's LAN IP (`ifconfig | grep 'inet '`).
+2. **Xcode scheme environment variable** (no rebuild needed): in **Product → Scheme → Edit Scheme… → Run → Arguments → Environment Variables**, set `LOUDMOUTH_LOCAL_API_URL` to `http://127.0.0.1:3001` (Simulator) or `http://<Mac-LAN-IP>:3001` (device).
+3. **Command-line `xcodebuild` override**:
+   ```sh
+   xcodebuild -project ios/Loudmouth.xcodeproj -scheme Loudmouth -configuration Debug \
+     -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO \
+     LOUDMOUTH_PROTECTION_ENV=local 'LOUDMOUTH_API_URL=http:/$()/127.0.0.1:3001' build
+   ```
 
 ## Bundle identifiers and signing
 
@@ -55,6 +75,6 @@ The transitive pins are in `ios/Loudmouth.xcodeproj/project.xcworkspace/xcshared
 
 ## Known gaps
 
-- The pins were resolved with the Swift command-line resolver, not Xcode ([local verification record](../evals/results/2026-11-04-api-protection-local-verification.md)). The app target compiles with Xcode 26.3 for the iOS Simulator (`xcodebuild -project ios/Loudmouth.xcodeproj -scheme Loudmouth -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build`, checked 2026-12-08 with empty build inputs); no signed device build has been made.
+- The pins were resolved with the Swift command-line resolver, not Xcode ([local verification record](../evals/results/2026-11-04-api-protection-local-verification.md)). The app target compiles cleanly with Xcode 26.3 for the iOS Simulator in both `Debug` (default empty inputs and `local` API overrides) and `Release` configurations (checked 2026-12-12); no signed device build has been made.
 - With empty build inputs the built Info.plist carries the HatchPhrase display name, the staging environment and every `Loudmouth*` key with no `$(` left; that real input values land in it is unconfirmed until a build with an environment's values.
 - Only `ios/LoudmouthCore` has tests; SwiftUI views, SwiftData persistence and `PhrasebookAPI` are verified only by running the app.

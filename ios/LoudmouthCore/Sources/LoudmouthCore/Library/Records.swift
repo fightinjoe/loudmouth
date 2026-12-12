@@ -206,22 +206,41 @@ public struct TitledPosition: Hashable, Sendable, Codable, Identifiable {
     }
 }
 
+public struct GroupExchange: Hashable, Sendable, Codable, Identifiable {
+    public var id: String
+    public var title: String
+    public var position: Int
+    public var starredAt: Date?
+
+    public init(id: String, title: String, position: Int, starredAt: Date? = nil) {
+        self.id = id
+        self.title = title
+        self.position = position
+        self.starredAt = starredAt
+    }
+}
+
 /// A phrasebook topic (`groups` table).
 public struct GroupRecord: Hashable, Sendable, Identifiable {
     public var id: String
     public var deckId: String
     public var title: String
     public var position: Int
-    public var exchanges: [TitledPosition]
+    public var exchanges: [GroupExchange]
     public var wordFamilies: [TitledPosition]
+    public var conversationStarredAt: Date?
 
-    public init(id: String, deckId: String, title: String, position: Int, exchanges: [TitledPosition], wordFamilies: [TitledPosition]) {
+    public init(
+        id: String, deckId: String, title: String, position: Int,
+        exchanges: [GroupExchange], wordFamilies: [TitledPosition], conversationStarredAt: Date? = nil
+    ) {
         self.id = id
         self.deckId = deckId
         self.title = title
         self.position = position
         self.exchanges = exchanges
         self.wordFamilies = wordFamilies
+        self.conversationStarredAt = conversationStarredAt
     }
 }
 

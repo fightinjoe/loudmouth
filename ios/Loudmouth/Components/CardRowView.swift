@@ -1,21 +1,7 @@
 import SwiftUI
 import LoudmouthCore
 
-/// Where a card row sits; each surface mirrors one web `.card-row` treatment.
-enum CardRowStyle {
-    /// Language browse list (`.deck-view-list`).
-    case browse
-    /// Chapter-sheet lists and learner conversation lines (`.chapter-page .card-row`).
-    case chapter
-    /// Key phrases (`.chapter-list--phrases`): white, bordered, accent edge.
-    case keyPhrase
-    /// One response option inside an exchange turn bubble (`.chapter-turn`).
-    case turn
-    /// A partner line in the example conversation: white and bordered.
-    case partnerLine
-}
-
-/// Reports a failed star change to the hosting pane (`null` clears it); web's inline content error.
+/// Reports a failed star change to the hosting pane (`nil` clears it); web's inline content error.
 struct CardRowErrorHandler {
     let report: (String?) -> Void
 }
@@ -31,43 +17,213 @@ extension EnvironmentValues {
     }
 }
 
-/// One joined library entry (port of web `renderCardRow`). Tapping speaks; holding a Phrase for 500 ms
-/// opens its breakdown without also speaking; the star is an independent 44 pt target shown only for
-/// entries with a membership in `deckId`.
+/// Warning shown beneath target/reading when a Chinese reading has mismatched pinyin syllables.
+struct ReadingWarningLabel: View {
+    var body: some View {
+        Text("Pronunciation may be incomplete")
+            .font(PhrasebookStyle.body(13))
+            .foregroundStyle(Theme.fgWarning)
+    }
+}
+
+/// One joined library entry (port of web `renderCardRow` in `web/app/src/components/card.ts`).
+///
+/// - Every card ends in a trailing sound button that speaks it.
+/// - Tapping a Phrase row opens its breakdown; tapping a Word or Chunk speaks it. There is no long press.
+/// - Swiping a row left reveals its 64 pt star tray (only when `entry.membership?.deckId == deckId`);
+///   tapping the row while the tray is open closes the tray instead of activating the row.
+/// - Exchanges and conversations indicate speakers solely by a 3 pt edge bar (`partner` left, `you` right).
 struct CardRowView: View {
     let entry: LibraryEntry
     let readingDisplay: ReadingDisplay
-    /// The active phrasebook, or web's virtual `lang:<code>` id for language browse (no stars there).
+    /// The active phrasebook, or web's virtual `lang:<code>` id for read-only language views.
     let deckId: String
-    var style: CardRowStyle = .browse
-    /// Reorder mode: no star, no speech, no breakdown.
+    /// Optional speaker edge (`partner` = leading 3 pt bar, `you` = trailing 3 pt bar).
+    var speaker: Speaker? = nil
+    /// Inside the Starred tab, rows keep the quiet card surface rather than blue starred fill.
+    var suppressStarTint: Bool = false
+    /// Reorder mode: hides sound button and star tray; disables tap/swipe.
     var isEditing: Bool = false
+    /// Brief "In context ›" accent ring highlight.
+    var isHighlighted: Bool = false
+    /// Whether this row is read-only (hides star tray even if a membership exists, e.g. Language Starred).
+    var readOnly: Bool = false
 
     @Environment(LibraryModel.self) private var library
     @Environment(PaneRouter.self) private var router
+    @Environment(\.phrasebookPalette) private var palette
     @Environment(\.cardRowErrorHandler) private var errorHandler
     @State private var isStarPending = false
-    @State private var breakdownCount = 0
+    @State private var trayOffset: CGFloat = 0
+    @State private var isTrayOpen = false
+
+    private static let trayWidth = PhrasebookStyle.cardTrayWidth
+    private static let revealThreshold: CGFloat = 40
 
     private var card: Card { entry.card }
     private var isPhrase: Bool { card.type == .phrase }
     private var isStarred: Bool { entry.isStarred }
-    private var canStar: Bool { !isEditing && entry.membership?.deckId == deckId }
+    private var canStar: Bool { !readOnly && !isEditing && entry.membership?.deckId == deckId }
 
     var body: some View {
-        term
-            .padding(.top, verticalPadding)
-            .padding(.bottom, 10)
-            .padding(.leading, horizontalPadding)
-            .padding(.trailing, horizontalPadding)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background { surface }
-            .contentShape(shape)
-            .modifier(CardRowGestures(enabled: !isEditing, holdOpensBreakdown: isPhrase, onTap: speak, onHold: openBreakdown))
-            .overlay(alignment: .topTrailing) {
-                if canStar { starButton }
+        ZStack(alignment: .trailing) {
+            if canStar {
+                starTray
             }
-            .sensoryFeedback(.impact, trigger: breakdownCount)
+            rowSurface
+                .offset(x: canStar ? trayOffset : 0)
+                .highPriorityGesture(canStar ? swipeGesture : nil)
+        }
+        .clipped()
+        .onChange(of: isEditing) { _, editing in
+            if editing { closeTray(animated: false) }
+        }
+    }
+
+    // MARK: Main row surface
+
+    private var rowSurface: some View {
+        HStack(alignment: .top, spacing: 8) {
+            term
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+                .onTapGesture(perform: handleRowTap)
+
+            if !isEditing {
+                soundButton
+            }
+        }
+        .padding(.top, 20)
+        .padding(.bottom, 10)
+        .padding(.leading, 20)
+        .padding(.trailing, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(rowFill)
+        .overlay(alignment: .leading) {
+            if speaker == .partner {
+                Rectangle().fill(Theme.textbookSpeakerEdge).frame(width: 3)
+            }
+        }
+        .overlay(alignment: .trailing) {
+            if speaker == .you {
+                Rectangle().fill(Theme.textbookSpeakerEdge).frame(width: 3)
+            }
+        }
+        .overlay {
+            if isHighlighted {
+                Rectangle()
+                    .strokeBorder(palette.accent, lineWidth: 3)
+                    .allowsHitTesting(false)
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: accessibilityRowLabel))
+        .accessibilityHint(Text(accessibilityRowHint))
+        .accessibilityAddTraits(isEditing ? [] : .isButton)
+        .accessibilityAction { handleRowTap() }
+        .accessibilityActions {
+            if !isEditing {
+                Button("Speak") { speak() }
+                if isPhrase {
+                    Button("Phrase details") { openBreakdown() }
+                }
+                if canStar {
+                    Button(isStarred ? "Unstar" : "Star") { toggleStar() }
+                }
+            }
+        }
+    }
+
+    private var rowFill: Color {
+        if !readOnly && isStarred && !suppressStarTint {
+            return Theme.textbookBlueSoft
+        }
+        return Theme.textbookCard
+    }
+
+    private var accessibilityRowLabel: String {
+        let base = "\(card.text), \(card.translation)"
+        if canStar && isStarred { return "\(base), starred" }
+        return base
+    }
+
+    private var accessibilityRowHint: String {
+        if isEditing { return "" }
+        return isPhrase ? "Double-tap for phrase breakdown" : "Double-tap to play pronunciation"
+    }
+
+    // MARK: Swipe-left star tray
+
+    private var starTray: some View {
+        Button(action: {
+            toggleStar()
+            closeTray(animated: true)
+        }) {
+            Image(systemName: isStarred ? "star.fill" : "star")
+                .font(.system(size: 21))
+                .foregroundStyle(isStarred ? Theme.textbookBlue : Theme.textbookIcon)
+                .frame(width: Self.trayWidth)
+                .frame(maxHeight: .infinity)
+                .background(Theme.textbookBlueSoft)
+        }
+        .buttonStyle(.plain)
+        .disabled(isStarPending)
+        .accessibilityLabel(Text(verbatim: "\(isStarred ? "Unstar" : "Star"): \(card.translation)"))
+    }
+
+    private var swipeGesture: some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .local)
+            .onChanged { value in
+                // Only engage horizontal drags so vertical scrolling remains effortless.
+                guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                let base: CGFloat = isTrayOpen ? -Self.trayWidth : 0
+                let proposed = base + value.translation.width
+                trayOffset = min(0, max(-Self.trayWidth, proposed))
+            }
+            .onEnded { value in
+                let base: CGFloat = isTrayOpen ? -Self.trayWidth : 0
+                let final = base + value.translation.width
+                let shouldOpen = isTrayOpen
+                    ? final < -(Self.trayWidth - Self.revealThreshold)
+                    : final < -Self.revealThreshold
+                withAnimation(.easeOut(duration: 0.2)) {
+                    isTrayOpen = shouldOpen
+                    trayOffset = shouldOpen ? -Self.trayWidth : 0
+                }
+            }
+    }
+
+    private func closeTray(animated: Bool) {
+        guard isTrayOpen || trayOffset != 0 else { return }
+        if animated {
+            withAnimation(.easeOut(duration: 0.2)) {
+                isTrayOpen = false
+                trayOffset = 0
+            }
+        } else {
+            isTrayOpen = false
+            trayOffset = 0
+        }
+    }
+
+    // MARK: Sound button
+
+    private var soundButton: some View {
+        Button(action: {
+            if isTrayOpen {
+                closeTray(animated: true)
+            } else {
+                speak()
+            }
+        }) {
+            Image(systemName: "speaker.wave.2")
+                .font(.system(size: 18))
+                .foregroundStyle(Theme.textbookIcon)
+                .frame(width: 40, height: 40)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: "Play pronunciation: \(card.translation)"))
     }
 
     // MARK: Content (web `renderCardContent`)
@@ -78,6 +234,14 @@ struct CardRowView: View {
 
     private var hasRuby: Bool {
         !showRomaji && (card.lang == .ja || readingDisplay == .reading) && card.reading != nil
+    }
+
+    private var hasReadingMismatch: Bool {
+        if case let .chunk(source, _, _) = card.kind {
+            return !readingSyllableMismatches(lang: source.snapshot.lang, reading: source.snapshot.reading).isEmpty
+        }
+        guard hasRuby else { return false }
+        return !readingSyllableMismatches(lang: card.lang, reading: card.reading).isEmpty
     }
 
     /// Romanization on its own line: non-Japanese cards in romanization mode without ruby.
@@ -98,31 +262,21 @@ struct CardRowView: View {
                     .font(PhrasebookStyle.body(16))
                     .foregroundStyle(Theme.fgCaption)
             }
+            if hasReadingMismatch {
+                ReadingWarningLabel()
+            }
             Text(verbatim: card.translation)
-                .font(PhrasebookStyle.body(18))
+                .font(PhrasebookStyle.translation(18))
                 .foregroundStyle(Theme.fgCaption)
-                .padding(.trailing, style == .browse ? 32 : 0)
             if case .word = card.kind, let definition = card.definition, !definition.isEmpty {
                 Text(verbatim: definition)
-                    .font(PhrasebookStyle.body(13))
+                    .font(PhrasebookStyle.definition(14))
                     .lineSpacing(3)
                     .foregroundStyle(Theme.fgCaption)
                     .padding(.top, 2)
-                    .padding(.trailing, style == .browse ? 32 : 0)
             }
         }
-        .padding(.trailing, style == .browse ? 0 : 18)
         .fixedSize(horizontal: false, vertical: true)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: "Play pronunciation: \(card.translation)"))
-        .accessibilityHint(isPhrase && !isEditing ? Text("Hold for phrase details") : Text(""))
-        .accessibilityAddTraits(isEditing ? [] : .isButton)
-        .accessibilityAction { if !isEditing { speak() } }
-        .accessibilityActions {
-            if isPhrase && !isEditing {
-                Button("Phrase details") { openBreakdown() }
-            }
-        }
     }
 
     @ViewBuilder private var target: some View {
@@ -131,76 +285,34 @@ struct CardRowView: View {
         } else if showRomaji, let romanization = card.romanization {
             Text(verbatim: romanization)
         } else if hasRuby, let reading = card.reading {
-            RubyFlowText(units: RubyUnit.units(reading))
+            RubyFlowText(units: RubyUnit.units(reading, lang: card.lang))
         } else {
             Text(verbatim: card.text)
         }
     }
 
-    // MARK: Surface
+    // MARK: Actions
 
-    private var verticalPadding: CGFloat { style == .browse ? 16 : 20 }
-    private var horizontalPadding: CGFloat { style == .browse ? 16 : 20 }
-
-    private var cornerRadius: CGFloat {
-        switch style {
-        case .browse, .keyPhrase: 16
-        case .chapter, .partnerLine: 20
-        case .turn: 0
+    private func handleRowTap() {
+        guard !isEditing else { return }
+        if isTrayOpen {
+            closeTray(animated: true)
+            return
+        }
+        if isPhrase {
+            openBreakdown()
+        } else {
+            speak()
         }
     }
-
-    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: cornerRadius, style: .continuous) }
-
-    @ViewBuilder private var surface: some View {
-        switch style {
-        case .browse:
-            shape.fill(Theme.bgSubtle)
-        case .chapter:
-            shape.fill(isStarred ? Theme.phrasebookStarBg : Theme.bgSubtle)
-        case .turn:
-            Rectangle().fill(isStarred ? Theme.phrasebookStarBg : Color.clear)
-        case .partnerLine:
-            if isStarred {
-                shape.fill(Theme.phrasebookStarBg)
-            } else {
-                shape.fill(Theme.bgSurface).overlay(shape.strokeBorder(PhrasebookStyle.gray200, lineWidth: 1))
-            }
-        case .keyPhrase:
-            shape.fill(isStarred ? Theme.phrasebookStarBg : Theme.bgSurface)
-                .overlay(alignment: .leading) {
-                    Rectangle()
-                        .fill(isStarred ? Theme.phrasebookAccent : Theme.phrasebookAccentSoft)
-                        .frame(width: 4)
-                }
-                .clipShape(shape)
-                .overlay(shape.strokeBorder(isStarred ? Theme.phrasebookStarLine : PhrasebookStyle.gray200, lineWidth: 1))
-        }
-    }
-
-    // MARK: Star
-
-    private var starButton: some View {
-        Button(action: toggleStar) {
-            Image(systemName: isStarred ? "star.fill" : "star")
-                .font(.system(size: 21))
-                .foregroundStyle(isStarred ? Theme.phrasebookAccent : Theme.divider)
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(isStarPending)
-        .accessibilityLabel(Text(verbatim: "\(isStarred ? "Unstar" : "Star"): \(card.translation)"))
-        .accessibilityValue(Text(isStarred ? "Starred" : "Not starred"))
-        .accessibilityAddTraits(isStarred ? .isSelected : [])
-    }
-
-    // MARK: Actions (web `content-pane-actions.ts`)
 
     private func speak() {
         guard !isEditing else { return }
         if case let .chunk(source, _, _) = card.kind {
-            TTSService.shared.speak(source.snapshot.text, lang: card.lang)
+            TTSService.shared.speak(
+                ttsText(lang: source.snapshot.lang, text: source.snapshot.text, reading: source.snapshot.reading),
+                lang: card.lang
+            )
         } else {
             TTSService.shared.speak(ttsText(card), lang: card.lang)
         }
@@ -208,7 +320,6 @@ struct CardRowView: View {
 
     private func openBreakdown() {
         guard isPhrase, !isEditing, router.action == nil, router.details == nil else { return }
-        breakdownCount += 1
         router.showBreakdown(BreakdownSelection(deckId: deckId, entry: entry))
     }
 
@@ -231,26 +342,6 @@ struct CardRowView: View {
     }
 }
 
-/// Tap speaks; a 500 ms hold that stays within 8 pt opens the breakdown and suppresses the tap.
-private struct CardRowGestures: ViewModifier {
-    let enabled: Bool
-    let holdOpensBreakdown: Bool
-    let onTap: () -> Void
-    let onHold: () -> Void
-
-    func body(content: Content) -> some View {
-        if !enabled {
-            content
-        } else if holdOpensBreakdown {
-            content
-                .onTapGesture(perform: onTap)
-                .onLongPressGesture(minimumDuration: 0.5, maximumDistance: 8, perform: onHold)
-        } else {
-            content.onTapGesture(perform: onTap)
-        }
-    }
-}
-
 // MARK: - Source context (web `source-context.ts`)
 
 /// A preserved source snapshot with its saved span highlighted. Spans and reading offsets are UTF-16;
@@ -259,7 +350,7 @@ struct SourceContextView: View {
     let snapshot: Snapshot
     let span: Span
     var showReadings: Bool = true
-    var highlight: Color = Theme.phrasebookAccentSoft
+    var highlight: Color = Theme.textbookHighlight
 
     var body: some View {
         if let units = RubyUnit.sourceUnits(snapshot: snapshot, span: span, showReadings: showReadings) {
@@ -284,13 +375,20 @@ struct RubyUnit: Hashable {
     var base: String
     var annotation: String?
     var highlighted: Bool = false
+    var isMismatched: Bool = false
 
     /// Annotated tokens stay whole; unannotated text splits so lines can wrap between CJK characters
     /// and after spaces. Empty annotations count as none (web treats them as falsy).
-    static func units(_ tokens: [ReadingToken], highlighted: Bool = false) -> [RubyUnit] {
-        tokens.flatMap { token -> [RubyUnit] in
+    static func units(_ tokens: [ReadingToken], lang: Lang = .ja, highlighted: Bool = false) -> [RubyUnit] {
+        let mismatches = Set(readingSyllableMismatches(lang: lang, reading: tokens))
+        return tokens.enumerated().flatMap { index, token -> [RubyUnit] in
             if let annotation = token.annotation, !annotation.isEmpty {
-                return [RubyUnit(base: token.base, annotation: annotation, highlighted: highlighted)]
+                return [RubyUnit(
+                    base: token.base,
+                    annotation: annotation,
+                    highlighted: highlighted,
+                    isMismatched: mismatches.contains(index)
+                )]
             }
             return breakableRuns(token.base).map { RubyUnit(base: $0, annotation: nil, highlighted: highlighted) }
         }
@@ -311,16 +409,17 @@ struct RubyUnit: Hashable {
     /// Units for a snapshot with readings (web `renderRange` over before/span/after), or nil without them.
     static func sourceUnits(snapshot: Snapshot, span: Span, showReadings: Bool) -> [RubyUnit]? {
         guard showReadings, let reading = snapshot.reading else { return nil }
+        let mismatches = Set(readingSyllableMismatches(lang: snapshot.lang, reading: reading))
         let utf16 = Array(snapshot.text.utf16)
         let length = utf16.count
         let start = min(max(span.start, 0), length)
         let end = min(max(span.end, start), length)
-        var tokens: [(start: Int, end: Int, annotation: String?)] = []
+        var tokens: [(index: Int, start: Int, end: Int, annotation: String?)] = []
         var offset = 0
-        for token in reading {
+        for (index, token) in reading.enumerated() {
             let tokenStart = offset
             offset += token.base.utf16.count
-            tokens.append((tokenStart, offset, token.annotation))
+            tokens.append((index, tokenStart, offset, token.annotation))
         }
         func range(_ from: Int, _ to: Int, highlighted: Bool) -> [RubyUnit] {
             var units: [RubyUnit] = []
@@ -330,7 +429,12 @@ struct RubyUnit: Hashable {
                 guard upper > lower else { continue }
                 let text = String(decoding: utf16[lower..<upper], as: UTF16.self)
                 if lower == token.start, upper == token.end, let annotation = token.annotation, !annotation.isEmpty {
-                    units.append(RubyUnit(base: text, annotation: annotation, highlighted: highlighted))
+                    units.append(RubyUnit(
+                        base: text,
+                        annotation: annotation,
+                        highlighted: highlighted,
+                        isMismatched: mismatches.contains(token.index)
+                    ))
                 } else {
                     units += breakableRuns(text).map { RubyUnit(base: $0, annotation: nil, highlighted: highlighted) }
                 }
@@ -372,12 +476,12 @@ struct RubyUnit: Hashable {
 }
 
 /// Wrapping ruby text: annotations sit above their base; every unit on a ruby line reserves the
-/// annotation row so bases share a baseline.
+/// annotation row so bases share a baseline. Mismatched Chinese readings render in warning red with a dotted underline.
 struct RubyFlowText: View {
     let units: [RubyUnit]
     var baseFont: Font = PhrasebookStyle.body(22)
     var rubyFont: Font = PhrasebookStyle.body(11)
-    var highlight: Color = Theme.phrasebookAccentSoft
+    var highlight: Color = Theme.textbookHighlight
 
     var body: some View {
         let reservesRuby = units.contains { $0.annotation != nil }
@@ -388,7 +492,8 @@ struct RubyFlowText: View {
                     if reservesRuby {
                         Text(verbatim: unit.annotation ?? " ")
                             .font(rubyFont)
-                            .foregroundStyle(Theme.fgCaption)
+                            .foregroundStyle(unit.isMismatched ? Theme.fgWarning : Theme.fgCaption)
+                            .underline(unit.isMismatched, pattern: .dot, color: Theme.fgWarning)
                             .lineLimit(1)
                             .opacity(unit.annotation == nil ? 0 : 1)
                     }

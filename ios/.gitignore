@@ -22,5 +22,8 @@ fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
 
+# Local untracked Debug build override (e.g. local API URL)
+Config/Local.xcconfig
+
 # macOS
 .DS_Store

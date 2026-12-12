@@ -1,2 +1,4 @@
 #include "Protection.xcconfig"
 LOUDMOUTH_PROTECTION_ENV = staging
+// Optional untracked developer override (e.g. local API URL for Simulator/LAN testing).
+#include? "Local.xcconfig"

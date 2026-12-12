@@ -351,15 +351,26 @@ import Testing
 }
 
 @Suite struct StampRenderingTests {
-    @Test func paletteMatchesTheApprovedGreen() {
-        // ARTWORK_PALETTE green is the approved #2f6b4a; the blue accent sits at the edge of sRGB.
+    @Test func paletteMatchesEditorialPrintInksAndTintsFitSrgb() {
         let hex = { (color: OklchColor) in
             let srgb = color.srgb
             return [srgb.red, srgb.green, srgb.blue].map { String(format: "%02x", Int(($0 * 255).rounded())) }.joined()
         }
-        #expect(hex(artworkPalette[.green]!.base) == "2f6b4a")
-        #expect(hex(artworkPalette[.blue]!.accent) == "00c0c4")
-        #expect(hex(artworkPalette[.red]!.base(tint: StampTint(hue: 0, lightness: 0))) == "864a43")
+        // Wire colors map onto STAMP_PALETTE editorial entries (e.g. green -> forest, blue -> cobalt).
+        #expect(artworkPalette[.green] == stampPalette[.forest])
+        #expect(artworkPalette[.blue] == stampPalette[.cobalt])
+        #expect(artworkPalette[.red] == stampPalette[.crimson])
+        #expect(artworkPalette[.green]!.ui == OklchColor(l: 0.445, c: 0.1081, h: 156))
+        // Zero tint preserves the base lightness/hue and fits sRGB.
+        let neutralRed = artworkPalette[.red]!.base(tint: StampTint(hue: 0, lightness: 0))
+        #expect(abs(neutralRed.l - artworkPalette[.red]!.base.l) < 1e-9)
+        #expect(neutralRed.isInSrgbGamut)
+        // Extreme server tints expand by ±0.14 L / ±28.8° H and stay inside sRGB.
+        let lightWarm = artworkPalette[.yellow]!.base(tint: StampTint(hue: 18, lightness: 0.05))
+        let darkCool = artworkPalette[.yellow]!.base(tint: StampTint(hue: -18, lightness: -0.05))
+        #expect(lightWarm.l > artworkPalette[.yellow]!.base.l)
+        #expect(darkCool.l < artworkPalette[.yellow]!.base.l)
+        #expect(lightWarm.isInSrgbGamut && darkCool.isInSrgbGamut)
         #expect(hex(OklchColor(l: 1.2, c: 0, h: 0)) == "ffffff")
     }
 
@@ -367,15 +378,21 @@ import Testing
         let layout = testStampArtwork.layout
         let scale = layout.scale(tallest: 100)
         #expect(scale == 25)
+        #expect(layout.scale() == 88.0 / 4.0)
         let items = layout.tile(width: 300, height: 300, scale: scale)
-        // Cells are 150 × 150 at this scale; rows -1...1, columns -1...2.
-        #expect(items.count == 12)
-        let origin = items.first { $0.x == 25 && $0.y == 25 }
-        #expect(origin?.stamp == 0)
-        // Row -1 is odd: shifted half a cell, column 0 holds stamp (-3 mod 8) = 5.
-        #expect(items.contains { $0.stamp == 5 && $0.x == 100 && $0.y == -125 })
-        // Row 1, column 1 holds stamp 4 and is shifted.
-        #expect(items.contains { $0.stamp == 4 && $0.x == 250 && $0.y == 175 })
+        #expect(!items.isEmpty)
+        // Row 0, column 0 holds stamp 0 near (25, 25) with deterministic jitter wrapped mod 8.
+        let jitter00 = stampCellJitter(row: 0, column: 0, count: 8)
+        let jitter80 = stampCellJitter(row: 8, column: 0, count: 8)
+        #expect(jitter00 == jitter80)
+        #expect(abs(jitter00.dx) <= 0.04 && abs(jitter00.dy) <= 0.04 && abs(jitter00.rot) <= 4.5)
+        let origin = items.first { $0.stamp == 0 && abs($0.x - (25 + jitter00.dx * 150)) < 0.01 && abs($0.y - (25 + jitter00.dy * 150)) < 0.01 }
+        #expect(origin != nil)
+        // Row 1, column 1 holds stamp 4 and is shifted right by 0.29 of cellWidth.
+        let jitter11 = stampCellJitter(row: 1, column: 1, count: 8)
+        let expectedX = (6.0 + 6.0 * stampRowStagger + 3.0 + jitter11.dx * 6.0 - 2.0) * scale
+        let expectedY = (6.0 + 3.0 + jitter11.dy * 6.0 - 2.0) * scale
+        #expect(items.contains { $0.stamp == 4 && abs($0.x - expectedX) < 0.01 && abs($0.y - expectedY) < 0.01 && $0.rotation == jitter11.rot })
     }
 
     @Test func diagonalTileRepeatsEachStampWithCombinedRotation() {

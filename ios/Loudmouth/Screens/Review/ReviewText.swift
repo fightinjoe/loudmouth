@@ -1,11 +1,12 @@
 import SwiftUI
 import LoudmouthCore
 
-/// One styled piece of review text: plain or ruby-annotated base text, optionally highlighted.
+/// One styled piece of review text: plain or ruby-annotated base text, optionally highlighted or flagged.
 struct ReviewRun: Hashable {
     var text: String
     var annotation: String?
     var isMarked: Bool
+    var isMismatched: Bool = false
 }
 
 extension ReviewRun {
@@ -15,8 +16,15 @@ extension ReviewRun {
     /// A whole card target: ruby tokens when the card has a reading, otherwise its text (web `renderTarget`).
     static func target(_ card: Card) -> [ReviewRun] {
         guard let reading = card.reading else { return [ReviewRun(text: card.text, annotation: nil, isMarked: false)] }
-        return reading.map { token in
-            ReviewRun(text: token.base, annotation: nonEmpty(token.annotation), isMarked: false)
+        let mismatches = Set(readingSyllableMismatches(lang: card.lang, reading: reading))
+        return reading.enumerated().map { index, token in
+            let annotation = nonEmpty(token.annotation)
+            return ReviewRun(
+                text: token.base,
+                annotation: annotation,
+                isMarked: false,
+                isMismatched: annotation != nil && mismatches.contains(index)
+            )
         }
     }
 
@@ -40,16 +48,23 @@ extension ReviewRun {
         let start: Int
         let end: Int
         let annotation: String?
+        let isMismatched: Bool
     }
 
     /// UTF-16 offsets of each reading token within the snapshot text (web `readingTokens`).
     private static func readingRanges(_ snapshot: Snapshot) -> [TokenRange]? {
         guard let reading = snapshot.reading else { return nil }
+        let mismatches = Set(readingSyllableMismatches(lang: snapshot.lang, reading: reading))
         var offset = 0
-        return reading.map { token in
+        return reading.enumerated().map { index, token in
             let start = offset
             offset += token.base.utf16.count
-            return TokenRange(start: start, end: offset, annotation: token.annotation)
+            return TokenRange(
+                start: start,
+                end: offset,
+                annotation: token.annotation,
+                isMismatched: mismatches.contains(index)
+            )
         }
     }
 
@@ -64,10 +79,12 @@ extension ReviewRun {
             let to = min(end, token.end)
             guard to > from else { return nil }
             let whole = from == token.start && to == token.end
+            let annotation = whole ? nonEmpty(token.annotation) : nil
             return ReviewRun(
                 text: slice(units, from, to),
-                annotation: whole ? nonEmpty(token.annotation) : nil,
-                isMarked: marked
+                annotation: annotation,
+                isMarked: marked,
+                isMismatched: whole && annotation != nil && token.isMismatched
             )
         }
     }
@@ -86,7 +103,8 @@ extension ReviewRun {
 }
 
 /// Renders review runs. Text without annotations wraps natively; annotated text wraps unit by unit with ruby
-/// above each annotated token. Highlighted runs use the accent color with an underline (web `mark` style).
+/// above each annotated token. Highlighted runs use the accent color with an underline; mismatched Chinese
+/// readings use warning red with a dotted underline.
 struct ReviewRichText: View {
     let runs: [ReviewRun]
     var size: CGFloat
@@ -130,7 +148,8 @@ struct ReviewRichText: View {
             if let annotation = unit.annotation {
                 Text(verbatim: annotation)
                     .font(.system(size: size * 0.55))
-                    .foregroundStyle(Theme.fgCaption)
+                    .foregroundStyle(unit.isMismatched ? Theme.fgWarning : Theme.fgCaption)
+                    .underline(unit.isMismatched, pattern: .dot, color: Theme.fgWarning)
             }
             Text(verbatim: unit.text)
                 .font(.system(size: size))

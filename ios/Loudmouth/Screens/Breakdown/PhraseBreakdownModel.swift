@@ -13,25 +13,22 @@ import LoudmouthCore
     }
 
     let entry: LibraryEntry
-    /// The saved phrasebook the phrase was opened from; nil in language browse.
+    /// The saved phrasebook the phrase was opened from; nil in read-only language browse.
     let deck: Deck?
     let group: GroupRecord?
     let readingDisplay: ReadingDisplay
 
     private(set) var status: Status = .loading
-    /// A cache-bypassing request is running while the current analysis stays visible.
-    private(set) var regenerating = false
-    /// The last regeneration failure, shown under the retained analysis.
-    private(set) var regenerateError: String?
     private(set) var selectedIndex = 0
-    private(set) var showsAll = false
+    /// True while a server-requested `Retry-After` wait is active (disables "Retry").
+    private(set) var isRetryHeld = false
     /// Star controls with a save in flight, by exact identity code units.
     private(set) var pendingTargets: Set<[UInt16]> = []
     private(set) var targetErrors: [[UInt16]: String] = [:]
 
     @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var retryHoldTask: Task<Void, Never>?
     @ObservationIgnored private var requestSequence = 0
-    /// Increments whenever a new analysis replaces the current one, so late star results are dropped.
     @ObservationIgnored private var analysisGeneration = 0
 
     init(selection: BreakdownSelection, graph: LibraryGraph) {
@@ -61,47 +58,29 @@ import LoudmouthCore
     /// The analysis request for the opening breakdown; a cached analysis is used when present.
     func open() {
         guard case .loading = status, task == nil else { return }
-        load(bypassingCache: false)
+        load()
     }
 
-    /// **Retry**: after a failed first load, requests again; after a failed regeneration, regenerates again.
+    /// **Retry**: requests again after failure (respects `Retry-After` hold).
     func retry() {
-        switch status {
-        case .failed:
-            status = .loading
-            load(bypassingCache: false)
-        case .ready:
-            guard regenerateError != nil, !regenerating else { return }
-            regenerate()
-        case .loading:
-            break
-        }
+        guard !isRetryHeld, case .failed = status else { return }
+        status = .loading
+        load()
     }
 
-    /// **Regenerate**: a new analysis that bypasses the cache; the current one stays if it fails.
-    func regenerate() {
-        guard case .ready = status, !regenerating else { return }
-        regenerating = true
-        regenerateError = nil
-        load(bypassingCache: true)
-    }
-
-    /// Stops any request in flight; called when the breakdown closes.
+    /// Stops any request in flight and retry timer; called when the breakdown closes.
     func cancel() {
         task?.cancel()
         task = nil
+        retryHoldTask?.cancel()
+        retryHoldTask = nil
+        isRetryHeld = false
         requestSequence += 1
     }
 
     func select(_ index: Int) {
-        guard let breakdown, breakdown.chunks.indices.contains(index), showsAll || index != selectedIndex else { return }
+        guard let breakdown, breakdown.chunks.indices.contains(index), index != selectedIndex else { return }
         selectedIndex = index
-        showsAll = false
-    }
-
-    func toggleShowsAll() {
-        guard let breakdown, breakdown.chunks.count > 1 else { return }
-        showsAll.toggle()
     }
 
     func isPending(_ identity: String) -> Bool {
@@ -133,9 +112,12 @@ import LoudmouthCore
         if generation == analysisGeneration { pendingTargets.remove(key) }
     }
 
-    private func load(bypassingCache: Bool) {
+    private func load() {
         task?.cancel()
         task = nil
+        retryHoldTask?.cancel()
+        retryHoldTask = nil
+        isRetryHeld = false
         requestSequence += 1
         let requestId = requestSequence
         let request: BreakdownRequest
@@ -144,22 +126,23 @@ import LoudmouthCore
             request = try cardRequest(entry, deck: deck, group: group)
             key = try breakdownCacheKey(request)
         } catch {
-            failed(requestId, Self.message(error, fallback: "Invalid phrase breakdown request."))
+            failed(requestId, error: error, fallback: "Invalid phrase breakdown request.")
             return
         }
-        if !bypassingCache, let cached = BreakdownCache.shared.response(for: key) {
+        if let cached = BreakdownCache.shared.response(for: request, key: key) {
             loaded(requestId, cached)
             return
         }
+        let deckId = deck?.id
         task = Task { [weak self] in
             do {
-                let response = try await PhrasebookAPI.breakdown(request)
+                let result = try await PhrasebookAPI.breakdown(request)
                 guard !Task.isCancelled, let self, requestId == self.requestSequence else { return }
-                BreakdownCache.shared.store(response, for: key)
-                self.loaded(requestId, response)
+                BreakdownCache.shared.store(result.response, rawJSON: result.rawJSON, for: key, deckId: deckId)
+                self.loaded(requestId, result.response)
             } catch {
                 guard !Task.isCancelled, let self else { return }
-                self.failed(requestId, Self.message(error, fallback: "The phrase breakdown could not be generated."))
+                self.failed(requestId, error: error, fallback: "The phrase breakdown could not be generated.")
             }
         }
     }
@@ -167,34 +150,27 @@ import LoudmouthCore
     private func loaded(_ requestId: Int, _ response: BreakdownResponse) {
         guard requestId == requestSequence else { return }
         task = nil
-        let count = response.chunks.count
-        if case .ready = status {
-            selectedIndex = max(0, min(selectedIndex, count - 1))
-            showsAll = showsAll && count > 1
-        } else {
-            selectedIndex = 0
-            showsAll = false
-        }
+        selectedIndex = 0
         analysisGeneration += 1
         pendingTargets = []
         targetErrors = [:]
-        regenerating = false
-        regenerateError = nil
         status = .ready(response)
     }
 
-    private func failed(_ requestId: Int, _ message: String) {
+    private func failed(_ requestId: Int, error: Error, fallback: String) {
         guard requestId == requestSequence else { return }
         task = nil
-        if case .ready = status {
-            regenerating = false
-            regenerateError = message
-        } else {
-            status = .failed(message)
+        status = .failed(Self.message(error, fallback: fallback))
+        if let apiError = error as? APIClientError, let seconds = apiError.retryAfterSeconds, seconds > 0 {
+            isRetryHeld = true
+            retryHoldTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(seconds))
+                guard !Task.isCancelled, let self else { return }
+                self.isRetryHeld = false
+            }
         }
     }
 
-    /// Mirrors web `messageFrom`: the error's own message when it has one, otherwise the fallback.
     private static func message(_ error: Error, fallback: String) -> String {
         if let error = error as? LibraryError { return error.description }
         if let description = (error as? LocalizedError)?.errorDescription, !description.isEmpty { return description }

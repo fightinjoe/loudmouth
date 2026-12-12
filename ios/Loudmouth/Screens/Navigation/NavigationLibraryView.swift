@@ -6,7 +6,6 @@ import LoudmouthCore
 struct NavigationShelf {
     struct Book: Identifiable {
         let deck: Deck
-        let subtitle: String
         var id: String { deck.id }
     }
 
@@ -34,9 +33,7 @@ struct NavigationShelf {
             case .orderedSame: return left.id < right.id
             }
         }
-        books = decks.map { deck in
-            Book(deck: deck, subtitle: savedCardCount(Set(graph.entries(deckId: deck.id).map(\.cardId)).count))
-        }
+        books = decks.map { Book(deck: $0) }
         let langs = Set(graph.langs()).union(decks.map(\.lang)).sorted { $0.rawValue < $1.rawValue }
         languages = langs.map { lang in
             let count = decks.filter { $0.lang == lang }.count
@@ -53,153 +50,257 @@ func savedCardCount(_ count: Int) -> String {
     "\(count) saved card\(count == 1 ? "" : "s")"
 }
 
-/// Returning-user library (web `.nav-library`): phrasebook shelf, language shelf, create action.
+/// Returning-user library (Figma 1381:37374; web `.nav-library`): scrollable frog hero with parallax +
+/// speech bubble crossfading into a slim fixed minibar, sticky **Phrasebooks** / **Languages** tabs,
+/// vertical full-width rows, and a floating bottom **Create phrasebook** pill CTA.
 struct NavigationLibraryView: View {
     let shelf: NavigationShelf
+    let errorMessage: String?
+    let onRetry: () -> Void
     let openDeck: (String) -> Void
     let openLanguage: (Lang) -> Void
     let create: () -> Void
 
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: 0) {
-                NavigationSectionTitle(title: "Phrasebooks")
-                Text("Most recently opened first. Swipe or scroll sideways for every book.")
-                    .font(.system(size: 12))
-                    .lineSpacing(4)
-                    .foregroundStyle(Theme.textSecondary)
-                    .padding(.horizontal, 14)
-                    .padding(.top, 10)
-                bookShelf
-            }
-            .padding(.bottom, 26)
+    enum NavTab: String, CaseIterable {
+        case phrasebooks, languages
 
-            VStack(alignment: .leading, spacing: 0) {
-                NavigationSectionTitle(title: "Languages")
-                languageShelf
-            }
-            .padding(.bottom, 26)
-
-            Button("Create another phrasebook", action: create)
-                .buttonStyle(NavigationPrimaryButtonStyle())
-                .padding(.horizontal, 24)
-                .padding(.bottom, 16)
-        }
-    }
-
-    private enum ShelfItem: Identifiable {
-        case book(NavigationShelf.Book)
-        case create
-
-        var id: String {
+        var title: String {
             switch self {
-            case let .book(book): "book:\(book.id)"
-            case .create: "create"
+            case .phrasebooks: "Phrasebooks"
+            case .languages: "Languages"
             }
         }
     }
 
-    /// Web `renderBooks`: the create cell follows the first (most recent) book.
-    private var shelfItems: [ShelfItem] {
-        var items = shelf.books.map(ShelfItem.book)
-        items.insert(.create, at: items.isEmpty ? 0 : 1)
-        return items
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var selectedTab: NavTab = Preferences.sessionState?.navTab.flatMap(NavTab.init(rawValue:)) ?? .phrasebooks
+    @State private var scrollOffset: CGFloat = 0
+
+    private static let heroHeight: CGFloat = 362
+    private static let minibarHeight: CGFloat = 52
+    private static let snapY: CGFloat = heroHeight - minibarHeight
+
+    /// Collapse progress 0 (full hero) → 1 (slim minibar).
+    private var collapseProgress: CGFloat {
+        let start = max(0, Self.snapY - 120)
+        guard Self.snapY > start else { return 0 }
+        return min(1, max(0, (scrollOffset - start) / (Self.snapY - start)))
     }
 
-    private var bookShelf: some View {
-        ScrollView(.horizontal) {
-            LazyHGrid(rows: [GridItem(.fixed(150), spacing: 10), GridItem(.fixed(150))], spacing: 10) {
-                ForEach(shelfItems) { item in
-                    Group {
-                        switch item {
-                        case let .book(book):
-                            NavigationBookTile(book: book) { openDeck(book.deck.id) }
-                        case .create:
-                            NavigationCreateCell(action: create)
+    private var bubbleOpacity: CGFloat {
+        max(0, 1 - collapseProgress / 0.55)
+    }
+
+    private var minibarOpacity: CGFloat {
+        max(0, min(1, (collapseProgress - 0.5) / 0.5))
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let safeTop = geometry.safeAreaInsets.top
+            let resolvedTab = effectiveTab
+
+            ZStack(alignment: .top) {
+                ScrollView(.vertical) {
+                    LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
+                        hero(safeTop: safeTop, width: geometry.size.width)
+
+                        if let errorMessage {
+                            NavigationErrorBox(message: errorMessage, onRetry: onRetry)
+                        }
+
+                        Section {
+                            tabContent(for: resolvedTab)
+                                .padding(.top, 10)
+                                .padding(.horizontal, 16)
+                                .padding(.bottom, 116)
+                        } header: {
+                            tabBar(activeTab: resolvedTab)
                         }
                     }
-                    .containerRelativeFrame(.horizontal, alignment: .leading) { length, _ in min(353, length - 32) }
+                }
+                .ignoresSafeArea(edges: .top)
+                .onScrollGeometryChange(for: CGFloat.self) { geo in
+                    geo.contentOffset.y + geo.contentInsets.top
+                } action: { _, y in
+                    scrollOffset = y
+                }
+
+                // Slim fading minibar once the hero speech bubble scrolls away.
+                minibar(safeTop: safeTop)
+                    .opacity(minibarOpacity)
+                    .allowsHitTesting(minibarOpacity > 0.5)
+
+                // Floating Create phrasebook pill at bottom.
+                VStack {
+                    Spacer()
+                    Button("Create phrasebook", action: create)
+                        .buttonStyle(NavigationCreateButtonStyle())
+                        .padding(.horizontal, 24)
+                        .padding(.bottom, 28)
                 }
             }
-            .scrollTargetLayout()
-            .padding(.vertical, 12)
         }
-        .contentMargins(.horizontal, 10, for: .scrollContent)
-        .scrollTargetBehavior(.viewAligned(limitBehavior: .never))
-        .scrollIndicators(.hidden)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("All phrasebooks, two-row horizontal shelf")
+        .background(Theme.bgCanvasEmpty.ignoresSafeArea())
+        .onChange(of: shelf.books.isEmpty, initial: true) { _, emptyBooks in
+            if emptyBooks && !shelf.languages.isEmpty {
+                selectedTab = .languages
+            }
+        }
+        .onChange(of: selectedTab) { _, tab in
+            Preferences.updateSessionState { $0.navTab = tab.rawValue }
+        }
     }
 
-    private var languageShelf: some View {
-        ScrollView(.horizontal) {
-            LazyHStack(spacing: 10) {
-                ForEach(shelf.languages) { language in
-                    NavigationLanguageTile(language: language) { openLanguage(language.lang) }
+    private var effectiveTab: NavTab {
+        if shelf.books.isEmpty && !shelf.languages.isEmpty && selectedTab == .phrasebooks {
+            return .languages
+        }
+        return selectedTab
+    }
+
+    // MARK: Hero & Minibar
+
+    private func hero(safeTop: CGFloat, width: CGFloat) -> some View {
+        let totalHeight = Self.heroHeight + safeTop
+        let parallaxOffset = reduceMotion ? 0 : min(Self.snapY, max(-120, scrollOffset)) * 0.5
+        return ZStack(alignment: .center) {
+            Image("PhrasebookPaper")
+                .resizable()
+                .scaledToFill()
+                .frame(width: width, height: totalHeight + 160)
+                .offset(y: parallaxOffset)
+                .frame(width: width, height: totalHeight)
+                .clipped()
+                .accessibilityHidden(true)
+
+            NavigationSpeechBubble()
+                .padding(.top, safeTop + 20)
+                .opacity(bubbleOpacity)
+        }
+        .frame(width: width, height: totalHeight)
+        .clipped()
+    }
+
+    private func minibar(safeTop: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            Color.clear.frame(height: safeTop)
+            Text("HatchPhrase")
+                .font(Theme.headingFont(size: 20, weight: .semibold))
+                .foregroundStyle(Theme.emphasis)
+                .frame(maxWidth: .infinity)
+                .frame(height: Self.minibarHeight)
+                .accessibilityAddTraits(.isHeader)
+        }
+        .background(Theme.bgCanvasEmpty.ignoresSafeArea(edges: .top))
+    }
+
+    // MARK: Sticky Tabs
+
+    private func tabBar(activeTab: NavTab) -> some View {
+        HStack(spacing: 0) {
+            ForEach(NavTab.allCases, id: \.self) { tab in
+                let isSelected = tab == activeTab
+                Button {
+                    selectedTab = tab
+                } label: {
+                    Text(tab.title.uppercased())
+                        .font(PhrasebookStyle.condensed(14, weight: .semibold))
+                        .tracking(0.6)
+                        .foregroundStyle(isSelected ? Theme.textbookBlue : Theme.fgCaption)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 51)
+                        .overlay(alignment: .bottom) {
+                            if isSelected {
+                                Rectangle().fill(Theme.textbookBlue).frame(height: 2)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+            }
+        }
+        .background(Theme.bgCanvasEmpty)
+        .overlay(alignment: .bottom) {
+            Rectangle().fill(Theme.textbookRule).frame(height: 1)
+        }
+    }
+
+    // MARK: Tab Content
+
+    @ViewBuilder
+    private func tabContent(for tab: NavTab) -> some View {
+        switch tab {
+        case .phrasebooks:
+            if shelf.books.isEmpty {
+                emptyTabMessage("No phrasebooks yet.")
+            } else {
+                LazyVStack(spacing: 8) {
+                    ForEach(shelf.books) { book in
+                        NavigationBookRow(book: book) { openDeck(book.deck.id) }
+                    }
                 }
             }
-            .scrollTargetLayout()
-            .padding(.vertical, 12)
+        case .languages:
+            if shelf.languages.isEmpty {
+                emptyTabMessage("No languages yet.")
+            } else {
+                LazyVStack(spacing: 8) {
+                    ForEach(shelf.languages) { language in
+                        NavigationLanguageRow(language: language) { openLanguage(language.lang) }
+                    }
+                }
+            }
         }
-        .contentMargins(.horizontal, 10, for: .scrollContent)
-        .scrollTargetBehavior(.viewAligned(limitBehavior: .never))
-        .scrollIndicators(.hidden)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Browse saved cards by language")
+    }
+
+    private func emptyTabMessage(_ message: String) -> some View {
+        Text(message)
+            .font(PhrasebookStyle.body(16))
+            .foregroundStyle(Theme.fgCaption)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.vertical, 36)
     }
 }
 
-/// Web `.nav-library-section > h2`: a tab with a rounded top-trailing corner.
-private struct NavigationSectionTitle: View {
-    let title: String
+// MARK: - Vertical Library Rows
 
-    var body: some View {
-        Text(title)
-            .font(.system(size: 22, weight: .medium))
-            .foregroundStyle(Theme.textbookBlue)
-            .padding(.vertical, 14)
-            .padding(.horizontal, 18)
-            .frame(minWidth: 190, alignment: .leading)
-            .background(Theme.textbookBlueSoft, in: UnevenRoundedRectangle(topTrailingRadius: 20))
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-
-/// Web `renderBook`: name, language, card count, and the illustration thumbnail.
-private struct NavigationBookTile: View {
+/// Web `.nav-book`: full-width white card (minHeight 84, radius 20) with 2-line title, flag + language,
+/// and a 64×64 rounded thumbnail on the right.
+private struct NavigationBookRow: View {
     let book: NavigationShelf.Book
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 14) {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: book.deck.name)
-                        .font(.system(size: 18, weight: .medium))
+                        .font(PhrasebookStyle.body(18, weight: .medium))
                         .foregroundStyle(Theme.textBody)
-                        .lineLimit(3)
-                    Group {
-                        Text(verbatim: "\(book.deck.lang.flag) \(book.deck.lang.displayName)")
-                        Text(verbatim: book.subtitle)
-                    }
-                    .font(.system(size: 13))
-                    .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    Text(verbatim: "\(book.deck.lang.flag) \(book.deck.lang.displayName)")
+                        .font(PhrasebookStyle.body(16))
+                        .foregroundStyle(Theme.fgCaption)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 NavigationBookThumbnail(illustration: book.deck.illustration)
             }
-            .padding(16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Theme.bgSurface, in: RoundedRectangle(cornerRadius: 12))
-            .contentShape(RoundedRectangle(cornerRadius: 12))
+            .padding(.vertical, 10)
+            .padding(.horizontal, 20)
+            .frame(maxWidth: .infinity, minHeight: 84)
+            .background(Theme.bgSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
     }
 }
 
-/// Ready stamp artwork shows its emblem stamp alone on the textbook paper; a ready legacy watercolor
-/// cover fills the thumbnail; otherwise, or when the art does not decode, the frog paper.
+/// Ready stamp artwork shows its emblem stamp alone on `#f9fafb` with 8 pt padding; a ready legacy
+/// watercolor cover fills the 64×64 rounded thumbnail; otherwise the frog paper fallback.
 private struct NavigationBookThumbnail: View {
     let illustration: DeckIllustration?
     @State private var art: (requestId: String, art: Art)?
@@ -216,7 +317,7 @@ private struct NavigationBookThumbnail: View {
 
     var body: some View {
         ZStack {
-            Theme.textbookPaper
+            Theme.bgCanvasEmpty
             if let art, art.requestId == readyKey {
                 switch art.art {
                 case let .cover(image):
@@ -228,16 +329,16 @@ private struct NavigationBookThumbnail: View {
                         .resizable()
                         .interpolation(.high)
                         .scaledToFit()
-                        .padding(12)
+                        .padding(8)
                 }
             } else {
                 Image("PhrasebookPaper")
                     .resizable()
-                    .frame(width: 340, height: 194)
+                    .scaledToFill()
             }
         }
-        .frame(width: 100, height: 114)
-        .clipShape(RoundedRectangle(cornerRadius: 4))
+        .frame(width: 64, height: 64)
+        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityHidden(true)
         .task(id: readyKey) {
             guard let key = readyKey, let illustration else {
@@ -253,13 +354,12 @@ private struct NavigationBookThumbnail: View {
     nonisolated private static func thumbnail(_ illustration: DeckIllustration) -> Art? {
         switch illustration {
         case let .watercolor(art):
-            // Downsampled decode of the cover's PNG data URL.
             guard case let .ready(image) = art.state, let data = image.pngData,
                   let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
             let options: [CFString: Any] = [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
-                kCGImageSourceThumbnailMaxPixelSize: 512,
+                kCGImageSourceThumbnailMaxPixelSize: 256,
             ]
             return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary).map(Art.cover)
         case let .stamps(art):
@@ -270,47 +370,26 @@ private struct NavigationBookThumbnail: View {
     }
 }
 
-/// Web `.nav-create-cell`: a tilted textbook-blue tag that opens creation.
-private struct NavigationCreateCell: View {
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Text("Create\nphrasebook")
-                .font(.system(size: 18))
-                .lineSpacing(4)
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.white)
-                .frame(width: 160, height: 120)
-                .background(Theme.textbookBlue, in: RoundedRectangle(cornerRadius: 14))
-                .rotationEffect(.degrees(-4))
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Create phrasebook")
-    }
-}
-
-/// Web `renderLanguage`: flag, name, and counts.
-private struct NavigationLanguageTile: View {
+/// Web `.nav-language`: full-width white card (padding 16×20, radius 20) showing flag + name and counts.
+private struct NavigationLanguageRow: View {
     let language: NavigationShelf.Language
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: "\(language.lang.flag) \(language.lang.displayName)")
-                    .font(.system(size: 21))
-                    .foregroundStyle(Theme.textbookBlue)
+                    .font(PhrasebookStyle.body(18, weight: .medium))
+                    .foregroundStyle(Theme.textBody)
                 Text(verbatim: language.subtitle)
-                    .font(.system(size: 13))
-                    .foregroundStyle(Theme.textSecondary)
+                    .font(PhrasebookStyle.body(14))
+                    .foregroundStyle(Theme.fgCaption)
             }
-            .frame(width: 150, alignment: .leading)
-            .padding(20)
-            .background(Theme.bgSurface, in: RoundedRectangle(cornerRadius: 20))
-            .contentShape(RoundedRectangle(cornerRadius: 20))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 16)
+            .padding(.horizontal, 20)
+            .background(Theme.bgSurface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)

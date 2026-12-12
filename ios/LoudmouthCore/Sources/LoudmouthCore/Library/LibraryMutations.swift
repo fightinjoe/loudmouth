@@ -83,7 +83,7 @@ extension LibraryGraph {
             // Only earlier retained topics suppress placement; within-topic repetition stays.
             for phrase in things { earlierThings.insert(ExactText(phrase.card.translation)) }
             let exchanges = draft.likelyExchanges.enumerated().map { position, exchange in
-                TitledPosition(id: makeID(), title: exchange.title, position: position)
+                GroupExchange(id: makeID(), title: exchange.title, position: position)
             }
             let groupId = makeID()
             let wordFamilies = draft.words.enumerated().map { position, family in
@@ -210,6 +210,44 @@ extension LibraryGraph {
         return (record.id, updated.starredAt, transaction.changes())
     }
 
+    /// `toggleExchangeStar`: toggles the star on a single exchange in a topic.
+    public func toggleExchangeStar(
+        deckId: String, groupId: String, exchangeId: String, now: Date
+    ) throws -> (groupId: String, exchangeId: String, starredAt: Date?, changes: LibraryChangeSet) {
+        _ = try requiredString(deckId, path: "deckId")
+        _ = try requiredString(groupId, path: "groupId")
+        _ = try requiredString(exchangeId, path: "exchangeId")
+        guard decksById[deckId] != nil else { throw LibraryError.deckNotFound(deckId) }
+        guard var group = groupsById[groupId], group.deckId == deckId else {
+            throw LibraryError.groupNotFound(groupId: groupId, deckId: deckId)
+        }
+        guard let index = group.exchanges.firstIndex(where: { $0.id == exchangeId }) else {
+            throw LibraryError.exchangeNotFound(exchangeId: exchangeId, groupId: groupId)
+        }
+        let starredAt: Date? = group.exchanges[index].starredAt == nil ? now : nil
+        group.exchanges[index].starredAt = starredAt
+        var transaction = LibraryTransaction(self)
+        transaction.put(group)
+        return (groupId, exchangeId, starredAt, transaction.changes())
+    }
+
+    /// `toggleConversationStar`: toggles the star on a topic's example conversation.
+    public func toggleConversationStar(
+        deckId: String, groupId: String, now: Date
+    ) throws -> (groupId: String, starredAt: Date?, changes: LibraryChangeSet) {
+        _ = try requiredString(deckId, path: "deckId")
+        _ = try requiredString(groupId, path: "groupId")
+        guard decksById[deckId] != nil else { throw LibraryError.deckNotFound(deckId) }
+        guard var group = groupsById[groupId], group.deckId == deckId else {
+            throw LibraryError.groupNotFound(groupId: groupId, deckId: deckId)
+        }
+        let starredAt: Date? = group.conversationStarredAt == nil ? now : nil
+        group.conversationStarredAt = starredAt
+        var transaction = LibraryTransaction(self)
+        transaction.put(group)
+        return (groupId, starredAt, transaction.changes())
+    }
+
     /// `updateDeckEntryOrder`: `entryKeys` is every current entry key in the new order. Entries may move only
     /// within their topic section, exchange turn, word family or unplaced collection.
     public func reorderEntries(deckId: String, entryKeys: [String]) throws -> LibraryChangeSet {
@@ -300,7 +338,7 @@ private struct PreparedPhrase {
 private struct PreparedGroup {
     var draft: PhrasebookGroup
     var groupId: String
-    var exchanges: [TitledPosition]
+    var exchanges: [GroupExchange]
     var wordFamilies: [TitledPosition]
     var phrases: [PreparedPhrase]
 }

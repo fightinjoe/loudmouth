@@ -87,7 +87,7 @@ private let caluroso = Snapshot(text: "caluroso", lang: .es, translation: "hot")
             context: BreakdownContext(generation: dinnerGeneration, groupTitle: "At the table", speaker: .partner)
         ))
         let json = String(decoding: try breakdownCacheKey(request), as: UTF8.self)
-        #expect(json == #"{"context":{"generation":{"ability":"basics","answers":{"Audience":"family"},"seed":"dinner"},"#
+        #expect(json == #"v1:{"context":{"generation":{"ability":"basics","answers":{"Audience":"family"},"seed":"dinner"},"#
             + #""groupTitle":"At the table","speaker":"partner"},"schemaVersion":2,"#
             + #""source":{"ref":{"cardId":"phrase-card","occurrenceId":"phrase-occurrence"},"#
             + #""snapshot":{"lang":"ja","reading":[["食","た"],["べません",null]],"romanization":"tabemasen","#
@@ -222,5 +222,18 @@ private let caluroso = Snapshot(text: "caluroso", lang: .es, translation: "hot")
         let emoji = Snapshot(text: "😀 hola", lang: .es, translation: "smile hello")
         #expect(readingSegments(emoji, start: 0, end: 2, showReadings: true) == [ReadingSegment(text: "😀")])
         #expect(readingSegments(emoji, start: 3, end: 7, showReadings: true) == [ReadingSegment(text: "hola")])
+    }
+
+    @Test func marksMismatchedChineseTokens() {
+        let zh = Snapshot(
+            text: "我很高兴",
+            reading: [ReadingToken("我", "wǒ"), ReadingToken("很高兴", "hěn gāo")],
+            lang: .zh,
+            translation: "I am very happy"
+        )
+        #expect(readingSegments(zh, start: 0, end: 4, showReadings: true) == [
+            ReadingSegment(text: "我", annotation: "wǒ", isMismatched: false),
+            ReadingSegment(text: "很高兴", annotation: "hěn gāo", isMismatched: true),
+        ])
     }
 }

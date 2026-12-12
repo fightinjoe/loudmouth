@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import LoudmouthCore
 
-@Suite struct ChaptersTests {
+@Suite struct PhrasebookTabsTests {
     /// Two equal-title topics, a groupless translation, a chunk and an unplaced Word.
     func populated() throws -> (library: TestLibrary, deck: Deck) {
         var library = TestLibrary()
@@ -13,7 +13,7 @@ import Testing
         ]
         var later = topic("later", "Same title", "Adiós", "Bye")
         later.exampleConversation = []
-        let deck = try library.commit(CommitPhrasebookInput(name: "Chapters", lang: .es, groups: [first, later], selectedIndexes: [0, 1]))
+        let deck = try library.commit(CommitPhrasebookInput(name: "Tabs", lang: .es, groups: [first, later], selectedIndexes: [0, 1]))
         try library.star(deck.id, .candidate(Candidate(card: phraseCard("Gracias", "Thanks"))))
         try library.star(deck.id, .candidate(Candidate(card: Card(
             lang: .es, text: "Hola", translation: "hello",
@@ -23,27 +23,59 @@ import Testing
         return (library, deck)
     }
 
-    @Test func returnsCategoriesThenNonEmptyCollectionsThenStarred() throws {
+    @Test func returnsCategoryTabsThenConditionalStarred() throws {
         let (library, deck) = try populated()
         let entries = library.graph.entries(deckId: deck.id)
         let groups = library.graph.groups(deckId: deck.id)
-        let chapters = getDeckChapters(entries: entries, groups: groups)
-        #expect(chapters.map(\.key) == [
-            "category:words", "category:phrases", "category:exchanges", "category:conversation",
-            "translations", "words", "chunks", "starred",
-        ])
-        guard case let .category(conversation) = chapters[3] else { Issue.record("not a category"); return }
-        #expect(conversation.topics.map(\.groupId) == groups.map(\.id))
-        #expect(conversation.topics.map { $0.exampleConversation.map(\.card.text) } == [["¿Cómo estás?", "Bien."], []])
-        #expect(chapters[4].entries.map(\.card.text) == ["Gracias"])
-        #expect(chapters[5].entries.map(\.card.text) == ["amigo"])
-        #expect(chapters[6].entries.map(\.card.type) == [.chunk])
-        // Every collection item was starred once; Starred lists one entry per membership in display order.
-        #expect(chapters[7].entries.map(\.card.text) == ["Gracias", "Hola", "amigo"])
-        #expect(chapters.map(\.title) == ["Words", "Key phrases", "Exchanges", "Conversation", "Translations", "Words", "Chunks", "Starred"])
-        #expect(getDeckChapters().map(\.key) == [
-            "category:words", "category:phrases", "category:exchanges", "category:conversation", "starred",
-        ])
+        let tabs = getDeckTabs(entries: entries, groups: groups)
+        #expect(tabs.map(\.key) == [.words, .phrases, .exchanges, .conversation, .starred])
+        #expect(tabs.map(\.title) == ["Words", "Phrases", "Exchanges", "Conversation", "Starred"])
+
+        // Words tab: topic families then Saved words and Saved chunks.
+        #expect(tabs[0].sections.map(\.title) == ["Food", "Drinks", "Saved words", "Saved chunks"])
+        // Phrases tab: topic Things to say then Translations.
+        #expect(tabs[1].sections.map(\.title) == ["Same title", "Same title", "Translations"])
+        // Exchanges tab: exchanges from both topics.
+        #expect(tabs[2].sections.count == 2)
+        // Conversation tab: only non-empty topic conversation.
+        #expect(tabs[3].sections.count == 1)
+        // Starred tab: Words and Phrases sections.
+        #expect(tabs[4].sections.map(\.title) == ["Words", "Phrases"])
+        #expect(starredTabCount(tabs[4]) == 3)
+        #expect(hasReviewableStarred(tabs[4]))
+
+        // Empty deck omits Starred unless keepStarred is true.
+        #expect(getDeckTabs().map(\.key) == [.words, .phrases, .exchanges, .conversation])
+        #expect(getDeckTabs(keepStarred: true).map(\.key) == [.words, .phrases, .exchanges, .conversation, .starred])
+    }
+
+    @Test func includesStarredExchangesAndConversations() throws {
+        var library = TestLibrary()
+        let deck = try library.book("Group stars")
+        let group = try #require(library.graph.groups(deckId: deck.id).first)
+        let exchangeId = try #require(group.exchanges.first?.id)
+
+        let exStar = try library.graph.toggleExchangeStar(deckId: deck.id, groupId: group.id, exchangeId: exchangeId, now: testDate(5))
+        #expect(exStar.starredAt == testDate(5))
+        library.graph.apply(exStar.changes)
+
+        let convStar = try library.graph.toggleConversationStar(deckId: deck.id, groupId: group.id, now: testDate(6))
+        #expect(convStar.starredAt == testDate(6))
+        library.graph.apply(convStar.changes)
+
+        let tabs = getDeckTabs(entries: library.graph.entries(deckId: deck.id), groups: library.graph.groups(deckId: deck.id))
+        let starred = try #require(tabs.first { $0.key == .starred })
+        #expect(starredTabCount(starred) == 2)
+        #expect(!hasReviewableStarred(starred))
+        #expect(starred.sections.count == 2)
+
+        // Language-wide starred view collects them too.
+        let langData = library.graph.starredByLang(.es)
+        #expect(langData.starredCount == 2)
+        let langTabs = getLanguageStarredTabs(entries: langData.entries, groups: langData.groups)
+        #expect(langTabs.map(\.title) == ["Words", "Phrases", "Exchanges", "Conversations"])
+        #expect(langTabs[2].sections.count == 1)
+        #expect(langTabs[3].sections.count == 1)
     }
 
     @Test func topicsGroupSectionsExchangeTurnsAndFamilies() throws {
@@ -66,41 +98,33 @@ import Testing
         library.graph.apply(changes)
         let topics = getTopics(entries: library.graph.entries(deckId: deck.id), groups: library.graph.groups(deckId: deck.id))
         #expect(topics[0].likelyExchanges[0].turns.map { $0.map(\.occurrence!.turnIndex!) } == [[1]])
-        // Metadata survives with no surviving lines.
         #expect(topics[1].likelyExchanges.count == 1)
     }
 
-    @Test func countsLandingCardsPerCategory() throws {
-        let (library, deck) = try populated()
-        let chapters = getDeckChapters(entries: library.graph.entries(deckId: deck.id), groups: library.graph.groups(deckId: deck.id))
-        let counts = chapters.prefix(4).compactMap { chapter -> Int? in
-            guard case let .category(category) = chapter else { return nil }
-            return categoryCount(category)
-        }
-        #expect(counts == [2, 2, 2, 1])
-        let empty = getDeckChapters(entries: [], groups: library.graph.groups(deckId: deck.id))
-        guard case let .category(words) = empty[0] else { Issue.record("not a category"); return }
-        #expect(categoryCount(words) == 0)
-    }
-
-    @Test func normalizesChapterKeysAndLocatesEntriesInContext() throws {
+    @Test func resolvesTabsAndContextLabels() throws {
         let (library, deck) = try populated()
         let entries = library.graph.entries(deckId: deck.id)
         let groups = library.graph.groups(deckId: deck.id)
-        #expect(normalizeChapterKey(entries: entries, groups: groups, requestedKey: "chunks") == "chunks")
-        #expect(normalizeChapterKey(entries: [], groups: [], requestedKey: "chunks") == nil)
-        #expect(normalizeChapterKey(entries: [], groups: [], requestedKey: starredChapterKey) == starredChapterKey)
-        #expect(normalizeChapterKey(entries: [], groups: [], requestedKey: "category:exchanges") == "category:exchanges")
-        #expect(normalizeChapterKey(entries: entries, groups: groups, requestedKey: nil) == nil)
-        let keyFor = { (predicate: (LibraryEntry) -> Bool) in entryChapterKey(entries.first(where: predicate)!) }
-        #expect(keyFor { $0.wordPlacement != nil } == "category:words")
-        #expect(keyFor { $0.occurrence?.section == .thingsToSay } == "category:phrases")
-        #expect(keyFor { $0.occurrence?.section == .likelyExchanges } == "category:exchanges")
-        #expect(keyFor { $0.occurrence?.section == .exampleConversation } == "category:conversation")
-        #expect(keyFor { $0.occurrence != nil && $0.occurrence?.groupId == nil } == "translations")
-        #expect(keyFor { $0.card.type == .word && $0.wordPlacement == nil } == "words")
-        #expect(keyFor { $0.card.type == .chunk } == "chunks")
-        #expect(categories.map(\.glyph) == ["Aa", "“", "⇆", "…"])
-        #expect(starredTabs.map(\.label) == ["Words", "Phrases"])
+        let topics = getTopics(entries: entries, groups: groups)
+        let tabs = getDeckTabs(entries: entries, groups: groups)
+        #expect(resolveTab(tabs, requested: .starred) == .starred)
+        #expect(resolveTab(getDeckTabs(), requested: .starred) == .words)
+        #expect(resolveTab(getDeckTabs(), requested: .exchanges) == .exchanges)
+
+        let tabFor = { (predicate: (LibraryEntry) -> Bool) in entryTab(entries.first(where: predicate)!) }
+        #expect(tabFor { $0.wordPlacement != nil } == .words)
+        #expect(tabFor { $0.occurrence?.section == .thingsToSay } == .phrases)
+        #expect(tabFor { $0.occurrence?.section == .likelyExchanges } == .exchanges)
+        #expect(tabFor { $0.occurrence?.section == .exampleConversation } == .conversation)
+        #expect(tabFor { $0.occurrence != nil && $0.occurrence?.groupId == nil } == .phrases)
+        #expect(tabFor { $0.card.type == .word && $0.wordPlacement == nil } == .words)
+        #expect(tabFor { $0.card.type == .chunk } == .words)
+
+        let labelFor = { (predicate: (LibraryEntry) -> Bool) in entryContextLabel(entries.first(where: predicate)!, topics: topics) }
+        #expect(labelFor { $0.wordPlacement != nil } == "Same title · Food")
+        #expect(labelFor { $0.occurrence?.section == .thingsToSay } == "Same title")
+        #expect(labelFor { $0.occurrence != nil && $0.occurrence?.groupId == nil } == "Translations")
+        #expect(labelFor { $0.card.type == .word && $0.wordPlacement == nil } == "Saved words")
+        #expect(labelFor { $0.card.type == .chunk } == "Saved chunks")
     }
 }

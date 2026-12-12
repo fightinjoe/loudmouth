@@ -77,8 +77,9 @@ private func flagJSON(_ flag: PhrasebookFlag) -> JSONValue {
     if let section = flag.section { object["section"] = .string(section) }
     if let reason = flag.reason { object["reason"] = .string(reason) }
     for (key, value) in [
-        ("wordIndex", flag.wordIndex), ("familyIndex", flag.familyIndex), ("exchangeIndex", flag.exchangeIndex),
-        ("lineIndex", flag.lineIndex), ("received", flag.received), ("limit", flag.limit),
+        ("index", flag.index), ("wordIndex", flag.wordIndex), ("familyIndex", flag.familyIndex),
+        ("exchangeIndex", flag.exchangeIndex), ("lineIndex", flag.lineIndex),
+        ("responseIndex", flag.responseIndex), ("received", flag.received), ("limit", flag.limit),
     ] {
         if let value { object[key] = .number(Double(value)) }
     }
@@ -158,6 +159,14 @@ private func run(_ c: SchemaConformanceCase) throws -> Accepted {
         }), member(input, "checklist")))
         try expectRoundTrip(response.artwork, member(input, "artwork"))
         #expect(usageMatches(response.usage, member(input, "usage")))
+    case "validateTopicsRequest":
+        let request = try validateTopicsRequest(input)
+        try expectRoundTrip(request, input)
+        #expect(try validateTopicsRequest(request) == request)
+    case "validateTopicsResponse":
+        let response = try validateTopicsResponse(input)
+        try expectRoundTrip(response.checklist, member(input, "checklist"))
+        #expect(usageMatches(response.usage, member(input, "usage")))
     case "validateStampSubjects":
         try expectRoundTrip(try validateStampSubjects(input, path: c.path ?? "stamps"), input)
     case "validateContextArtwork":
@@ -195,12 +204,35 @@ private func run(_ c: SchemaConformanceCase) throws -> Accepted {
                 try expectRoundTrip(card, member(json, "target", "card"))
                 accepted.cards.append(cardIdentity(card))
             }
+            if let grammar = chunk.grammar {
+                try expectRoundTrip(grammar, member(json, "grammar"))
+            } else {
+                #expect(member(json, "grammar") == .null)
+            }
+            if let examples = chunk.examples {
+                try expectRoundTrip(examples, member(json, "examples"))
+            } else {
+                #expect(member(json, "examples") == .null)
+            }
         }
         #expect(strictlyEqual(.array(response.flags.map { flag in
-            .object([
-                "code": .string("word-source-missing"), "chunkIndex": .number(Double(flag.chunkIndex)),
-                "wordIndex": .number(Double(flag.wordIndex)), "reason": .string(flag.reason.rawValue),
-            ])
+            switch flag {
+            case let .wordSourceMissing(chunkIndex, wordIndex, reason):
+                return .object([
+                    "code": .string("word-source-missing"), "chunkIndex": .number(Double(chunkIndex)),
+                    "wordIndex": .number(Double(wordIndex)), "reason": .string(reason.rawValue),
+                ])
+            case let .readingMismatchWord(chunkIndex, wordIndex):
+                return .object([
+                    "code": .string("reading-mismatch"), "chunkIndex": .number(Double(chunkIndex)),
+                    "wordIndex": .number(Double(wordIndex)),
+                ])
+            case let .readingMismatchExample(chunkIndex, exampleIndex):
+                return .object([
+                    "code": .string("reading-mismatch"), "chunkIndex": .number(Double(chunkIndex)),
+                    "exampleIndex": .number(Double(exampleIndex)),
+                ])
+            }
         }), member(input, "flags")))
         #expect(usageMatches(response.usage, member(input, "usage")))
     case "validateCardBatch":
@@ -225,10 +257,11 @@ struct SchemaConformanceTests {
         let validators = Set(SchemaConformanceCase.all.map(\.validator))
         #expect(validators == [
             "validateReadingTokens", "validateSnapshot", "validateEvidence", "validateCard", "validateCandidate",
-            "validatePhrasebookGroup", "validatePhrasebookResponse", "validateContextResult", "validateStampSubjects",
-            "validateContextArtwork", "validatePhrasebookImageRequest", "validatePhrasebookImage", "validateStampArtwork",
-            "validatePhrasebookImageResponse", "validateBreakdownRequest", "validateBreakdownResponse", "validateCardBatch",
-            "normalizeIdentityText", "validatePhrasebookTitleResponse",
+            "validatePhrasebookGroup", "validatePhrasebookResponse", "validateContextResult", "validateTopicsRequest",
+            "validateTopicsResponse", "validateStampSubjects", "validateContextArtwork", "validatePhrasebookImageRequest",
+            "validatePhrasebookImage", "validateStampArtwork", "validatePhrasebookImageResponse",
+            "validateBreakdownRequest", "validateBreakdownResponse", "validateCardBatch", "normalizeIdentityText",
+            "validatePhrasebookTitleResponse",
         ])
         #expect(SchemaConformanceCase.all.count > 400)
     }

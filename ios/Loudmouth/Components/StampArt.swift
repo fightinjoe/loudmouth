@@ -53,8 +53,9 @@ struct InkedStamps: @unchecked Sendable {
     }
 }
 
-/// The stamp lattice filling its frame on the textbook paper, the tallest stamp at
-/// `PhrasebookStyle.stampHeight` points.
+/// The tiled stamp pattern filling its frame on a white background, the tallest stamp at
+/// `PhrasebookStyle.stampHeight` (88 pt). Uses the packed 1× diagonal tile when present and falls
+/// back to the jittered staggered-rows lattice otherwise.
 struct StampTile: View {
     let stamps: InkedStamps
 
@@ -66,16 +67,17 @@ struct StampTile: View {
             }
             for item in layout.tile(width: size.width, height: size.height, scale: layout.scale(tallest: PhrasebookStyle.stampHeight)) {
                 guard let image = resolved[item.stamp] else { continue }
+                let rect = CGRect(x: item.x, y: item.y, width: item.width, height: item.height)
                 if item.rotation != 0 {
                     var rotated = context
-                    rotated.translateBy(x: item.x + item.width / 2, y: item.y + item.height / 2)
+                    rotated.translateBy(x: rect.midX, y: rect.midY)
                     rotated.rotate(by: .degrees(item.rotation))
-                    rotated.draw(image, in: CGRect(x: -item.width / 2, y: -item.height / 2, width: item.width, height: item.height))
+                    rotated.draw(image, in: CGRect(x: -rect.width / 2, y: -rect.height / 2, width: rect.width, height: rect.height))
                 } else {
-                    context.draw(image, in: CGRect(x: item.x, y: item.y, width: item.width, height: item.height))
+                    context.draw(image, in: rect)
                 }
             }
         }
-        .background(Theme.textbookPaper)
+        .background(Theme.bgSurface)
     }
 }

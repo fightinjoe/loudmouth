@@ -30,6 +30,11 @@ let maxGroupTitle = 120
 let maxPhrasebookTitle = 200
 let maxChunks = 32
 let maxWordsPerChunk = 32
+let maxGrammarName = 80
+let maxGrammarNote = 1_000
+let maxExamplesPerChunk = 4
+let maxExampleText = 500
+let maxExampleTranslation = 500
 
 let langValues = ["zh", "ja", "es", "cs", "uk"]
 let partOfSpeechValues = [
@@ -109,13 +114,17 @@ private final class ScriptPattern: @unchecked Sendable {
     func matches(_ text: String) -> Bool {
         expression.firstMatch(in: text, range: NSRange(location: 0, length: text.utf16.count)) != nil
     }
+
+    func count(_ text: String) -> Int {
+        expression.numberOfMatches(in: text, range: NSRange(location: 0, length: text.utf16.count))
+    }
 }
 
 private let latinScript = ScriptPattern(#"\p{Script=Latin}"#)
-private let latinRomanization = ScriptPattern(#"\A[\p{Script=Latin}\p{M}\p{N}\p{P}\p{Zs}]+\z"#)
+private let latinRomanization = ScriptPattern(#"\A[\p{Script=Latin}\p{M}\p{N}\p{P}\p{Zs}\p{Sc}°+=×÷±−<>~^]+\z"#)
 private let hanScript = ScriptPattern(#"\p{Script=Han}"#)
 
-/// `/\p{Script=Latin}/u.test(text) && /^[\p{Script=Latin}\p{M}\p{N}\p{P}\p{Zs}]+$/u.test(text)`.
+/// `/\p{Script=Latin}/u.test(text) && /^[\p{Script=Latin}\p{M}\p{N}\p{P}\p{Zs}\p{Sc}°+=×÷±−<>~^]+$/u.test(text)`.
 func isLatinRomanization(_ text: String) -> Bool {
     latinScript.matches(text) && latinRomanization.matches(text)
 }
@@ -123,6 +132,97 @@ func isLatinRomanization(_ text: String) -> Bool {
 /// `/\p{Script=Han}/u.test(text)`.
 func containsHan(_ text: String) -> Bool {
     hanScript.matches(text)
+}
+
+// Toneless pinyin syllables. Interjections written as a lone consonant (n, m, ng, hm, hng) are left out:
+// they would let a dropped syllable pass as two ("hen" as "he" + "n").
+private let pinyinSyllables: Set<String> = Set((
+    "a ai an ang ao ba bai ban bang bao bei ben beng bi bian biao bie bin bing bo bu "
+    + "ca cai can cang cao ce cen ceng cha chai chan chang chao che chen cheng chi chong chou chu chua chuai "
+    + "chuan chuang chui chun chuo ci cong cou cu cuan cui cun cuo da dai dan dang dao de dei den deng di dia "
+    + "dian diao die ding diu dong dou du duan dui dun duo e ei en eng er fa fan fang fei fen feng fo fou fu "
+    + "ga gai gan gang gao ge gei gen geng gong gou gu gua guai guan guang gui gun guo ha hai han hang hao he "
+    + "hei hen heng hong hou hu hua huai huan huang hui hun huo ji jia jian jiang jiao jie jin jing jiong jiu "
+    + "ju juan jue jun ka kai kan kang kao ke kei ken keng kong kou ku kua kuai kuan kuang kui kun kuo la lai "
+    + "lan lang lao le lei leng li lia lian liang liao lie lin ling liu lo long lou lu luan lue lun luo lv lve "
+    + "ma mai man mang mao me mei men meng mi mian miao mie min ming miu mo mou mu na nai nan nang nao ne nei "
+    + "nen neng ni nian niang niao nie nin ning niu nong nou nu nuan nue nun nuo nv nve o ou pa pai pan pang "
+    + "pao pei pen peng pi pian piao pie pin ping po pou pu qi qia qian qiang qiao qie qin qing qiong qiu qu "
+    + "quan que qun ran rang rao re ren reng ri rong rou ru rua ruan rui run ruo sa sai san sang sao se sen "
+    + "seng sha shai shan shang shao she shei shen sheng shi shou shu shua shuai shuan shuang shui shun shuo "
+    + "si song sou su suan sui sun suo ta tai tan tang tao te tei teng ti tian tiao tie ting tong tou tu tuan "
+    + "tui tun tuo wa wai wan wang wei wen weng wo wu xi xia xian xiang xiao xie xin xing xiong xiu xu xuan "
+    + "xue xun ya yan yang yao ye yi yin ying yo yong you yu yuan yue yun za zai zan zang zao ze zei zen zeng "
+    + "zha zhai zhan zhang zhao zhe zhei zhen zheng zhi zhong zhou zhu zhua zhuai zhuan zhuang zhui zhun zhuo "
+    + "zi zong zou zu zuan zui zun zuo"
+).split(separator: " ").map(String.init))
+private let maxPinyinSyllable = 6
+
+private func pinyinSyllableCounts(_ annotation: String, erhua: Bool) -> Set<Int>? {
+    let stripped = annotation.decomposedStringWithCanonicalMapping.unicodeScalars.filter {
+        !(0x0300...0x036F).contains($0.value)
+    }
+    let lowered = String(stripped).lowercased()
+    var parts: [[UInt8]] = []
+    var current: [UInt8] = []
+    for scalar in lowered.unicodeScalars {
+        if (0x61...0x7A).contains(scalar.value) {
+            current.append(UInt8(scalar.value))
+        } else if !current.isEmpty {
+            parts.append(current)
+            current = []
+        }
+    }
+    if !current.isEmpty { parts.append(current) }
+    if parts.isEmpty { return nil }
+
+    var totals: Set<Int> = [0]
+    for part in parts {
+        var counts: [Set<Int>] = [[0]]
+        counts.reserveCapacity(part.count + 1)
+        for end in 1...part.count {
+            var here = Set<Int>()
+            let minStart = max(0, end - maxPinyinSyllable - 1)
+            for start in minStart..<end {
+                let first = part[start]
+                if start > 0 && (first == 0x61 || first == 0x6F || first == 0x65) { continue }
+                let slice = String(decoding: part[start..<end], as: UTF8.self)
+                let valid = pinyinSyllables.contains(slice)
+                    || (erhua && slice.count > 1 && part[end - 1] == 0x72
+                        && pinyinSyllables.contains(String(decoding: part[start..<(end - 1)], as: UTF8.self)))
+                if valid {
+                    for count in counts[start] { here.insert(count + 1) }
+                }
+            }
+            counts.append(here)
+        }
+        let partCounts = counts[part.count]
+        if partCounts.isEmpty { return nil }
+        var next = Set<Int>()
+        for total in totals {
+            for count in partCounts { next.insert(total + count) }
+        }
+        totals = next
+    }
+    return totals
+}
+
+/// Indexes of Chinese reading tokens whose pinyin cannot have one syllable per Han character.
+/// Mirrors `readingSyllableMismatches` in `api/src/schema/index.ts`.
+public func readingSyllableMismatches(lang: Lang, reading: [ReadingToken]?) -> [Int] {
+    guard lang == .zh, let reading else { return [] }
+    var mismatches: [Int] = []
+    for (index, token) in reading.enumerated() {
+        guard let annotation = token.annotation else { continue }
+        let han = hanScript.count(token.base)
+        if han == 0 { continue }
+        let erhua = token.base.unicodeScalars.reduce(0) { $0 + ($1.value == 0x513F ? 1 : 0) }
+        guard let counts = pinyinSyllableCounts(annotation, erhua: erhua > 0) else { continue }
+        if !((han - erhua)...han).contains(where: { counts.contains($0) }) {
+            mismatches.append(index)
+        }
+    }
+    return mismatches
 }
 
 // MARK: - Primitive validators
@@ -437,9 +537,18 @@ func sameSnapshot(_ left: Snapshot, _ right: Snapshot) -> Bool {
         && sameReading(left.reading, right.reading)
 }
 
+func assertHanAnnotated(_ reading: [ReadingToken], _ prefix: String, label: String) throws {
+    if reading.contains(where: { $0.annotation == nil && containsHan($0.base) }) {
+        throw SchemaError(path: prefix, message: "must annotate every \(label) Han character")
+    }
+}
+
 func assertGeneratedWordReading(_ card: Card, _ prefix: String) throws {
-    if (card.lang == .ja || card.lang == .zh) && card.reading == nil {
-        throw SchemaError(path: "\(prefix).reading", message: "is required for generated \(card.lang.rawValue) words")
+    if card.lang == .ja || card.lang == .zh {
+        guard let reading = card.reading else {
+            throw SchemaError(path: "\(prefix).reading", message: "is required for generated \(card.lang.rawValue) words")
+        }
+        try assertHanAnnotated(reading, "\(prefix).reading", label: "dictionary-form")
     }
 }
 

@@ -3,7 +3,8 @@ import Observation
 import LoudmouthCore
 
 /// Example situations offered under the situation field (`CREATION_SUGGESTIONS` in
-/// `web/app/src/components/creation-panel.ts`). Choosing one submits it immediately.
+/// `web/app/src/components/creation-panel.ts`). Choosing one submits it immediately (or opens the
+/// language picker on first run if no language is chosen yet).
 let creationSuggestions = [
     "Vegan dining in Tokyo",
     "Salsa dancing in Austin",
@@ -12,22 +13,26 @@ let creationSuggestions = [
     "Surf vacation in Costa Rica",
 ]
 
+/// Standing notice shown under the situation on every creation step (`CREATION_NOTICE`).
+let creationNotice = "HatchPhrase can make mistakes."
+
 /// The client-owned ability question (`ABILITY_QUESTION` in `web/app/src/js/ability.ts`).
 let abilityQuestion = "What is your language ability?"
 let checklistQuestion = "Which topics should be included?"
 let situationPrompt = "What are you preparing for?"
 
-/// Guided phrasebook creation (port of `web/app/src/components/creation-panel.ts`). Generation is
-/// speculative, but the selected generated groups become durable only through one atomic
-/// `commitPhrasebook` after the learner confirms the checklist. Swift `Task` cancellation replaces the
-/// web `AbortController`s; request-identity checks ignore stale results.
+/// Guided phrasebook creation (port of `web/app/src/components/creation-panel.ts`).
+///
+/// Linear flow:
+/// `topic (language dropdown, suggestions) → generating (/context) → questions (ability first when unknown)
+///  → choosingTopics (/topics) → checklist (speculative /phrasebook runs) → generating (building) → phrasebook`
 @MainActor @Observable final class CreationModel {
     enum Step: Equatable {
-        case topic, questions, checklist, generating, error
+        case topic, questions, choosingTopics, checklist, generating, error
     }
 
     enum ResumeStep: Equatable {
-        case topic, checklist
+        case topic, topics, checklist
     }
 
     struct Question: Hashable {
@@ -42,8 +47,6 @@ let situationPrompt = "What are you preparing for?"
 
     /// Confirmation shows the building state at least this long (`PHRASEBOOK_MIN_LOADING_MS`).
     private static let minimumLoading: Duration = .milliseconds(1000)
-    /// First-run language when neither a preference nor a saved phrasebook exists.
-    private static let defaultLanguage: Lang = .ja
 
     /// Picker order: content languages alphabetically by display name.
     static let pickerLanguages: [Lang] = Lang.allCases.sorted {
@@ -52,7 +55,8 @@ let situationPrompt = "What are you preparing for?"
 
     private(set) var step: Step
     private(set) var resumeStep: ResumeStep = .topic
-    private(set) var language: Lang
+    /// `nil` on first run (no remembered preference and no saved phrasebooks).
+    private(set) var language: Lang?
     /// The language picker is expanded; only meaningful on the topic step.
     var isLanguagePickerOpen: Bool
     private(set) var topic: String
@@ -64,25 +68,28 @@ let situationPrompt = "What are you preparing for?"
     private(set) var checklist: [TopicItem] = []
     private(set) var answers: [String: String] = [:]
     private(set) var errorMessage: String?
+    /// True while a server-requested `Retry-After` wait is active (disables "Try again").
+    private(set) var isRetryHeld = false
 
     @ObservationIgnored private let library: LibraryModel
     @ObservationIgnored private let onCreated: (Deck) -> Void
     @ObservationIgnored private let onClose: () -> Void
     @ObservationIgnored private var rememberedAbility: Ability?
     @ObservationIgnored private var contextSeed: String?
+    @ObservationIgnored private var draftTopics: [ChecklistItem] = []
+    @ObservationIgnored private var topicsCacheKey: String?
     @ObservationIgnored private var contextRequest: ContextRequest?
+    @ObservationIgnored private var topicsRequest: TopicsRequestTask?
     @ObservationIgnored private var titleRequest: TitleRequest?
     @ObservationIgnored private var frozenTitle: String?
     @ObservationIgnored private var phrasebookRequest: PhrasebookRequest?
     @ObservationIgnored private var commitTask: Task<Void, Never>?
+    @ObservationIgnored private var retryHoldTask: Task<Void, Never>?
     @ObservationIgnored private var illustrationTask: IllustrationTask?
     @ObservationIgnored private var dismissed = false
     @ObservationIgnored private var completed = false
     @ObservationIgnored private var committingText = false
 
-    /// - Parameters:
-    ///   - onCreated: called once after a successful commit, unless creation was dismissed meanwhile.
-    ///   - onClose: closes the creation pane (Back on the situation, Back while building, Cancel).
     init(entry: CreationEntry, library: LibraryModel, onCreated: @escaping (Deck) -> Void, onClose: @escaping () -> Void) {
         self.library = library
         self.onCreated = onCreated
@@ -97,11 +104,11 @@ let situationPrompt = "What are you preparing for?"
                 guard let latest else { return deck }
                 return deck.createdAt > latest.createdAt ? deck : latest
             }
-            language = newest?.lang ?? Self.defaultLanguage
-            // First run: no remembered language and no library to infer one from.
+            language = newest?.lang
+            // First run: no remembered language and no saved phrasebooks -> open picker with none selected.
             isLanguagePickerOpen = newest == nil
         }
-        rememberedAbility = Preferences.ability(for: language)
+        rememberedAbility = language.flatMap { Preferences.ability(for: $0) }
     }
 
     // MARK: Derived state
@@ -140,13 +147,13 @@ let situationPrompt = "What are you preparing for?"
     /// Field edits; leaving the previous seed invalidates speculative generation.
     func updateTopic(_ nextTopic: String) {
         if let contextSeed, nextTopic.trimmingCharacters(in: .whitespacesAndNewlines) != contextSeed {
-            invalidatePhrasebook()
+            invalidateTopicsAndPhrasebook()
         }
         topic = nextTopic
     }
 
     func clearTopic() {
-        if contextSeed != nil { invalidatePhrasebook() }
+        if contextSeed != nil { invalidateTopicsAndPhrasebook() }
         topic = ""
     }
 
@@ -158,16 +165,22 @@ let situationPrompt = "What are you preparing for?"
     func submitTopic(_ rawTopic: String) {
         let topic = rawTopic.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !topic.isEmpty, !dismissed else { return }
+        self.topic = topic
+
+        guard let language else {
+            // First run before a language is picked: keep the typed/suggested situation and open picker.
+            isLanguagePickerOpen = true
+            return
+        }
 
         Preferences.creationLanguage = language
         isLanguagePickerOpen = false
-        self.topic = topic
         ensureTitleRequest(seed: topic)
         resumeStep = .topic
-        errorMessage = nil
+        clearError()
         if topic == contextSeed {
             questionIndex = 0
-            showQuestionsOrChecklist()
+            showQuestionsOrChooseTopics()
             return
         }
 
@@ -176,7 +189,6 @@ let situationPrompt = "What are you preparing for?"
 
         let request = ContextRequest()
         contextRequest = request
-        let language = self.language
         let ability = rememberedAbility
         request.task = Task {
             do {
@@ -191,16 +203,17 @@ let situationPrompt = "What are you preparing for?"
                     questions.insert(Question(label: abilityQuestion, options: Ability.allCases.map(\.label)), at: 0)
                 }
                 self.questions = questions
+                self.draftTopics = context.checklist
                 self.checklist = Self.normalizeChecklist(context.checklist)
+                self.topicsCacheKey = nil
                 self.contextSeed = topic
-                self.showQuestionsOrChecklist()
                 self.contextRequest = nil
+                self.showQuestionsOrChooseTopics()
             } catch {
                 guard !self.dismissed, self.contextRequest === request else { return }
                 self.contextRequest = nil
                 self.contextSeed = nil
-                self.errorMessage = Self.message(for: error)
-                self.step = .error
+                self.showError(error, resume: .topic)
             }
         }
     }
@@ -228,8 +241,55 @@ let situationPrompt = "What are you preparing for?"
         if questionIndex < questions.count - 1 {
             moveToQuestion(questionIndex + 1)
         } else {
+            chooseTopics()
+        }
+    }
+
+    // MARK: /topics step
+
+    private func chooseTopics() {
+        guard !dismissed, let language else { return }
+        let nonAbilityAnswers = answers.filter { $0.key != abilityQuestion }
+        guard let ability = resolvedAbility else {
+            showError(MissingAbilityError(), resume: .topics)
+            return
+        }
+        let topicsPayload = TopicsRequest(
+            seed: topic,
+            language: language,
+            ability: ability,
+            answers: nonAbilityAnswers,
+            draftTopics: draftTopics
+        )
+        let key = Self.topicsKey(for: topicsPayload)
+        if key == topicsCacheKey, !checklist.isEmpty {
             step = .checklist
             startSpeculativeGeneration()
+            return
+        }
+
+        abortTopicsRequest()
+        invalidatePhrasebook()
+        resumeStep = .topics
+        clearError()
+        step = .choosingTopics
+
+        let request = TopicsRequestTask()
+        topicsRequest = request
+        request.task = Task {
+            do {
+                let response = try await PhrasebookAPI.topics(topicsPayload)
+                guard !self.dismissed, self.topicsRequest === request else { return }
+                self.topicsRequest = nil
+                self.checklist = Self.normalizeChecklist(response.checklist)
+                self.topicsCacheKey = key
+                self.step = .checklist
+                self.startSpeculativeGeneration()
+            } catch {
+                guard !self.dismissed, self.topicsRequest === request else { return }
+                self.topicsRequest = nil
+                self.showError(error, resume: .topics)
+            }
         }
     }
 
@@ -239,7 +299,7 @@ let situationPrompt = "What are you preparing for?"
         checklist.filter(\.checked).count
     }
 
-    /// Keeps at least one and at most eight topics selected; never sends a request.
+    /// Keeps at least one and at most `phrasebookMaxTopics` (6) topics selected; never sends a request.
     func toggleChecklistItem(at index: Int) {
         guard checklist.indices.contains(index) else { return }
         let item = checklist[index]
@@ -254,11 +314,11 @@ let situationPrompt = "What are you preparing for?"
         do {
             request = try ensurePhrasebookRequest()
         } catch {
-            showPhrasebookError(error)
+            showError(error, resume: .checklist)
             return
         }
         if case let .failed(error) = request.outcome {
-            showPhrasebookError(error)
+            showError(error, resume: .checklist)
             return
         }
 
@@ -268,8 +328,8 @@ let situationPrompt = "What are you preparing for?"
         abortTitleRequest()
 
         resumeStep = .checklist
+        clearError()
         step = .generating
-        errorMessage = nil
 
         commitTask = Task {
             await self.commitGeneratedPhrasebook(request, selectedIndexes: selectedIndexes, title: title)
@@ -280,11 +340,15 @@ let situationPrompt = "What are you preparing for?"
 
     // MARK: Navigation
 
-    /// Back walks the checklist and each question in reverse before returning to the situation;
-    /// Back while context is pending returns to the situation; otherwise Back closes creation.
+    /// Back walks checklist → choosingTopics → individual questions in reverse → situation;
+    /// Back while `/context` is pending returns to the situation; otherwise Back closes creation.
     func goBack() {
         switch step {
         case .checklist:
+            moveToQuestion(max(0, questions.count - 1))
+            step = questions.isEmpty ? .topic : .questions
+        case .choosingTopics:
+            abortTopicsRequest()
             moveToQuestion(max(0, questions.count - 1))
             step = questions.isEmpty ? .topic : .questions
         case .questions:
@@ -296,17 +360,31 @@ let situationPrompt = "What are you preparing for?"
         case .generating where resumeStep == .topic:
             abortContextRequest()
             step = .topic
+        case .error where resumeStep == .topics:
+            clearError()
+            moveToQuestion(max(0, questions.count - 1))
+            step = questions.isEmpty ? .topic : .questions
         default:
             onClose()
         }
     }
 
     func retry() {
-        step = questions.isEmpty ? .topic : (resumeStep == .checklist ? .checklist : .topic)
-        errorMessage = nil
-        if step == .checklist {
-            invalidatePhrasebook()
-            startSpeculativeGeneration()
+        guard !isRetryHeld else { return }
+        clearError()
+        switch resumeStep {
+        case .topic:
+            step = .topic
+        case .topics:
+            chooseTopics()
+        case .checklist:
+            if questions.isEmpty && checklist.isEmpty {
+                step = .topic
+            } else {
+                step = .checklist
+                invalidatePhrasebook()
+                startSpeculativeGeneration()
+            }
         }
     }
 
@@ -314,14 +392,16 @@ let situationPrompt = "What are you preparing for?"
         onClose()
     }
 
-    /// The pane went away: abort outstanding requests and discard uncommitted results. An in-flight
-    /// commit decides whether the cover gains a durable owner, so its cancellation waits for it.
+    /// The pane went away: abort outstanding requests and discard uncommitted results.
     func dismiss() {
         if dismissed || completed { return }
         dismissed = true
         abortContextRequest()
+        abortTopicsRequest()
         abortTitleRequest()
         invalidatePhrasebook()
+        retryHoldTask?.cancel()
+        retryHoldTask = nil
         commitTask?.cancel()
         if !committingText { illustrationTask?.cancel() }
     }
@@ -329,6 +409,10 @@ let situationPrompt = "What are you preparing for?"
     // MARK: Requests
 
     private final class ContextRequest {
+        var task: Task<Void, Never>?
+    }
+
+    private final class TopicsRequestTask {
         var task: Task<Void, Never>?
     }
 
@@ -364,13 +448,16 @@ let situationPrompt = "What are you preparing for?"
         var errorDescription: String? { "Choose your language ability before continuing." }
     }
 
+    private var resolvedAbility: Ability? {
+        rememberedAbility ?? Ability.allCases.first(where: { $0.label == answers[abilityQuestion] })
+    }
+
     private func ensureTitleRequest(seed: String) {
         if titleRequest?.seed == seed { return }
         abortTitleRequest()
         frozenTitle = nil
         let request = TitleRequest(seed: seed)
         titleRequest = request
-        // Naming is opportunistic and never blocks creation; failures leave the seed as the name.
         request.task = Task {
             guard let title = try? await PhrasebookAPI.title(seed: seed) else { return }
             guard !self.dismissed, !self.completed, self.titleRequest === request, self.frozenTitle == nil else { return }
@@ -382,6 +469,12 @@ let situationPrompt = "What are you preparing for?"
     private func abortContextRequest() {
         let request = contextRequest
         contextRequest = nil
+        request?.task?.cancel()
+    }
+
+    private func abortTopicsRequest() {
+        let request = topicsRequest
+        topicsRequest = nil
         request?.task?.cancel()
     }
 
@@ -397,12 +490,19 @@ let situationPrompt = "What are you preparing for?"
         request?.task?.cancel()
     }
 
+    private func invalidateTopicsAndPhrasebook() {
+        abortTopicsRequest()
+        topicsCacheKey = nil
+        invalidatePhrasebook()
+    }
+
     private func resetContext() {
         abortContextRequest()
-        invalidatePhrasebook()
+        invalidateTopicsAndPhrasebook()
         illustrationTask?.cancel()
         illustrationTask = nil
         contextSeed = nil
+        draftTopics = []
         questions = []
         questionIndex = 0
         otherQuestions = []
@@ -411,14 +511,13 @@ let situationPrompt = "What are you preparing for?"
         answers = [:]
     }
 
-    /// Starts `/phrasebook` with every suggested topic; the request is reused until invalidated.
+    /// Starts `/phrasebook` with every revised topic; the request is reused until invalidated.
     private func ensurePhrasebookRequest() throws -> PhrasebookRequest {
         if let phrasebookRequest { return phrasebookRequest }
+        guard let language else { throw APIClientError(message: "Choose a language before continuing.") }
 
         let answers = self.answers.filter { $0.key != abilityQuestion }
-        guard let ability = rememberedAbility
-            ?? Ability.allCases.first(where: { $0.label == self.answers[abilityQuestion] })
-        else { throw MissingAbilityError() }
+        guard let ability = resolvedAbility else { throw MissingAbilityError() }
 
         let generation = Generation(seed: topic, ability: ability, answers: answers)
         let checklist = self.checklist.map(\.label)
@@ -439,17 +538,15 @@ let situationPrompt = "What are you preparing for?"
         return request
     }
 
-    /// Reaching the checklist starts generation; an impossible missing ability surfaces as an error.
     private func startSpeculativeGeneration() {
         do {
             _ = try ensurePhrasebookRequest()
         } catch {
-            showPhrasebookError(error)
+            showError(error, resume: .checklist)
         }
     }
 
     private func commitGeneratedPhrasebook(_ request: PhrasebookRequest, selectedIndexes: [Int], title: String) async {
-        // The minimum overlaps remaining generation time rather than adding to it.
         let deadline = ContinuousClock.now + Self.minimumLoading
         await request.task?.value
         try? await Task.sleep(until: deadline, clock: .continuous)
@@ -459,10 +556,10 @@ let situationPrompt = "What are you preparing for?"
         case let .ready(response):
             result = response
         case let .failed(error):
-            showPhrasebookError(error)
+            showError(error, resume: .checklist)
             return
         case .pending:
-            showPhrasebookError(nil)
+            showError(nil, resume: .checklist)
             return
         }
         if Task.isCancelled { return }
@@ -480,37 +577,60 @@ let situationPrompt = "What are you preparing for?"
             ))
         } catch {
             committingText = false
-            if !dismissed { showPhrasebookError(error) }
+            if !dismissed { showError(error, resume: .checklist) }
             return
         }
         committingText = false
-        // Failed art is nonfatal and never undoes the committed text; `bind` throws only for a
-        // task already bound to another phrasebook, which one creation context never does.
         try? await illustrationTask?.bind(deckId: deck.id)
 
-        // The transaction is the success boundary: a dismissal racing after it keeps the phrasebook.
         Preferences.setAbility(request.generation.ability, for: request.language)
         completed = true
         if dismissed { return }
         onCreated(deck)
     }
 
-    private func showPhrasebookError(_ error: Error?) {
-        resumeStep = .checklist
+    private func showError(_ error: Error?, resume: ResumeStep) {
+        resumeStep = resume
         errorMessage = Self.message(for: error)
         step = .error
+        applyRetryHold(for: error)
     }
 
-    private func showQuestionsOrChecklist() {
-        step = questions.isEmpty ? .checklist : .questions
-        if step == .checklist { startSpeculativeGeneration() }
+    private func clearError() {
+        errorMessage = nil
+        retryHoldTask?.cancel()
+        retryHoldTask = nil
+        isRetryHeld = false
+    }
+
+    private func applyRetryHold(for error: Error?) {
+        retryHoldTask?.cancel()
+        retryHoldTask = nil
+        guard let apiError = error as? APIClientError, let seconds = apiError.retryAfterSeconds, seconds > 0 else {
+            isRetryHeld = false
+            return
+        }
+        isRetryHeld = true
+        retryHoldTask = Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            guard !Task.isCancelled, !self.dismissed else { return }
+            self.isRetryHeld = false
+        }
+    }
+
+    private func showQuestionsOrChooseTopics() {
+        if questions.isEmpty {
+            chooseTopics()
+        } else {
+            step = .questions
+        }
     }
 
     private func setAnswer(_ value: String) {
         guard let question = currentQuestion else { return }
         if answers[question.label] != value {
             answers[question.label] = value
-            invalidatePhrasebook()
+            invalidateTopicsAndPhrasebook()
         }
     }
 
@@ -518,10 +638,15 @@ let situationPrompt = "What are you preparing for?"
         !(answers[question.label]?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
     }
 
-    /// The Other field shows text only for a question answered with Other, as the web card re-renders.
     private func moveToQuestion(_ index: Int) {
         if !otherQuestions.contains(questionIndex) { otherText[questionIndex] = nil }
         questionIndex = index
+    }
+
+    private static func topicsKey(for request: TopicsRequest) -> String {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return (try? String(decoding: encoder.encode(request), as: UTF8.self)) ?? ""
     }
 
     private static func normalizeChecklist(_ checklist: [ChecklistItem]) -> [TopicItem] {

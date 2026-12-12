@@ -69,8 +69,10 @@ struct RootView: View {
         switch content {
         case let .phrasebook(deckId):
             PhrasebookView(deckId: deckId).id(deckId)
-        case let .language(lang):
-            LanguageBrowseView(lang: lang).id(lang)
+        case let .languageBrowse(lang):
+            LanguageBrowseView(lang: lang).id("browse:\(lang.rawValue)")
+        case let .languageStarred(lang):
+            LanguageStarredView(lang: lang).id("starred:\(lang.rawValue)")
         }
     }
 

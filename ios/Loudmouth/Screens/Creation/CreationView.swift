@@ -1,7 +1,7 @@
 import SwiftUI
 import LoudmouthCore
 
-/// The full-height **Creation** action pane (Figma section 1304:33600; web `creation-panel.ts`).
+/// The full-height **Creation** action pane (Figma 1304:33600 + 1376:37362; web `creation-panel.ts`).
 /// Owns one `CreationModel` for the sheet's lifetime; the sheet going away aborts its outstanding work.
 struct CreationView: View {
     let entry: CreationEntry
@@ -105,9 +105,9 @@ private struct CreationPane: View {
 
     // MARK: Situation
 
-    /// The header and situation: the editable area of focus on the topic step, fixed text afterwards.
+    /// The header, situation, and standing notice: editable on the topic step, fixed text afterwards.
     private var lookup: some View {
-        VStack(spacing: 20) {
+        VStack(alignment: .leading, spacing: 20) {
             ZStack {
                 languageControl
                     .padding(.horizontal, 52)
@@ -140,13 +140,22 @@ private struct CreationPane: View {
             }
             .frame(minHeight: 82, alignment: .bottom)
             .padding(.horizontal, 20)
-            .padding(.bottom, 10)
+
+            Text(creationNotice)
+                .font(PhrasebookStyle.body(13))
+                .foregroundStyle(Theme.fgCaption)
+                .padding(.horizontal, 20)
+                .padding(.bottom, 12)
         }
-        .padding(.vertical, 20)
+        .padding(.top, 20)
+        .padding(.bottom, 8)
     }
 
     private var languageLabel: String {
-        "\(model.language.flag) \(model.language.displayName)"
+        if let lang = model.language {
+            return "\(lang.flag) \(lang.displayName)"
+        }
+        return "Choose language"
     }
 
     @ViewBuilder private var languageControl: some View {
@@ -164,7 +173,7 @@ private struct CreationPane: View {
                 .languagePill()
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Language: \(model.language.displayName)")
+            .accessibilityLabel(model.language.map { "Language: \($0.displayName)" } ?? "Choose language")
             .accessibilityHint("Choose a language")
         } else {
             Text(verbatim: languageLabel)
@@ -198,7 +207,6 @@ private struct CreationPane: View {
                 text: Binding(
                     get: { model.topic },
                     set: { value in
-                        // Return submits instead of inserting a line break, as Enter does on web.
                         if Self.isTypedReturn(old: model.topic, new: value) {
                             model.submitTopic(model.topic)
                         } else {
@@ -243,46 +251,50 @@ private struct CreationPane: View {
             && new.filter(\.isNewline).count == old.filter(\.isNewline).count + 1
     }
 
-    /// Grows from the dropdown; an outside tap closes it without activating what it landed on.
+    /// Full-bleed white language picker (Figma 1376:37362; web `.creation-language-picker`) headed
+    /// "Choose new phrasebook language" with radio rows; outside taps close it unchanged.
     private var languagePickerLayer: some View {
         ZStack(alignment: .top) {
-            Color.clear
+            Theme.bgMuted.opacity(0.001)
+                .frame(maxWidth: .infinity, minHeight: 800)
                 .contentShape(Rectangle())
                 .onTapGesture { closeLanguagePicker() }
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(CreationModel.pickerLanguages, id: \.self) { option in
-                    Button {
-                        withAnimation(reduceMotion ? nil : Self.pickerAnimation) { model.selectLanguage(option) }
-                    } label: {
-                        HStack(spacing: 16) {
-                            Image(systemName: "checkmark")
-                                .font(.system(size: 17, weight: .semibold))
-                                .opacity(option == model.language ? 1 : 0)
-                            Text(verbatim: "\(option.flag) \(option.displayName)")
-                                .font(.system(size: 22))
-                                .fontWidth(.condensed)
-                            Spacer(minLength: 0)
+
+            VStack(alignment: .leading, spacing: 20) {
+                Text("Choose new phrasebook language")
+                    .font(PhrasebookStyle.condensed(22, weight: .regular))
+                    .foregroundStyle(Theme.textBody)
+                    .accessibilityAddTraits(.isHeader)
+
+                VStack(spacing: 4) {
+                    ForEach(CreationModel.pickerLanguages, id: \.self) { option in
+                        let selected = option == model.language
+                        Button {
+                            withAnimation(reduceMotion ? nil : Self.pickerAnimation) {
+                                model.selectLanguage(option)
+                            }
+                        } label: {
+                            choiceRow(selected: selected) {
+                                RadioIndicator(selected: selected, dotSize: 10)
+                                Text(verbatim: "\(option.flag) \(option.displayName)")
+                                    .choiceText()
+                            }
                         }
-                        .foregroundStyle(Theme.textBody)
-                        .padding(.vertical, 10)
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(option.displayName)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(option.displayName)
-                    .accessibilityAddTraits(option == model.language ? .isSelected : [])
                 }
             }
-            .padding(.vertical, 18)
-            .padding(.horizontal, 24)
-            .frame(maxWidth: 324)
-            .background(Theme.bgSurface, in: RoundedRectangle(cornerRadius: 40, style: .continuous))
-            .shadow(color: .black.opacity(0.25), radius: 5, y: 4)
+            .padding(.vertical, 30)
             .padding(.horizontal, 20)
-            .padding(.top, 20)
-            .transition(reduceMotion ? .identity : .scale(scale: 0.4, anchor: .top).combined(with: .opacity))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.bgSurface, in: RoundedRectangle(cornerRadius: 40, style: .continuous))
+            .shadow(color: .black.opacity(0.12), radius: 12, y: 4)
+            .transition(reduceMotion ? .identity : .opacity.combined(with: .scale(scale: 0.94, anchor: .top)))
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("Choose a language")
+            .accessibilityLabel("Choose new phrasebook language")
             .accessibilityAddTraits(.isModal)
             .accessibilityAction(.escape) { closeLanguagePicker() }
         }
@@ -305,6 +317,10 @@ private struct CreationPane: View {
                     .id("question-\(model.questionIndex)")
                     .transition(contentTransition)
             }
+        case .choosingTopics:
+            statusCard("Choosing topics…")
+                .id("status-choosing-topics")
+                .transition(contentTransition)
         case .checklist:
             checklistCard
                 .transition(contentTransition)
@@ -318,7 +334,6 @@ private struct CreationPane: View {
         }
     }
 
-    /// New content fades in after the backdrop starts moving; old content leaves at once.
     private var contentTransition: AnyTransition {
         reduceMotion
             ? .identity
@@ -463,15 +478,15 @@ private struct CreationPane: View {
             cardFooter {
                 Button("Cancel", action: model.cancel).buttonStyle(SecondaryButtonStyle())
             } primary: {
-                Button("Try again", action: model.retry).buttonStyle(PrimaryButtonStyle())
+                Button("Try again", action: model.retry)
+                    .buttonStyle(PrimaryButtonStyle())
+                    .disabled(model.isRetryHeld)
             }
         }
     }
 
     // MARK: Card parts
 
-    /// A card's box starts 29 pt above its content, overlapping the situation's bottom padding, so the
-    /// backdrop matches the Figma geometry.
     private func card<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 20) {
             content()
@@ -528,7 +543,6 @@ private struct FocusRegionKey: PreferenceKey {
 }
 
 private extension View {
-    /// Marks the area the white backdrop moves behind.
     func focusRegion(_ active: Bool) -> some View {
         anchorPreference(key: FocusRegionKey.self, value: .bounds) { active ? $0 : nil }
     }
@@ -557,12 +571,13 @@ private extension Text {
 
 private struct RadioIndicator: View {
     let selected: Bool
+    var dotSize: CGFloat = 17
 
     var body: some View {
         ZStack {
             Circle().strokeBorder(selected ? Theme.emphasis : Theme.borderControl, lineWidth: 1)
             if selected {
-                Circle().fill(Theme.emphasis).frame(width: 17, height: 17)
+                Circle().fill(Theme.emphasis).frame(width: dotSize, height: dotSize)
             }
         }
         .frame(width: 24, height: 24)

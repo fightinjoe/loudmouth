@@ -140,10 +140,6 @@ private func validatePhrasebookGroups(_ groups: [JSONValue], _ prefix: String) t
             if candidate.card.type != .word { throw SchemaError(path: "\(prefix).card.type", message: "must be \"word\"") }
             try checkLanguage(candidate.card, "\(prefix).card")
             try assertGeneratedWordReading(candidate.card, "\(prefix).card")
-            if candidate.card.lang == .ja || candidate.card.lang == .zh,
-               candidate.card.reading?.contains(where: { $0.annotation == nil && containsHan($0.base) }) == true {
-                throw SchemaError(path: "\(prefix).card.reading", message: "must annotate every dictionary-form Han character")
-            }
             if candidate.sources == nil { missingSourceCandidates.insert("\(groupIndex):\(wordIndex)") }
             for (sourceIndex, source) in (candidate.sources ?? []).enumerated() {
                 let sourcePrefix = "\(prefix).sources[\(sourceIndex)]"
@@ -222,11 +218,37 @@ private struct OverrunKey: Hashable {
     var lineIndex: Int?
 }
 
+/// Every kept card in one group whose reading fails `readingSyllableMismatches`, in display order.
+public func phrasebookReadingMismatches(_ group: PhrasebookGroup) -> [PhrasebookReadingMismatch] {
+    func mismatched(_ card: Card) -> Bool {
+        card.type != .chunk && !readingSyllableMismatches(lang: card.lang, reading: card.reading).isEmpty
+    }
+    var found: [PhrasebookReadingMismatch] = []
+    for (index, phrase) in group.thingsToSay.enumerated() where mismatched(phrase.card) {
+        found.append(.thingsToSay(index: index))
+    }
+    for (exchangeIndex, exchange) in group.likelyExchanges.enumerated() {
+        for (lineIndex, line) in exchange.lines.enumerated() {
+            for (responseIndex, response) in line.responses.enumerated() where mismatched(response.card) {
+                found.append(.likelyExchanges(exchangeIndex: exchangeIndex, lineIndex: lineIndex, responseIndex: responseIndex))
+            }
+        }
+    }
+    for (wordIndex, item) in group.words.flatMap(\.items).enumerated() where mismatched(item.card) {
+        found.append(.words(wordIndex: wordIndex))
+    }
+    for (lineIndex, line) in group.exampleConversation.enumerated() where mismatched(line.card) {
+        found.append(.exampleConversation(lineIndex: lineIndex))
+    }
+    return found
+}
+
 private enum FlagIdentity: Hashable {
     case vocabSourceMissing(groupIndex: Int, wordIndex: Int)
     case countOverrun(OverrunKey)
     case speakerRepeated(groupIndex: Int, section: String, exchangeIndex: Int?, lineIndex: Int)
     case sectionMissing(groupIndex: Int, section: PhrasebookSection)
+    case readingMismatch(groupIndex: Int, mismatch: PhrasebookReadingMismatch)
 }
 
 private let countSectionValues = ["thingsToSay", "likelyExchanges", "exchangeTurns", "responses", "exampleConversation", "words"]
@@ -263,6 +285,12 @@ public func validatePhrasebookResponse(_ v: JSONValue) throws -> PhrasebookRespo
             overruns[key] = overrun
         }
     }
+    var readingMismatches = Set<FlagIdentity>()
+    for (groupIndex, group) in groups.enumerated() {
+        for mismatch in phrasebookReadingMismatches(group) {
+            readingMismatches.insert(.readingMismatch(groupIndex: groupIndex, mismatch: mismatch))
+        }
+    }
     var seenFlags = Set<FlagIdentity>()
     var flags: [PhrasebookFlag] = []
     flags.reserveCapacity(flagValues.count)
@@ -271,6 +299,7 @@ public func validatePhrasebookResponse(_ v: JSONValue) throws -> PhrasebookRespo
         let flag = try objectValue(value, prefix)
         let code = PhrasebookFlag.Code(rawValue: try enumValue(flag["code"], [
             "vocab-source-missing", "count-overrun", "content-dropped", "word-family-merged", "speaker-repeated", "section-missing",
+            "reading-mismatch",
         ], "\(prefix).code"))!
         let groupIndex = try nonnegativeInteger(flag["groupIndex"], "\(prefix).groupIndex")
         guard groupIndex < groups.count else {
@@ -351,6 +380,44 @@ public func validatePhrasebookResponse(_ v: JSONValue) throws -> PhrasebookRespo
             }
             identity = .sectionMissing(groupIndex: groupIndex, section: section)
             validatedFlag = PhrasebookFlag(code: code, groupIndex: groupIndex, section: section.rawValue)
+        case .readingMismatch:
+            let section = PhrasebookSection(rawValue: try enumValue(flag["section"], phrasebookSectionValues, "\(prefix).section"))!
+            let location: [String] = switch section {
+            case .thingsToSay: ["index"]
+            case .likelyExchanges: ["exchangeIndex", "lineIndex", "responseIndex"]
+            case .words: ["wordIndex"]
+            case .exampleConversation: ["lineIndex"]
+            }
+            try assertExactFields(flag, ["code", "groupIndex", "section"] + location, prefix)
+            let mismatch: PhrasebookReadingMismatch
+            switch section {
+            case .thingsToSay:
+                let itemIndex = try nonnegativeInteger(flag["index"], "\(prefix).index")
+                mismatch = .thingsToSay(index: itemIndex)
+                validatedFlag = PhrasebookFlag(code: code, groupIndex: groupIndex, section: section.rawValue, index: itemIndex)
+            case .likelyExchanges:
+                let exchangeIndex = try nonnegativeInteger(flag["exchangeIndex"], "\(prefix).exchangeIndex")
+                let lineIndex = try nonnegativeInteger(flag["lineIndex"], "\(prefix).lineIndex")
+                let responseIndex = try nonnegativeInteger(flag["responseIndex"], "\(prefix).responseIndex")
+                mismatch = .likelyExchanges(exchangeIndex: exchangeIndex, lineIndex: lineIndex, responseIndex: responseIndex)
+                validatedFlag = PhrasebookFlag(
+                    code: code, groupIndex: groupIndex, section: section.rawValue,
+                    exchangeIndex: exchangeIndex, lineIndex: lineIndex, responseIndex: responseIndex
+                )
+            case .words:
+                let wordIndex = try nonnegativeInteger(flag["wordIndex"], "\(prefix).wordIndex")
+                mismatch = .words(wordIndex: wordIndex)
+                validatedFlag = PhrasebookFlag(code: code, groupIndex: groupIndex, section: section.rawValue, wordIndex: wordIndex)
+            case .exampleConversation:
+                let lineIndex = try nonnegativeInteger(flag["lineIndex"], "\(prefix).lineIndex")
+                mismatch = .exampleConversation(lineIndex: lineIndex)
+                validatedFlag = PhrasebookFlag(code: code, groupIndex: groupIndex, section: section.rawValue, lineIndex: lineIndex)
+            }
+            let key = FlagIdentity.readingMismatch(groupIndex: groupIndex, mismatch: mismatch)
+            identity = key
+            if !readingMismatches.contains(key) {
+                throw SchemaError(path: prefix, message: "must reference a card whose reading misses or adds syllables")
+            }
         }
         if let identity {
             if seenFlags.contains(identity) { throw SchemaError(path: prefix, message: "duplicates an earlier flag") }
@@ -359,6 +426,9 @@ public func validatePhrasebookResponse(_ v: JSONValue) throws -> PhrasebookRespo
         flags.append(validatedFlag)
     }
     for (groupIndex, group) in groups.enumerated() {
+        if group.thingsToSay.isEmpty && group.likelyExchanges.isEmpty && group.exampleConversation.isEmpty {
+            throw SchemaError(path: "response.groups[\(groupIndex)]", message: "must contain at least one phrase")
+        }
         for section in [PhrasebookSection.thingsToSay, .likelyExchanges, .exampleConversation] {
             if sectionCount(group, section) == 0 && !seenFlags.contains(.sectionMissing(groupIndex: groupIndex, section: section)) {
                 throw SchemaError(path: "response.groups[\(groupIndex)].\(section.rawValue)", message: "is empty without a section-missing flag")
@@ -369,7 +439,7 @@ public func validatePhrasebookResponse(_ v: JSONValue) throws -> PhrasebookRespo
     return PhrasebookResponse(title: title, groups: groups, flags: flags, usage: usage)
 }
 
-// MARK: - /context
+// MARK: - /context and /topics
 
 public func validateContextResult(_ v: JSONValue) throws -> ContextResponse {
     let response = try objectValue(v, "response")
@@ -377,34 +447,86 @@ public func validateContextResult(_ v: JSONValue) throws -> ContextResponse {
     guard let questionValues = arrayValue(response["questions"]), (1...5).contains(questionValues.count) else {
         throw SchemaError(path: "response.questions", message: "must contain 1 to 5 questions")
     }
+    var seenQuestionLabels = Set<[UInt16]>()
     let questions = try questionValues.enumerated().map { index, entry in
         let prefix = "response.questions[\(index)]"
         let question = try objectValue(entry, prefix)
         try assertExactFields(question, ["label", "options"], prefix)
-        let label = try requiredString(question["label"], "\(prefix).label", maxContentString)
+        let label = try requiredString(question["label"], "\(prefix).label", 200)
+        let trimmed = Array(jsTrim(label).utf16)
+        if !seenQuestionLabels.insert(trimmed).inserted {
+            throw SchemaError(path: "\(prefix).label", message: "duplicates an earlier question")
+        }
         guard let options = arrayValue(question["options"]), (2...5).contains(options.count) else {
             throw SchemaError(path: "\(prefix).options", message: "must contain 2 to 5 options")
         }
         return ContextQuestion(label: label, options: try options.enumerated().map { optionIndex, option in
-            try requiredString(option, "\(prefix).options[\(optionIndex)]", maxContentString)
+            try requiredString(option, "\(prefix).options[\(optionIndex)]", 500)
         })
     }
-    guard let checklistValues = arrayValue(response["checklist"]), (1...phrasebookMaxTopics).contains(checklistValues.count) else {
-        throw SchemaError(path: "response.checklist", message: "must contain 1 to \(phrasebookMaxTopics) topics")
-    }
-    let checklist = try checklistValues.enumerated().map { index, entry in
-        let prefix = "response.checklist[\(index)]"
-        let item = try objectValue(entry, prefix)
-        try assertExactFields(item, ["label", "checked"], prefix)
-        let label = try requiredString(item["label"], "\(prefix).label", maxGroupTitle)
-        guard case let .bool(checked)? = item["checked"] else {
-            throw SchemaError(path: "\(prefix).checked", message: "must be a boolean")
-        }
-        return ChecklistItem(label: label, checked: checked)
-    }
+    let checklist = try checklistItemsValue(response["checklist"], "response.checklist", unique: false)
     let artwork = try contextArtworkValue(response["artwork"], "response.artwork")
     let usage = try usageValue(response["usage"], "response.usage")
     return ContextResponse(questions: questions, checklist: checklist, artwork: artwork, usage: usage)
+}
+
+private func checklistItemsValue(_ value: JSONValue?, _ prefix: String, unique: Bool) throws -> [ChecklistItem] {
+    guard let entries = arrayValue(value), (1...phrasebookMaxTopics).contains(entries.count) else {
+        throw SchemaError(path: prefix, message: "must contain 1 to \(phrasebookMaxTopics) topics")
+    }
+    var seenLabels = Set<[UInt16]>()
+    return try entries.enumerated().map { index, entry in
+        let itemPrefix = "\(prefix)[\(index)]"
+        let item = try objectValue(entry, itemPrefix)
+        try assertExactFields(item, ["label", "checked"], itemPrefix)
+        let label = try requiredString(item["label"], "\(itemPrefix).label", maxGroupTitle)
+        if unique {
+            let trimmed = Array(jsTrim(label).utf16)
+            if !seenLabels.insert(trimmed).inserted {
+                throw SchemaError(path: "\(itemPrefix).label", message: "duplicates an earlier topic")
+            }
+        }
+        guard case let .bool(checked)? = item["checked"] else {
+            throw SchemaError(path: "\(itemPrefix).checked", message: "must be a boolean")
+        }
+        return ChecklistItem(label: label, checked: checked)
+    }
+}
+
+public func validateTopicsRequest(_ request: TopicsRequest) throws -> TopicsRequest {
+    try validateTopicsRequest(JSONValue(encoding: request))
+}
+
+public func validateTopicsRequest(_ v: JSONValue) throws -> TopicsRequest {
+    let request = try objectValue(v, "request")
+    try assertExactFields(request, ["seed", "language", "ability", "answers", "draftTopics"], "request")
+    let seed = try requiredString(request["seed"], "request.seed", 200)
+    let language = Lang(rawValue: try enumValue(request["language"], langValues, "request.language"))!
+    let ability = Ability(rawValue: try enumValue(request["ability"], abilityValues, "request.ability"))!
+    let answers = try objectValue(request["answers"], "request.answers")
+    if answers.count > 5 {
+        throw SchemaError(path: "request.answers", message: "must contain at most 5 entries")
+    }
+    var seenAnswerKeys = Set<[UInt16]>()
+    var validatedAnswers: [String: String] = [:]
+    for label in answers.keys.sorted(by: { $0.utf16.lexicographicallyPrecedes($1.utf16) }) {
+        let validLabel = try requiredString(.string(label), "request.answers key \(jsJSONString(label))", 200)
+        let trimmed = Array(jsTrim(validLabel).utf16)
+        if !seenAnswerKeys.insert(trimmed).inserted {
+            throw SchemaError(path: "request.answers key \(jsJSONString(label))", message: "duplicates an earlier key")
+        }
+        validatedAnswers[label] = try requiredString(answers[label], "request.answers[\(jsJSONString(label))]", 500)
+    }
+    let draftTopics = try checklistItemsValue(request["draftTopics"], "request.draftTopics", unique: false)
+    return TopicsRequest(seed: seed, language: language, ability: ability, answers: validatedAnswers, draftTopics: draftTopics)
+}
+
+public func validateTopicsResponse(_ v: JSONValue) throws -> TopicsResponse {
+    let response = try objectValue(v, "response")
+    try assertExactFields(response, ["checklist", "usage"], "response")
+    let checklist = try checklistItemsValue(response["checklist"], "response.checklist", unique: true)
+    let usage = try usageValue(response["usage"], "response.usage")
+    return TopicsResponse(checklist: checklist, usage: usage)
 }
 
 public func validateStampSubjects(_ v: JSONValue, path: String = "stamps") throws -> [StampSubject] {
@@ -448,16 +570,23 @@ public func validateContextArtwork(_ v: JSONValue, path: String = "artwork") thr
 
 func contextArtworkValue(_ value: JSONValue?, _ prefix: String) throws -> ContextArtwork {
     let artwork = try objectValue(value, prefix)
-    try assertExactFields(artwork, ["color", "stamps"], prefix)
+    try assertExactFields(artwork, ["color", "stamps", "token"], prefix)
     let color = try enumValue(artwork["color"], ArtworkColor.allCases.map(\.rawValue), "\(prefix).color")
     let stamps = try stampSubjectsValue(artwork["stamps"], "\(prefix).stamps")
-    return ContextArtwork(color: ArtworkColor(rawValue: color)!, stamps: stamps)
+    let token = try optionalString(artwork, "token", prefix, 128)
+    return ContextArtwork(color: ArtworkColor(rawValue: color)!, stamps: stamps, token: token)
+}
+
+public func validatePhrasebookImageRequest(_ request: PhrasebookImageRequest) throws -> PhrasebookImageRequest {
+    try validatePhrasebookImageRequest(JSONValue(encoding: request))
 }
 
 public func validatePhrasebookImageRequest(_ v: JSONValue) throws -> PhrasebookImageRequest {
     let request = try objectValue(v, "request")
-    try assertExactFields(request, ["stamps"], "request")
-    return PhrasebookImageRequest(stamps: try stampSubjectsValue(request["stamps"], "request.stamps"))
+    try assertExactFields(request, ["stamps", "token"], "request")
+    let stamps = try stampSubjectsValue(request["stamps"], "request.stamps")
+    let token = try optionalString(request, "token", "request", 128)
+    return PhrasebookImageRequest(stamps: stamps, token: token)
 }
 
 // MARK: - /phrasebook-image
