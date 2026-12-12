@@ -14,7 +14,19 @@ import { renderBook } from "../components/book";
 import { STAMP_ARTWORK } from "../stories/support/stamp-artwork";
 
 const art = { requestId: "11111111-2222-4333-8444-555555555555", color: "green", artwork: STAMP_ARTWORK };
-const { stamps, lattice: { cellWidth, cellHeight } } = STAMP_ARTWORK.layout;
+const { stamps, lattice: { cellWidth, cellHeight }, tile } = STAMP_ARTWORK.layout;
+const legacyArt = {
+  ...art,
+  artwork: {
+    ...STAMP_ARTWORK,
+    layout: {
+      version: STAMP_ARTWORK.layout.version,
+      emblem: STAMP_ARTWORK.layout.emblem,
+      lattice: STAMP_ARTWORK.layout.lattice,
+      stamps: STAMP_ARTWORK.layout.stamps,
+    },
+  },
+};
 
 function mount(html) {
   const host = document.createElement("div");
@@ -40,19 +52,63 @@ function instances(host) {
   });
 }
 
-describe("stamp lattice tile", () => {
-  it("repeats every eight cells at the 78 px tallest-stamp scale", () => {
-    expect(STAMP_DISPLAY_HEIGHT).toBe(78);
-    expect(STAMP_ROW_STAGGER).toBe(0.29);
+describe("stamp diagonal tile", () => {
+  it("renders the packed 1× diagonal tile at 88 px tallest-stamp scale with a 16° pattern rotation", () => {
+    expect(STAMP_DISPLAY_HEIGHT).toBe(88);
     const pattern = mount(renderStampTile(art)).querySelector("pattern");
+    expect(Number(pattern.getAttribute("width"))).toBe(tile.width);
+    expect(Number(pattern.getAttribute("height"))).toBe(tile.height);
+    const transform = pattern.getAttribute("patternTransform") ?? pattern.getAttribute("patterntransform");
+    const match = transform.match(/^rotate\(([-\d.]+)\) scale\(([\d.]+)\)$/);
+    expect(match).not.toBeNull();
+    expect(Number(match[1])).toBe(16);
+    expect(Number(match[2])).toBeCloseTo(88 / Math.max(...stamps.map((stamp) => stamp.height)), 10);
+  });
+
+  it("places every stamp once per period and wraps edge overhangs seamlessly onto the opposite edge", () => {
+    const placed = instances(mount(renderStampTile(art)));
+    for (const entry of tile.placements) {
+      const stamp = stamps[entry.stamp];
+      expect(placed).toContainEqual({
+        index: entry.stamp,
+        x: round2(entry.x - stamp.width / 2),
+        y: round2(entry.y - stamp.height / 2),
+        rot: entry.rotation ? round2(entry.rotation) : 0,
+        cx: entry.rotation ? round2(entry.x) : null,
+        cy: entry.rotation ? round2(entry.y) : null,
+      });
+    }
+    const has = (index, x, y, rot) => placed.some(
+      (other) => other.index === index && Math.abs(other.x - x) < 0.02 && Math.abs(other.y - y) < 0.02 && other.rot === rot,
+    );
+    for (const { index, x, y, rot } of placed) {
+      const stamp = stamps[index];
+      const rad = (Math.abs(rot) * Math.PI) / 180;
+      const halfW = (stamp.width * Math.cos(rad) + stamp.height * Math.sin(rad)) / 2;
+      const halfH = (stamp.width * Math.sin(rad) + stamp.height * Math.cos(rad)) / 2;
+      const cx = x + stamp.width / 2;
+      const cy = y + stamp.height / 2;
+      if (cx - halfW < 0) expect(has(index, x + tile.width, y, rot)).toBe(true);
+      if (cx + halfW > tile.width) expect(has(index, x - tile.width, y, rot)).toBe(true);
+      if (cy - halfH < 0) expect(has(index, x, y + tile.height, rot)).toBe(true);
+      if (cy + halfH > tile.height) expect(has(index, x, y - tile.height, rot)).toBe(true);
+    }
+  });
+});
+
+describe("stamp lattice tile (legacy fallback)", () => {
+  it("repeats every eight cells at the 88 px tallest-stamp scale when layout.tile is absent", () => {
+    expect(STAMP_DISPLAY_HEIGHT).toBe(88);
+    expect(STAMP_ROW_STAGGER).toBe(0.29);
+    const pattern = mount(renderStampTile(legacyArt)).querySelector("pattern");
     expect(Number(pattern.getAttribute("width"))).toBe(cellWidth * 8);
     expect(Number(pattern.getAttribute("height"))).toBe(cellHeight * 8);
     const transform = pattern.getAttribute("patternTransform") ?? pattern.getAttribute("patterntransform");
-    expect(Number(transform.match(/^scale\(([\d.]+)\)$/)[1])).toBeCloseTo(78 / Math.max(...stamps.map((stamp) => stamp.height)), 10);
+    expect(Number(transform.match(/^scale\(([\d.]+)\)$/)[1])).toBeCloseTo(88 / Math.max(...stamps.map((stamp) => stamp.height)), 10);
   });
 
   it("places stamp (3r + c) mod 8 with 29% odd-row stagger and deterministic subtle optical jitter", () => {
-    const placed = instances(mount(renderStampTile(art)));
+    const placed = instances(mount(renderStampTile(legacyArt)));
     for (const [row, column] of [[0, 0], [0, 5], [1, 0], [1, 2], [3, 7], [6, 4]]) {
       const index = (row * 3 + column) % 8;
       const stamp = stamps[index];
@@ -84,7 +140,7 @@ describe("stamp lattice tile", () => {
   it("draws every stamp crossing a tile edge again on the opposite edge, so the repeat has no seams", () => {
     const width = cellWidth * 8;
     const height = cellHeight * 8;
-    const placed = instances(mount(renderStampTile(art)));
+    const placed = instances(mount(renderStampTile(legacyArt)));
     const has = (index, x, y, rot) => placed.some(
       (other) => other.index === index && Math.abs(other.x - x) < 0.02 && Math.abs(other.y - y) < 0.02 && other.rot === rot,
     );

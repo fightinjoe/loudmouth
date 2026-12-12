@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: "POST /context contract: clarifying questions, conversation checklist and seed-based stamp artwork plan from one model call."
 sources: [api/src/context/index.js, api/src/context/prompt.js, api/src/context/prompt.txt, api/src/ability.js, api/src/llms/timeout.js, api/src/schema/index.ts, api/src/llm-config.js, api/src/llms/genai.js]
-verified: 2026-12-10
+verified: 2026-12-11
 ---
 
 # POST /context

@@ -48,6 +48,23 @@ function validateCase(entry) {
   return entry;
 }
 
+const LETTERPRESS_GAPS = 'Leave wide, completely clean white gaps between neighbouring prints and between the two rows: no ink, specks, smudges or marks anywhere outside the prints. No print touches or overlaps another print or the edge of the image.';
+const LETTERPRESS_INKS = [
+  'Inks: exactly two flat inks, black and red. Print everything in pure black ink, except the part named after ACCENT, which is printed in pure red ink (#FF0000) instead of black. The accent is a small, clearly defined part of its print, no more than about a quarter of it, sitting against black linework of the same print; the rest of that print is black. Prints without an ACCENT contain no red at all.',
+  'No other colours, no grey tones, no tonal shading, halftones, washes, gradients or drop shadows, no borders or frames around the prints, no text or labels, no paper texture and no marks on the background.',
+];
+
+const letterpressPrompt = (opening, styleLines) => stamps => [
+  opening,
+  LETTERPRESS_GAPS,
+  '',
+  ...stampRows(stamps),
+  '',
+  ...styleLines,
+  '',
+  ...LETTERPRESS_INKS,
+].join('\n');
+
 // Prompt versions live side by side so runs can compare them; never edit a version once it has been run.
 // v2 is the production prompt, owned by api/src/phrasebook-image/prompt.js.
 const PROMPTS = {
@@ -64,6 +81,27 @@ const PROMPTS = {
     'No other colours, no grey tones, no shading, gradients or shadows, no outlines or borders around the prints, no text or labels, no frames, no paper texture and no marks on the background.',
   ].join('\n'),
   v2: buildStampSheetPrompt,
+  'v3-woodcut': letterpressPrompt(
+    'A sheet of eight fine letterpress wood-engraving spot illustrations on plain, pure white paper, arranged in two rows of four.',
+    [
+      'Style: refined vintage letterpress relief prints, like fine wood-engraved printer\'s cuts in a classic travel guidebook, drawn with realistic, understated editorial proportions rather than cute or cartoon shapes. Balance crisp fine black linework, open uninked white paper, and selective small solid ink areas, using clean parallel engraved lines and restrained hatching to suggest form, folds, leaves, feathers, fur, weave or grain. Crisp, even letterpress ink edges with only minimal organic irregularity—no heavy chalky speckling or blotchy rubber-stamp distress. Keep linework clean and legible when printed around 3 cm tall, without microscopic cross-hatching that clogs together. Each print is a cohesive, self-contained subject shown upright with no scenery or floating loose dots around it.',
+      'Every print belongs to the same type-foundry set, engraved with the same burin so line weight is consistent across all eight prints regardless of size. Large prints are about twice as tall as small prints; medium prints fall between.',
+    ],
+  ),
+  'v3-linepress': letterpressPrompt(
+    'A sheet of eight fine letterpress line-cut spot illustrations on plain, pure white paper, arranged in two rows of four.',
+    [
+      'Style: refined letterpress line-cut spot illustrations, like small metal-plate vignettes in a literary pocket guidebook or bespoke stationery. Drawn primarily in crisp, fine black ink lines with generous open white space inside each object—avoid heavy solid-black silhouettes. Use delicate interior details and sparse, rhythmic parallel shading lines for depth and texture, with crisp even ink edges and no distressed rubber-stamp speckling. Realistic, understated editorial proportions—never chunky, childish, or clip-art. Keep linework clean and legible when printed around 3 cm tall, without microscopic cross-hatching that clogs together. Each print is a cohesive, self-contained subject shown upright with no scenery or floating loose dots around it.',
+      'Every print belongs to the same type-foundry set, etched to the same line weight across all eight prints regardless of size. Large prints are about twice as tall as small prints; medium prints fall between.',
+    ],
+  ),
+  'v3-botanical': letterpressPrompt(
+    'A sheet of eight vintage field-guide letterpress engravings on plain, pure white paper, arranged in two rows of four.',
+    [
+      'Style: vintage field-guide letterpress engravings, like 19th-century botanical and travel-journal relief cuts. Crisp, precise black ink linework with fine descriptive detail and neat directional parallel-line shading (never dense muddy cross-hatching), keeping plenty of clean white paper showing through so every print stays sharp at about 3 cm tall. Naturalistic, adult editorial proportions—never bold icons, chunky silhouettes, or cartoon clip art. Crisp, clean letterpress ink edges with no blotchy rubber-stamp speckling. Each print is a cohesive, self-contained subject shown upright with no scenery or floating loose dots around it.',
+      'Every print belongs to the same natural-history plate series, engraved with the same fine line weight across all eight prints regardless of size. Large prints are about twice as tall as small prints; medium prints fall between.',
+    ],
+  ),
 };
 
 async function readJson(response) {

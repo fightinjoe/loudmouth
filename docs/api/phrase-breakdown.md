@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: "POST /phrase-breakdown contract: exact-source contextual chunks, dictionary Words and Word/Chunk save targets."
 sources: [api/src/phrase-breakdown/index.js, api/src/phrase-breakdown/prompt.js, api/src/phrase-breakdown/prompt.txt, api/src/schema/index.ts, api/src/reading.js, api/src/protection/body.js]
-verified: 2026-12-10
+verified: 2026-12-11
 ---
 
 # POST /phrase-breakdown

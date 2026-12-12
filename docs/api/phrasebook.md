@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: POST /phrasebook wire contract, model authoring tasks, soft repair rules, readings, quality limitations and implementation references.
 sources: [api/src/phrasebook/parse.js, api/src/phrasebook/prompt.js, api/src/phrasebook/prompt.txt, api/src/phrasebook/translate-prompt.txt, api/src/phrasebook/reading-rules-ja.txt, api/src/phrasebook/reading-rules-zh.txt, api/src/reading.js, api/src/ability.js, api/src/schema/index.ts]
-verified: 2026-12-10
+verified: 2026-12-11
 ---
 
 # POST /phrasebook

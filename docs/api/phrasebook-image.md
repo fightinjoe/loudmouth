@@ -2,8 +2,8 @@
 kind: spec
 status: current
 summary: "POST /phrasebook-image contract: one two-ink stamp sheet from the /context artwork plan via OpenRouter, cut on the server into a sprite PNG and a tiling layout."
-sources: [api/src/phrasebook-image/index.js, api/src/phrasebook-image/prompt.js, api/src/phrasebook-image/stamps.js, api/src/phrasebook-image/token.js, api/src/protection/work.js, api/src/schema/index.ts]
-verified: 2026-12-10
+sources: [api/src/phrasebook-image/index.js, api/src/phrasebook-image/prompt.js, api/src/phrasebook-image/stamps.js, api/src/phrasebook-image/tile.js, api/src/phrasebook-image/token.js, api/src/protection/work.js, api/src/schema/index.ts]
+verified: 2026-12-11
 ---
 
 # POST /phrasebook-image
@@ -36,6 +36,10 @@ The server builds the sheet prompt from the stamps (`buildStampSheetPrompt` in `
       version: 1;
       emblem: number;
       lattice: {kind: 'staggered-rows'; cellWidth: number; cellHeight: number};
+      tile?: {
+        kind: 'diagonal'; width: number; height: number; angle: number;
+        placements: {stamp: number; x: number; y: number; rotation: number}[];
+      };
       stamps: {
         width: number; height: number; rotation: number;
         base: {x: number; y: number}; accent: {x: number; y: number} | null;
@@ -55,9 +59,10 @@ The server builds the sheet prompt from the stamps (`buildStampSheetPrompt` in `
 - **Sprite:** a grey-and-alpha PNG whose grey is 0 and whose alpha is ink coverage. The first row holds each stamp's base mask, already rotated; a second row, present when any stamp has an accent, holds accent masks directly below their base.
 - **Stamps:** 8 placements in sheet order, top row left to right and then the bottom row, which is request order when the model draws the prints where the prompt numbers them; nothing checks which subject each print shows. `rotation` (clockwise degrees, within ±8) is baked into the sprite. `tint` shifts that stamp's base colour by up to ±18° of hue and ±0.05 OKLCH lightness. `accent` is null when the stamp has no red ink (less than 0.5% of its ink), whatever the request said.
 - **Emblem:** always 0, the first stamp, the sheet's top-left print.
-- **Lattice:** the cell size of the staggered tile, from the mean and largest stamp sizes.
+- **Lattice:** the legacy cell size of the staggered-rows tile, kept for backwards compatibility with older clients and saved phrasebooks that omit `tile`.
+- **Tile:** optional `1×` diagonally repeating cluster packed from the eight cut silhouettes (`packDiagonalTile` in `api/src/phrasebook-image/tile.js`). Each stamp appears once per period (zero duplicates) with contour-to-contour whitespace equalized via 2 px Signed Distance Fields targeting 12 CSS px at the 88 CSS px tallest-stamp display height, tilted ±20° on screen (compensating for baked `stamp.rotation` and the 16° diagonal repeat angle). Coordinates and period dimensions are in sprite pixels; `placements[].x` and `y` are stamp centres inside `[0, width] × [0, height]` and `placements[].rotation` is the pattern-space rotation before `patternTransform="rotate(angle) scale(...)"`.
 
-Rotation and tint are seeded from a hash of the generated image file (`sheetSeed` in `api/src/phrasebook-image/stamps.js`), so the same sheet always gives the same artwork.
+Rotation, tint and tile arrangement are seeded from a hash of the generated image file (`sheetSeed` in `api/src/phrasebook-image/stamps.js`), so the same sheet always gives the same artwork.
 
 Usage has exactly one stage with `provider: 'openrouter'` and the fixed model. A finite nonnegative reported charge (`usage.cost` in the provider reply) is used for both stage and aggregate cost; an unavailable or invalid cost is null in both, never zero. The stage duration is the provider call; the aggregate includes decoding and cutting. Durations are integer milliseconds.
 
@@ -74,9 +79,9 @@ Sharp reads the metadata within 4,000,000 pixels, requires a single-page image o
 1. **Ink separation.** Paper brightness is estimated per 48-pixel block and interpolated, with a global black point; base ink is 1 − red and accent ink is red − green, after levels.
 2. **Bands.** Inked rows and then, within each row band, inked columns form bands separated by blank runs. Bands with under 2% of the largest band's ink are stray specks and dropped; the closest bands merge until two rows and four columns remain.
 3. **Stamps.** In each cell, connected ink shapes under 2% of the largest shape and outside the large shapes' bounds are specks and removed; the stamp is cropped to the remaining shapes with a 4-pixel margin.
-4. **Sprite.** Each stamp's masks are rotated by its seeded angle and packed with 8 pixels of padding.
+4. **Sprite and tile.** Each stamp's masks are rotated by its seeded angle and packed with 8 pixels of padding; `packDiagonalTile` then builds 2 px SDFs of the filled silhouettes, runs four-start toroidal contour-equidistant relaxation with progressive compaction, and picks the arrangement with the smallest toroidal void and most uniform inter-contour gaps.
 
-A sheet that does not cut into exactly two rows of four stamps (too few prints, prints that touch, a blank sheet) is a controlled 502. Cutting and packing run synchronously on the event loop, about 0.4 seconds together for a 1376 × 768 sheet on a development machine.
+A sheet that does not cut into exactly two rows of four stamps (too few prints, prints that touch, a blank sheet) is a controlled 502. Cutting, sprite packing and diagonal tile packing run synchronously on the event loop, about 0.6–0.7 seconds together for a 1376 × 768 sheet on a development machine.
 
 ## Pipeline and step outcomes
 
@@ -108,5 +113,6 @@ The cut establishes layout, ink separation and bounds, not subject relevance, st
 - [`api/src/phrasebook-image/index.js`](../../api/src/phrasebook-image/index.js): `parsePhrasebookImageRequest`, `performPhrasebookImage`, `handlePhrasebookImage`; provider call, OpenRouter routing/price/token caps, envelope and decode bounds, deadline and disconnect handling.
 - [`api/src/phrasebook-image/prompt.js`](../../api/src/phrasebook-image/prompt.js): `buildStampSheetPrompt`.
 - [`api/src/phrasebook-image/stamps.js`](../../api/src/phrasebook-image/stamps.js): `readSheet`, `cutSheet`, `stampSprite`, `sheetSeed`.
+- [`api/src/phrasebook-image/tile.js`](../../api/src/phrasebook-image/tile.js): `packDiagonalTile` (2 px SDF contour-equidistant 1× diagonal tile packer).
 - [`api/src/phrasebook-image/token.js`](../../api/src/phrasebook-image/token.js): `signArtworkToken`, `verifyArtworkToken`.
 - [`api/src/context/prompt.txt`](../../api/src/context/prompt.txt): how the stamp subjects are planned.

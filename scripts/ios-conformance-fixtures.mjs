@@ -746,8 +746,60 @@ for (const [name, mutate] of [
   ['tint missing lightness', (value) => { delete value.layout.stamps[4].tint.lightness; }],
   ['tint unknown field', (value) => { value.layout.stamps[4].tint.chroma = 0; }],
   ['tint null', (value) => { value.layout.stamps[4].tint = null; }],
+  ['with tile', (value) => {
+    value.layout.tile = {
+      kind: 'diagonal',
+      width: 12.5,
+      height: 11.25,
+      angle: 16,
+      placements: Array.from({ length: 8 }, (_, stamp) => ({ stamp, x: stamp * 1.5, y: stamp, rotation: -10.5 })),
+    };
+  }],
+  ['tile null', (value) => { value.layout.tile = null; }],
+  ['tile bad kind', (value) => {
+    value.layout.tile = {
+      kind: 'hex', width: 12, height: 12, angle: 16,
+      placements: Array.from({ length: 8 }, (_, stamp) => ({ stamp, x: 1, y: 1, rotation: 0 })),
+    };
+  }],
+  ['tile zero width', (value) => {
+    value.layout.tile = {
+      kind: 'diagonal', width: 0, height: 12, angle: 16,
+      placements: Array.from({ length: 8 }, (_, stamp) => ({ stamp, x: 0, y: 1, rotation: 0 })),
+    };
+  }],
+  ['tile angle out of range', (value) => {
+    value.layout.tile = {
+      kind: 'diagonal', width: 12, height: 12, angle: 181,
+      placements: Array.from({ length: 8 }, (_, stamp) => ({ stamp, x: 1, y: 1, rotation: 0 })),
+    };
+  }],
+  ['tile duplicate stamp', (value) => {
+    value.layout.tile = {
+      kind: 'diagonal', width: 12, height: 12, angle: 16,
+      placements: Array.from({ length: 8 }, (_, i) => ({ stamp: i === 7 ? 0 : i, x: 1, y: 1, rotation: 0 })),
+    };
+  }],
+  ['tile placement outside width', (value) => {
+    value.layout.tile = {
+      kind: 'diagonal', width: 12, height: 12, angle: 16,
+      placements: Array.from({ length: 8 }, (_, stamp) => ({ stamp, x: stamp === 2 ? 12.1 : 1, y: 1, rotation: 0 })),
+    };
+  }],
+  ['tile seven placements', (value) => {
+    value.layout.tile = {
+      kind: 'diagonal', width: 12, height: 12, angle: 16,
+      placements: Array.from({ length: 7 }, (_, stamp) => ({ stamp, x: 1, y: 1, rotation: 0 })),
+    };
+  }],
+  ['tile unknown field', (value) => {
+    value.layout.tile = {
+      kind: 'diagonal', width: 12, height: 12, angle: 16, gap: 12,
+      placements: Array.from({ length: 8 }, (_, stamp) => ({ stamp, x: 1, y: 1, rotation: 0 })),
+    };
+  }],
 ]) artworkVariant(name, mutate);
-for (const name of ['last emblem', 'square sprite', 'wide sprite', 'rotation at limit', 'base at sprite edge', 'accent on every stamp']) valid(`artwork/${name}`);
+for (const name of ['last emblem', 'square sprite', 'wide sprite', 'rotation at limit', 'base at sprite edge', 'accent on every stamp', 'with tile']) valid(`artwork/${name}`);
 add('validateStampArtwork', 'artwork/custom path', { ...artwork, layout: { ...artwork.layout, version: 0 } }, { path: 'illustration.artwork' });
 add('validateStampArtwork', 'artwork/string', 'sprite.png');
 

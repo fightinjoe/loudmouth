@@ -580,16 +580,50 @@ public struct StampLattice: Hashable, Sendable, Codable {
     }
 }
 
+/// One stamp placed inside a repeating diagonal tile, in sprite pixels.
+public struct StampTilePlacement: Hashable, Sendable, Codable {
+    public var stamp: Int
+    public var x: Double
+    public var y: Double
+    public var rotation: Double
+
+    public init(stamp: Int, x: Double, y: Double, rotation: Double) {
+        self.stamp = stamp
+        self.x = x
+        self.y = y
+        self.rotation = rotation
+    }
+}
+
+/// Packed 1× diagonally repeating tile in sprite pixels.
+public struct StampDiagonalTile: Hashable, Sendable, Codable {
+    public var kind = "diagonal"
+    public var width: Double
+    public var height: Double
+    public var angle: Double
+    public var placements: [StampTilePlacement]
+
+    public init(width: Double, height: Double, angle: Double, placements: [StampTilePlacement]) {
+        self.width = width
+        self.height = height
+        self.angle = angle
+        self.placements = placements
+    }
+}
+
 public struct StampLayout: Hashable, Sendable, Codable {
     public var version = 1
     /// Index of the stamp shown alone as the phrasebook's icon.
     public var emblem: Int
     public var lattice: StampLattice
+    /// Packed 1× diagonal tile; nil for saved phrasebooks that predate it.
+    public var tile: StampDiagonalTile?
     public var stamps: [StampPlacement]
 
-    public init(emblem: Int, lattice: StampLattice, stamps: [StampPlacement]) {
+    public init(emblem: Int, lattice: StampLattice, tile: StampDiagonalTile? = nil, stamps: [StampPlacement]) {
         self.emblem = emblem
         self.lattice = lattice
+        self.tile = tile
         self.stamps = stamps
     }
 }

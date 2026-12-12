@@ -12,11 +12,12 @@ import type {
   StampArtwork,
   StampPaletteColor,
   StampPlacement,
+  StampTile,
 } from "@catchphrase/card-schema";
 import { escapeHTML } from "../js/utils";
 
 /** Displayed height of the tallest stamp, in CSS px; every stamp shares the one scale. */
-export const STAMP_DISPLAY_HEIGHT = 78;
+export const STAMP_DISPLAY_HEIGHT = 88;
 
 /** Fraction of a lattice cell width that odd rows shift horizontally. */
 export const STAMP_ROW_STAGGER = 0.29;
@@ -137,18 +138,46 @@ function stampInk(id: string, color: StampColor, stamp: StampPlacement, index: n
 }
 
 /**
- * The staggered stamp lattice as one SVG pattern: odd rows shift by STAMP_ROW_STAGGER of a cell,
- * each cell gets deterministic subtle optical jitter wrapped mod n, and the stamp in row r,
- * column c is stamps[(3r + c) mod n], so the pattern repeats every n cells across and n rows down.
- * The browser repeats the tile, so it fills any size at a fixed cost.
+ * One 1× diagonally tessellated stamp tile: each stamp appears once per period and wraps across all
+ * nine toroidal offsets so overhangs meet seamlessly at every edge and corner.
  */
-export function renderStampTile({ requestId, color, artwork }: StampArt): string {
-  const id = svgId("stamp-tile", requestId);
+function diagonalTilePattern(id: string, stamps: readonly StampPlacement[], tile: StampTile, scale: number): string {
+  const { width, height, angle, placements } = tile;
+  const uses: string[] = [];
+  for (const placement of placements) {
+    const stamp = stamps[placement.stamp];
+    const rad = (Math.abs(placement.rotation) * Math.PI) / 180;
+    const halfW = (stamp.width * Math.cos(rad) + stamp.height * Math.sin(rad)) / 2;
+    const halfH = (stamp.width * Math.sin(rad) + stamp.height * Math.cos(rad)) / 2;
+    for (const oy of [-height, 0, height]) {
+      const py = placement.y + oy;
+      if (py - halfH >= height || py + halfH <= 0) continue;
+      for (const ox of [-width, 0, width]) {
+        const px = placement.x + ox;
+        if (px - halfW >= width || px + halfW <= 0) continue;
+        const x = px - stamp.width / 2;
+        const y = py - stamp.height / 2;
+        const transform = placement.rotation
+          ? ` transform="rotate(${decimal(placement.rotation)} ${decimal(px)} ${decimal(py)})"`
+          : "";
+        uses.push(`<use href="#${id}-s${placement.stamp}" x="${decimal(x)}" y="${decimal(y)}"${transform}/>`);
+      }
+    }
+  }
+  const rotate = angle ? `rotate(${decimal(angle)}) ` : "";
+  return `<pattern id="${id}-tile" patternUnits="userSpaceOnUse" width="${decimal(width)}" height="${decimal(height)}" patternTransform="${rotate}scale(${scale})">${uses.join("")}</pattern>`;
+}
+
+/**
+ * Legacy staggered-rows lattice fallback for saved phrasebooks that predate `layout.tile`: odd rows
+ * shift by STAMP_ROW_STAGGER of a cell, each cell gets deterministic optical jitter wrapped mod n,
+ * and row r, column c holds stamps[(3r + c) mod n].
+ */
+function latticeTilePattern(id: string, artwork: StampArtwork, scale: number): string {
   const { stamps, lattice: { cellWidth, cellHeight } } = artwork.layout;
   const count = stamps.length;
   const width = cellWidth * count;
   const height = cellHeight * count;
-  const tallest = Math.max(...stamps.map((stamp) => stamp.height));
   // Stamps may overhang their cells (including jitter & tilt); neighbouring repeats draw the overhang across the seams.
   const maxDiag = Math.max(...stamps.map((stamp) => Math.hypot(stamp.width, stamp.height)));
   const reachX = Math.min(2, Math.ceil(maxDiag / cellWidth));
@@ -173,10 +202,22 @@ export function renderStampTile({ requestId, color, artwork }: StampArt): string
       }
     }
   }
+  return `<pattern id="${id}-tile" patternUnits="userSpaceOnUse" width="${width}" height="${height}" patternTransform="scale(${scale})">${uses.join("")}</pattern>`;
+}
+
+/**
+ * The tiled stamp pattern as one SVG `<pattern>` so the browser repeats it at a fixed cost.
+ * Uses the packed diagonal tile when present and falls back to the staggered-rows lattice otherwise.
+ */
+export function renderStampTile({ requestId, color, artwork }: StampArt): string {
+  const id = svgId("stamp-tile", requestId);
+  const { stamps, tile } = artwork.layout;
+  const tallest = Math.max(...stamps.map((stamp) => stamp.height));
+  const scale = STAMP_DISPLAY_HEIGHT / tallest;
   const symbols = stamps.map((stamp, index) => `<g id="${id}-s${index}">${stampInk(id, color, stamp, index)}</g>`).join("");
+  const pattern = tile ? diagonalTilePattern(id, stamps, tile, scale) : latticeTilePattern(id, artwork, scale);
   return `<svg class="stamp-tile" aria-hidden="true" focusable="false"><defs>${stampDefs(id, artwork, stamps.map((_, index) => index))}${symbols}`
-    + `<pattern id="${id}-tile" patternUnits="userSpaceOnUse" width="${width}" height="${height}" patternTransform="scale(${STAMP_DISPLAY_HEIGHT / tallest})">${uses.join("")}</pattern>`
-    + `</defs><rect width="100%" height="100%" fill="url(#${id}-tile)"/></svg>`;
+    + `${pattern}</defs><rect width="100%" height="100%" fill="url(#${id}-tile)"/></svg>`;
 }
 
 /** The emblem stamp alone, fitted and centred in whatever box the owner gives the SVG. */

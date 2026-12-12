@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: "POST /topics contract: revises /context draft topics using the learner's answers and ability in one fast model call."
 sources: [api/src/topics/index.js, api/src/topics/prompt.js, api/src/topics/prompt.txt, api/src/schema/index.ts, api/src/protection/body.js, api/src/protection/policy.js]
-verified: 2026-12-10
+verified: 2026-12-11
 ---
 
 # POST /topics

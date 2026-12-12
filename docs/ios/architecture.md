@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: Native iOS client — current state, LoudmouthCore package, SwiftData library store, protected request layer, Pane Protocol mapping, and intentional differences from web.
 sources: [ios/LoudmouthCore/Sources/LoudmouthCore, ios/Loudmouth/LoudmouthApp.swift, ios/Loudmouth/App, ios/Loudmouth/Persistence, ios/Loudmouth/Services, ios/Loudmouth/Screens, ios/Loudmouth/Components]
-verified: 2026-12-08
+verified: 2026-12-11
 ---
 
 # iOS architecture
@@ -16,7 +16,7 @@ The native iOS app (`ios/Loudmouth/`) is a SwiftUI port of the web experience: g
 
 | Path | Holds |
 |---|---|
-| `ios/LoudmouthCore` | Foundation-only Swift package: contract types, strict validators, identity keys and `JSONValue` (`Schema` folder); library records, `LibraryGraph` reads and mutations, card order and chapter grouping (`Library` folder); breakdown request and candidate helpers (`Breakdown` folder); stamp colours (OKLCH to sRGB) and the stamp lattice (`Artwork` folder). Tested with `swift test` ([iOS development](development.md#projects-and-tests)). |
+| `ios/LoudmouthCore` | Foundation-only Swift package: contract types, strict validators, identity keys and `JSONValue` (`Schema` folder); library records, `LibraryGraph` reads and mutations, card order and chapter grouping (`Library` folder); breakdown request and candidate helpers (`Breakdown` folder); stamp colours (OKLCH to sRGB) and the stamp tiling (diagonal tile and lattice fallback, `Artwork` folder). Tested with `swift test` ([iOS development](development.md#projects-and-tests)). |
 | `ios/Loudmouth/Persistence` | SwiftData records and the `LibraryStore` actor. |
 | `ios/Loudmouth/App` | `LibraryModel` (observable library state) and `PaneRouter` (pane state). |
 | `ios/Loudmouth/Services` | `APIClient`, `APIIdentity`, typed `PhrasebookAPI`, `Preferences`, `IllustrationTask`, `TTSService`. |

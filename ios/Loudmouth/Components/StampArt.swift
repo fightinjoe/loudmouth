@@ -66,7 +66,14 @@ struct StampTile: View {
             }
             for item in layout.tile(width: size.width, height: size.height, scale: layout.scale(tallest: PhrasebookStyle.stampHeight)) {
                 guard let image = resolved[item.stamp] else { continue }
-                context.draw(image, in: CGRect(x: item.x, y: item.y, width: item.width, height: item.height))
+                if item.rotation != 0 {
+                    var rotated = context
+                    rotated.translateBy(x: item.x + item.width / 2, y: item.y + item.height / 2)
+                    rotated.rotate(by: .degrees(item.rotation))
+                    rotated.draw(image, in: CGRect(x: -item.width / 2, y: -item.height / 2, width: item.width, height: item.height))
+                } else {
+                    context.draw(image, in: CGRect(x: item.x, y: item.y, width: item.width, height: item.height))
+                }
             }
         }
         .background(Theme.textbookPaper)

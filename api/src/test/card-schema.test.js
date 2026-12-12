@@ -374,6 +374,15 @@ test('image responses enforce a local PNG sprite, an in-bounds stamp layout and 
     {provider:'openrouter',model:'image-model',costUsd:null,durationMs:3},
   ]}};
   assert.equal(validatePhrasebookImageResponse(response).usage.costUsd,null);
+  const withTile = structuredClone(response);
+  withTile.artwork.layout.tile = {
+    kind: 'diagonal',
+    width: 120.5,
+    height: 112.25,
+    angle: 16,
+    placements: Array.from({length: 8}, (_, i) => ({stamp: i, x: 10 + i * 12, y: 12 + i * 10, rotation: -12.5})),
+  };
+  assert.equal(validatePhrasebookImageResponse(withTile).artwork.layout.tile.angle, 16);
   // Saved 16:9 watercolor covers stay valid.
   const cover = await require('sharp')({create:{width:16,height:9,channels:4,background:{r:200,g:100,b:80,alpha:0.5}}}).png().toBuffer();
   const image = {dataUrl:`data:image/png;base64,${cover.toString('base64')}`,mediaType:'image/png',width:16,height:9};
@@ -388,6 +397,21 @@ test('image responses enforce a local PNG sprite, an in-bounds stamp layout and 
     value => { value.artwork.layout.version = 2; },
     value => { value.artwork.layout.emblem = 8; },
     value => { value.artwork.layout.lattice.cellWidth = 0; },
+    value => { value.artwork.layout.tile = null; },
+    value => { value.artwork.layout.tile = { ...withTile.artwork.layout.tile, kind: 'hex' }; },
+    value => { value.artwork.layout.tile = { ...withTile.artwork.layout.tile, width: 0 }; },
+    value => { value.artwork.layout.tile = { ...withTile.artwork.layout.tile, angle: 181 }; },
+    value => { value.artwork.layout.tile = { ...withTile.artwork.layout.tile, placements: withTile.artwork.layout.tile.placements.slice(0, 7) }; },
+    value => {
+      const tile = structuredClone(withTile.artwork.layout.tile);
+      tile.placements[7].stamp = 0;
+      value.artwork.layout.tile = tile;
+    },
+    value => {
+      const tile = structuredClone(withTile.artwork.layout.tile);
+      tile.placements[0].x = tile.width + 1;
+      value.artwork.layout.tile = tile;
+    },
     value => { value.artwork.layout.stamps.pop(); },
     value => { value.artwork.layout.stamps[7].base.x = 190; },
     value => { value.artwork.layout.stamps[1].accent.y = 80; },

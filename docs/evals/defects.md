@@ -3,7 +3,7 @@ kind: guide
 status: current
 summary: "The defect collection in evals/fixtures/defects: real API responses with reviewed content defects, how to add one with scripts/defects.mjs and how tests and comparisons use it."
 sources: [scripts/defects.mjs, api/src/test/defect-collection.test.js, api/src/schema/index.ts]
-verified: 2026-12-10
+verified: 2026-12-11
 ---
 
 # Defect collection

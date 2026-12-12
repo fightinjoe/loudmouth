@@ -293,12 +293,39 @@ export type StampPlacement = {
   tint: { hue: number; lightness: number };
 };
 
+/** One stamp placement inside a diagonally repeating wallpaper tile, in sprite pixels. */
+export type StampTilePlacement = {
+  /** Index into `StampLayout.stamps` (0..7). */
+  stamp: number;
+  /** Centre x inside `[0, tile.width]`, in sprite pixels. */
+  x: number;
+  /** Centre y inside `[0, tile.height]`, in sprite pixels. */
+  y: number;
+  /** Clockwise degrees inside pattern space (counter-rotated by `-tile.angle`). */
+  rotation: number;
+};
+
+/** A 1× tessellated wallpaper tile: one copy per stamp, contour-equalized and repeated diagonally. */
+export type StampTile = {
+  kind: 'diagonal';
+  /** Repeat period width, in sprite pixels. */
+  width: number;
+  /** Repeat period height, in sprite pixels. */
+  height: number;
+  /** Clockwise diagonal repeat angle in degrees. */
+  angle: number;
+  /** One placement per stamp (no duplicates before repeating). */
+  placements: StampTilePlacement[];
+};
+
 export type StampLayout = {
   version: 1;
   /** Index of the stamp shown alone as the phrasebook's icon. */
   emblem: number;
   /** Staggered rows: odd rows shift half a cell; each stamp is centred in its cell. Sprite pixels. */
   lattice: { kind: 'staggered-rows'; cellWidth: number; cellHeight: number };
+  /** Optional 1× diagonal tessellation tile; older saved phrasebooks omit it and fall back to `lattice`. */
+  tile?: StampTile;
   stamps: StampPlacement[];
 };
 
@@ -1316,12 +1343,26 @@ function finiteInRange(value: unknown, prefix: string, limit: number): number {
   return value;
 }
 
+function positiveFinite(value: unknown, prefix: string, limit: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > limit) {
+    throw new Error(`${prefix} must be a positive finite number up to ${limit}`);
+  }
+  return value;
+}
+
+function finiteInBounds(value: unknown, prefix: string, maximum: number): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > maximum) {
+    throw new Error(`${prefix} must lie inside the tile`);
+  }
+  return value;
+}
+
 export function validateStampArtwork(value: unknown, prefix = 'artwork'): StampArtwork {
   const artwork = objectValue(value, prefix);
   assertExactFields(artwork, ['sprite', 'layout'], prefix);
   const sprite = boundedImage(artwork.sprite, `${prefix}.sprite`);
   const layout = objectValue(artwork.layout, `${prefix}.layout`);
-  assertExactFields(layout, ['version', 'emblem', 'lattice', 'stamps'], `${prefix}.layout`);
+  assertExactFields(layout, ['version', 'emblem', 'lattice', 'tile', 'stamps'], `${prefix}.layout`);
   if (layout.version !== 1) throw new Error(`${prefix}.layout.version must be 1`);
   const lattice = objectValue(layout.lattice, `${prefix}.layout.lattice`);
   assertExactFields(lattice, ['kind', 'cellWidth', 'cellHeight'], `${prefix}.layout.lattice`);
@@ -1329,6 +1370,31 @@ export function validateStampArtwork(value: unknown, prefix = 'artwork'): StampA
   if (!nonnegativeInteger(lattice.cellWidth, `${prefix}.layout.lattice.cellWidth`)
     || !nonnegativeInteger(lattice.cellHeight, `${prefix}.layout.lattice.cellHeight`)) {
     throw new Error(`${prefix}.layout.lattice cells must be positive`);
+  }
+  if (Object.hasOwn(layout, 'tile')) {
+    const tilePath = `${prefix}.layout.tile`;
+    const tile = objectValue(layout.tile, tilePath);
+    assertExactFields(tile, ['kind', 'width', 'height', 'angle', 'placements'], tilePath);
+    enumValue(tile.kind, ['diagonal'], `${tilePath}.kind`);
+    const tileWidth = positiveFinite(tile.width, `${tilePath}.width`, 16000);
+    const tileHeight = positiveFinite(tile.height, `${tilePath}.height`, 16000);
+    finiteInRange(tile.angle, `${tilePath}.angle`, 180);
+    if (!Array.isArray(tile.placements) || tile.placements.length !== STAMP_COUNT) {
+      throw new Error(`${tilePath}.placements must contain ${STAMP_COUNT} placements`);
+    }
+    const seen = new Set<number>();
+    tile.placements.forEach((entry, index) => {
+      const pPath = `${tilePath}.placements[${index}]`;
+      const placement = objectValue(entry, pPath);
+      assertExactFields(placement, ['stamp', 'x', 'y', 'rotation'], pPath);
+      const stampIndex = nonnegativeInteger(placement.stamp, `${pPath}.stamp`);
+      if (stampIndex >= STAMP_COUNT) throw new Error(`${pPath}.stamp must index a stamp`);
+      if (seen.has(stampIndex)) throw new Error(`${pPath}.stamp must not repeat`);
+      seen.add(stampIndex);
+      finiteInBounds(placement.x, `${pPath}.x`, tileWidth);
+      finiteInBounds(placement.y, `${pPath}.y`, tileHeight);
+      finiteInRange(placement.rotation, `${pPath}.rotation`, 180);
+    });
   }
   if (!Array.isArray(layout.stamps) || layout.stamps.length !== STAMP_COUNT) {
     throw new Error(`${prefix}.layout.stamps must contain ${STAMP_COUNT} stamps`);

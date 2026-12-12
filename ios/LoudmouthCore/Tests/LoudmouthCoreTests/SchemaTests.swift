@@ -218,6 +218,56 @@ struct SchemaBoundsTests {
     @Test func multipleUnknownFieldsReportTheSmallestKey() {
         #expect(rejection { _ = try validateSnapshot(.object(["lang": .string("es"), "zeta": .null, "alpha": .null])) } == "snapshot.alpha is not allowed")
     }
+
+    @Test func stampArtworkValidatesOptionalDiagonalTile() throws {
+        var artwork = testStampArtwork
+        artwork.layout.tile = StampDiagonalTile(
+            width: 24,
+            height: 20,
+            angle: 16,
+            placements: (0..<8).map { i in
+                StampTilePlacement(stamp: i, x: Double(i * 3), y: Double(i * 2), rotation: -12.5)
+            }
+        )
+        let encoded = try JSONValue(encoding: artwork)
+        let validated = try validateStampArtwork(encoded)
+        #expect(validated.layout.tile == artwork.layout.tile)
+
+        func mutateTile(_ mutator: (inout [String: JSONValue]) -> Void) -> JSONValue {
+            guard case var .object(root) = encoded,
+                  case var .object(layout) = root["layout"],
+                  case var .object(tile) = layout["tile"] else { preconditionFailure() }
+            mutator(&tile)
+            layout["tile"] = .object(tile)
+            root["layout"] = .object(layout)
+            return .object(root)
+        }
+
+        #expect(rejection { _ = try validateStampArtwork(mutateTile { $0["kind"] = .string("hex") }) }
+            == #"artwork.layout.tile.kind must be one of "diagonal""#)
+        #expect(rejection { _ = try validateStampArtwork(mutateTile { $0["width"] = .number(0) }) }
+            == "artwork.layout.tile.width must be a positive finite number up to 16000")
+        #expect(rejection { _ = try validateStampArtwork(mutateTile { $0["angle"] = .number(181) }) }
+            == "artwork.layout.tile.angle must be a finite number from -180 to 180")
+        #expect(rejection {
+            _ = try validateStampArtwork(mutateTile { tile in
+                if case var .array(placements) = tile["placements"], case var .object(last) = placements[7] {
+                    last["stamp"] = .number(0)
+                    placements[7] = .object(last)
+                    tile["placements"] = .array(placements)
+                }
+            })
+        } == "artwork.layout.tile.placements[7].stamp must not repeat")
+        #expect(rejection {
+            _ = try validateStampArtwork(mutateTile { tile in
+                if case var .array(placements) = tile["placements"], case var .object(first) = placements[0] {
+                    first["x"] = .number(25)
+                    placements[0] = .object(first)
+                    tile["placements"] = .array(placements)
+                }
+            })
+        } == "artwork.layout.tile.placements[0].x must lie inside the tile")
+    }
 }
 
 private func member(_ value: JSONValue, _ key: String) -> JSONValue? {

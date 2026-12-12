@@ -158,6 +158,7 @@ async function performPhrasebookImage(body, { signal, fetchImpl = fetch } = {}) 
             version: 1,
             emblem: 0,
             lattice: art.lattice,
+            tile: art.tile,
             stamps: art.stamps.map(({ width, height, rotation, base, accent, tint }) => ({ width, height, rotation, base, accent, tint })),
           },
         },

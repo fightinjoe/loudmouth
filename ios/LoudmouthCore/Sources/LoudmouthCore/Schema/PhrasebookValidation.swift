@@ -531,6 +531,20 @@ private func finiteInRange(_ value: JSONValue?, _ prefix: String, _ limit: Doubl
     return number
 }
 
+private func positiveFinite(_ value: JSONValue?, _ prefix: String, _ limit: Double, _ label: String) throws -> Double {
+    guard case let .number(number)? = value, number.isFinite, number > 0, number <= limit else {
+        throw SchemaError(path: prefix, message: "must be a positive finite number up to \(label)")
+    }
+    return number
+}
+
+private func finiteInBounds(_ value: JSONValue?, _ prefix: String, _ maximum: Double) throws -> Double {
+    guard case let .number(number)? = value, number.isFinite, number >= 0, number <= maximum else {
+        throw SchemaError(path: prefix, message: "must lie inside the tile")
+    }
+    return number
+}
+
 public func validateStampArtwork(_ v: JSONValue, path: String = "artwork") throws -> StampArtwork {
     try stampArtworkValue(v, path)
 }
@@ -541,7 +555,7 @@ func stampArtworkValue(_ value: JSONValue?, _ prefix: String) throws -> StampArt
     let sprite = try boundedImage(artwork["sprite"], "\(prefix).sprite")
     let layoutPath = "\(prefix).layout"
     let layout = try objectValue(artwork["layout"], layoutPath)
-    try assertExactFields(layout, ["version", "emblem", "lattice", "stamps"], layoutPath)
+    try assertExactFields(layout, ["version", "emblem", "lattice", "tile", "stamps"], layoutPath)
     guard case .number(1)? = layout["version"] else {
         throw SchemaError(path: "\(layoutPath).version", message: "must be 1")
     }
@@ -554,6 +568,37 @@ func stampArtworkValue(_ value: JSONValue?, _ prefix: String) throws -> StampArt
     let cellHeight = cellWidth == 0 ? 0 : try nonnegativeInteger(lattice["cellHeight"], "\(latticePath).cellHeight")
     if cellWidth == 0 || cellHeight == 0 {
         throw SchemaError(path: latticePath, message: "cells must be positive")
+    }
+    var tile: StampDiagonalTile?
+    if let tileValue = layout["tile"] {
+        let tilePath = "\(layoutPath).tile"
+        let tileObj = try objectValue(tileValue, tilePath)
+        try assertExactFields(tileObj, ["kind", "width", "height", "angle", "placements"], tilePath)
+        _ = try enumValue(tileObj["kind"], ["diagonal"], "\(tilePath).kind")
+        let tileWidth = try positiveFinite(tileObj["width"], "\(tilePath).width", 16000, "16000")
+        let tileHeight = try positiveFinite(tileObj["height"], "\(tilePath).height", 16000, "16000")
+        let tileAngle = try finiteInRange(tileObj["angle"], "\(tilePath).angle", 180, "180")
+        guard let placementValues = arrayValue(tileObj["placements"]), placementValues.count == stampCount else {
+            throw SchemaError(path: "\(tilePath).placements", message: "must contain \(stampCount) placements")
+        }
+        var seen = Set<Int>()
+        let placements = try placementValues.enumerated().map { index, entry in
+            let pPath = "\(tilePath).placements[\(index)]"
+            let placement = try objectValue(entry, pPath)
+            try assertExactFields(placement, ["stamp", "x", "y", "rotation"], pPath)
+            let stampIndex = try nonnegativeInteger(placement["stamp"], "\(pPath).stamp")
+            if stampIndex >= stampCount {
+                throw SchemaError(path: "\(pPath).stamp", message: "must index a stamp")
+            }
+            if !seen.insert(stampIndex).inserted {
+                throw SchemaError(path: "\(pPath).stamp", message: "must not repeat")
+            }
+            let px = try finiteInBounds(placement["x"], "\(pPath).x", tileWidth)
+            let py = try finiteInBounds(placement["y"], "\(pPath).y", tileHeight)
+            let prot = try finiteInRange(placement["rotation"], "\(pPath).rotation", 180, "180")
+            return StampTilePlacement(stamp: stampIndex, x: px, y: py, rotation: prot)
+        }
+        tile = StampDiagonalTile(width: tileWidth, height: tileHeight, angle: tileAngle, placements: placements)
     }
     guard let entries = arrayValue(layout["stamps"]), entries.count == stampCount else {
         throw SchemaError(path: "\(layoutPath).stamps", message: "must contain \(stampCount) stamps")
@@ -596,7 +641,7 @@ func stampArtworkValue(_ value: JSONValue?, _ prefix: String) throws -> StampArt
     }
     return StampArtwork(
         sprite: sprite,
-        layout: StampLayout(emblem: emblem, lattice: StampLattice(cellWidth: cellWidth, cellHeight: cellHeight), stamps: stamps)
+        layout: StampLayout(emblem: emblem, lattice: StampLattice(cellWidth: cellWidth, cellHeight: cellHeight), tile: tile, stamps: stamps)
     )
 }
 

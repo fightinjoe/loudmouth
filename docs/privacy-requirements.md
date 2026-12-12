@@ -3,7 +3,7 @@ kind: rules
 status: current
 summary: "US privacy requirements for HatchPhrase: federal law, state laws (health data, comprehensive privacy, wiretap, app store age laws), Apple and Google rules, which identifiers reach which parties, what applies now and the questions for counsel. Researched 2026-12-08; not legal advice."
 sources: [api/src/llms/openrouter.js, api/src/llms/genai.js, api/src/phrasebook-image/index.js, api/src/protection/ledger.js, web/app/src/js/api-identity.ts]
-verified: 2026-12-10
+verified: 2026-12-11
 ---
 
 # US privacy requirements

@@ -6,6 +6,7 @@
 
 const { createHash } = require('node:crypto');
 const sharp = require('sharp');
+const { packDiagonalTile } = require('./tile');
 
 const ROWS = 2;
 const COLUMNS = 4;
@@ -356,7 +357,8 @@ async function stampSprite(cuts, seed) {
     .png({ compressionLevel: 9 }).toBuffer();
   const stamps = placed.map(({ index, width, height, rotation, tint }, i) => ({
     index, width, height, rotation, base: sprite.slots[i].base, accent: sprite.slots[i].accent, tint }));
-  return { sprite: { width: sprite.width, height: sprite.height, png }, lattice: lattice(placed), stamps };
+  const tile = packDiagonalTile(placed, seed);
+  return { sprite: { width: sprite.width, height: sprite.height, png }, lattice: lattice(placed), tile, stamps };
 }
 
 module.exports = { sheetSeed, readSheet, cutSheet, stampSprite };

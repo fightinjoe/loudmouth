@@ -132,6 +132,16 @@ test('cuts the sheet into a sprite of eight stamps with a valid, seeded layout',
   const { sprite, layout } = result.artwork;
   assert.equal(layout.emblem, 0);
   assert.equal(layout.stamps.length, 8);
+  assert.equal(layout.tile.kind, 'diagonal');
+  assert.equal(layout.tile.angle, 16);
+  assert.ok(layout.tile.width > 0 && layout.tile.height > 0);
+  assert.deepEqual(layout.tile.placements.map(p => p.stamp), [0, 1, 2, 3, 4, 5, 6, 7]);
+  for (const placement of layout.tile.placements) {
+    assert.ok(placement.x >= 0 && placement.x <= layout.tile.width);
+    assert.ok(placement.y >= 0 && placement.y <= layout.tile.height);
+    const visualTilt = placement.rotation + layout.stamps[placement.stamp].rotation + layout.tile.angle;
+    assert.ok(Math.abs(visualTilt) <= 20.05, `visual tilt ${visualTilt} exceeds ±20°`);
+  }
   // Only the print with red ink has an accent mask; the stray speck is not a stamp.
   assert.deepEqual(layout.stamps.map(stamp => stamp.accent !== null), [false, true, false, false, false, false, false, false]);
   for (const stamp of layout.stamps) {
@@ -163,6 +173,7 @@ test('the same sheet always gets the same artwork; JPEG sheets are accepted', as
   assert.equal(jpeg.artwork.layout.stamps.length, 8);
   assert.deepEqual(jpeg.artwork.layout.stamps.map(stamp => stamp.accent !== null), [false, true, false, false, false, false, false, false]);
   assert.notDeepEqual(jpeg.artwork.layout.stamps.map(stamp => stamp.rotation), first.artwork.layout.stamps.map(stamp => stamp.rotation));
+  assert.notDeepEqual(jpeg.artwork.layout.tile.placements, first.artwork.layout.tile.placements);
 });
 
 test('missing or invalid provider cost stays unknown rather than becoming free', async () => {

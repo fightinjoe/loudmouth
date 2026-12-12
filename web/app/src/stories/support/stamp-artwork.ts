@@ -28,6 +28,22 @@ export const STAMP_ARTWORK: StampArtwork = {
     version: 1,
     emblem: 0,
     lattice: { kind: 'staggered-rows', cellWidth: 104, cellHeight: 121 },
+    tile: {
+      kind: 'diagonal',
+      width: 270.95,
+      height: 288.25,
+      angle: 16,
+      placements: [
+        { stamp: 0, x: 7.8, y: 143.58, rotation: -2.4 },
+        { stamp: 1, x: 27.02, y: 278.68, rotation: -30.86 },
+        { stamp: 2, x: 211.39, y: 30.36, rotation: -10.25 },
+        { stamp: 3, x: 78.82, y: 207.37, rotation: -41.17 },
+        { stamp: 4, x: 96.55, y: 93.94, rotation: -3.07 },
+        { stamp: 5, x: 176.78, y: 219.41, rotation: -35.22 },
+        { stamp: 6, x: 195.26, y: 119.32, rotation: -7.26 },
+        { stamp: 7, x: 127.69, y: 5.56, rotation: -27.93 },
+      ],
+    },
     stamps: [
       { width: 41, height: 119, rotation: 0.3, base: { x: 3, y: 3 }, accent: null, tint: { hue: -8.6, lightness: 0.007 } },
       { width: 83, height: 126, rotation: 1.3, base: { x: 46, y: 3 }, accent: { x: 46, y: 131 }, tint: { hue: 1.6, lightness: -0.017 } },

@@ -377,4 +377,20 @@ import Testing
         // Row 1, column 1 holds stamp 4 and is shifted.
         #expect(items.contains { $0.stamp == 4 && $0.x == 250 && $0.y == 175 })
     }
+
+    @Test func diagonalTileRepeatsEachStampWithCombinedRotation() {
+        var layout = testStampArtwork.layout
+        layout.tile = StampDiagonalTile(
+            width: 12,
+            height: 12,
+            angle: 16,
+            placements: (0..<8).map { i in
+                StampTilePlacement(stamp: i, x: Double((i % 4) * 3 + 1), y: Double((i / 4) * 6 + 3), rotation: -12)
+            }
+        )
+        let items = layout.tile(width: 300, height: 300, scale: layout.scale(tallest: 88))
+        #expect(!items.isEmpty)
+        #expect(items.allSatisfy { abs($0.rotation - 4) < 1e-9 })
+        #expect(Set(items.map(\.stamp)).count == 8)
+    }
 }

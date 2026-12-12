@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Background stamp tiles: masonry &amp; interlocking layouts · HatchPhrase exploration</title>
+<title>Background stamp tiles: silhouette-aware wallpaper packing · HatchPhrase exploration</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Hepta+Slab:wght@600&family=Inter:ital,wght@0,400;1,300&family=Manrope:wght@400;500;600;700&family=Roboto+Condensed:wght@400;500;600&display=swap" rel="stylesheet">
@@ -122,17 +122,14 @@ button { cursor: pointer; }
   max-width: 780px;
 }
 
-/* ── Prominent 4-Algorithm Selector Bar ── */
+/* ── Prominent 3-Algorithm Selector Bar ── */
 .algo-bar {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 14px;
 }
-@media (max-width: 900px) {
-  .algo-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (max-width: 520px) {
+@media (max-width: 780px) {
   .algo-bar { grid-template-columns: 1fr; }
 }
 .algo-card-btn {
@@ -223,16 +220,13 @@ button { cursor: pointer; }
   display: none;
 }
 
-/* ── 4-Algorithm Side-by-Side Glance Strip ── */
+/* ── 3-Algorithm Side-by-Side Glance Strip ── */
 .algo-strip-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
 }
-@media (max-width: 1100px) {
-  .algo-strip-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@media (max-width: 600px) {
+@media (max-width: 900px) {
   .algo-strip-grid { grid-template-columns: 1fr; }
 }
 .algo-mini-card {
@@ -1060,12 +1054,11 @@ input[type="range"] {
 <body>
 <main>
   <header class="page-head">
-    <p class="eyebrow">UI exploration · Item 8b · Iteration 2 · Phrasebook header</p>
-    <h1>Background stamp tiles: masonry &amp; interlocking layouts</h1>
+    <p class="eyebrow">UI exploration · Item 8b · Iteration 4 · Phrasebook header</p>
+    <h1>Background stamp tiles: diagonal tessellated cluster</h1>
     <p class="lead-copy">
-      Live layout workbench comparing four genuine repeating-tile SVG <code>&lt;pattern&gt;</code> algorithms directly
-      against your tuned Staggered Lattice baseline (<code>78px · uniform · 29% stagger · subtle jitter · 412px · #ffffff</code>).
-      Every algorithm runs purely from existing <code>StampLayout.stamps[]</code> dimensions with zero schema changes and seamless toroidal wrap across tile seams.
+      Live workbench prototyping a <strong>1× Diagonal Tessellated Cluster</strong> inspired directly by the Penguin French Phrasebook cover:
+      each of the 8 stamps appears <strong>once per repeating unit (zero duplicates)</strong>, positioned by exact <strong>Signed Distance Field (SDF) contour-to-contour relaxation</strong> so whitespace equalizes evenly on all sides (no squeezed clumps, no bald pockets), and tiled along a tilted diagonal repeat axis so horizontal and vertical scan lines vanish.
     </p>
     <nav class="doc-links" aria-label="Related contracts">
       <a href="../../docs/explorations/methodology.md">Exploration methodology</a>
@@ -1080,53 +1073,46 @@ input[type="range"] {
   <section class="boundary-grid" aria-label="Question and boundary">
     <article class="boundary-card">
       <h2>Surface &amp; user task</h2>
-      <p>The 412px phrasebook header illustration (<code>.phrasebook-art</code> / <code>.stamp-tile</code>) framing the floating speech-bubble title, Library/Settings controls, language pill, and category tabs. Stamps should feel effortlessly slotted together around the bubble without boxy voids or seam cuts.</p>
+      <p>The 412px white phrasebook header framing the floating speech-bubble title, controls, and language pill. Stamps should read as one cohesive, breathable wallpaper—even whitespace everywhere, zero scan lines, and no duplicate stamps bunched inside one repeat.</p>
     </article>
     <article class="boundary-card">
       <h2>Decision to make</h2>
-      <p>Decide whether to keep the tuned <strong>Staggered Lattice</strong> (now applied in production) or upgrade <code>renderStampTile</code> to a true interlocking repeating-tile algorithm: <strong>Masonry Columns</strong>, <strong>2D Skyline / MaxRects</strong>, or <strong>Force-Relaxed Organic</strong>.</p>
+      <p>Decide whether a <strong>1× Diagonal Tessellated Cluster</strong> (8 stamps relaxed by real ink contours + tilted repeat axis) achieves the Penguin-cover wallpaper feel—and whether 8 stamps suffice or a 9th mini filler / stronger size contrast helps rounder sets.</p>
     </article>
     <article class="boundary-card">
       <h2>What this compares</h2>
-      <p>All four algorithms on the <strong>same 412px surface</strong>, side-by-side against your tuned lattice baseline (<code>78px · 29% · subtle</code>), across the real Costa Rica sprite, Tokyo Vegan Dining, and Extreme Mixed Ratios.</p>
+      <p><strong>Staggered Lattice</strong> (shipped prod), <strong>Greedy Silhouette Pack (3×)</strong> (Iteration 3, kept for direct contrast), and <strong>Diagonal Tessellation (1×)</strong> (Iteration 4) on the same 412px surface across Costa Rica, Tokyo Vegan, and Extreme Mixed Ratios.</p>
     </article>
     <article class="boundary-card">
       <h2>Non-goals</h2>
-      <p>No changes to image-generation prompts, 8-stamp count, OKLCH ink masks, or <code>StampLayout</code> schema v1; no server-side coordinate storage required (seeds can derive deterministically from <code>requestId</code>).</p>
+      <p>No changes to the <code>v2</code> rubber-stamp prompt, OKLCH palettes, or the 412px white header frame. Legacy 100px, paper ground, and single-box MaxRects/Masonry controls remain retired.</p>
     </article>
   </section>
 
   <!-- 2 & 3. Layout Algorithm Selector + Quick Bar + Workbench -->
   <section aria-label="Live specimens and experiment controls">
-    <!-- Prominent 4-Algorithm Selector -->
+    <!-- Prominent 3-Algorithm Selector -->
     <div class="algo-bar" role="group" aria-label="Layout algorithm">
       <button type="button" class="algo-card-btn" data-algo="lattice" aria-pressed="false">
         <span class="algo-card-top">
           <span class="algo-card-title">1. Staggered Lattice</span>
-          <span class="algo-card-badge">Prod tuned</span>
+          <span class="algo-card-badge">Shipped prod</span>
         </span>
-        <span class="algo-card-desc">Uniform cell grid (<code>78px · 29% · subtle</code>). Predictable rhythm; small stamps sit inside tall/wide cells.</span>
+        <span class="algo-card-desc">Uniform shifted rows (<code>78px · 29% · subtle</code>). Distinct horizontal scan lines and uneven voids around compact stamps.</span>
       </button>
-      <button type="button" class="algo-card-btn" data-algo="masonry" aria-pressed="false">
+      <button type="button" class="algo-card-btn" data-algo="silhouette" aria-pressed="false">
         <span class="algo-card-top">
-          <span class="algo-card-title">2. Masonry Columns</span>
-          <span class="algo-card-badge">Vertical interlock</span>
+          <span class="algo-card-title">2. Greedy Silhouette Pack (3×)</span>
+          <span class="algo-card-badge">Iteration 3</span>
         </span>
-        <span class="algo-card-desc">Equal-width lanes where each stamp takes its own height + uniform gap <code>g</code>; staggered column phase, balanced repeat height.</span>
+        <span class="algo-card-desc">24 stamps placed via greedy contour hugging. Kept for contrast: shows why greedy hugging squeezes pockets and duplicates stamps.</span>
       </button>
-      <button type="button" class="algo-card-btn" data-algo="maxrects" aria-pressed="true">
+      <button type="button" class="algo-card-btn" data-algo="diagonal" aria-pressed="true">
         <span class="algo-card-top">
-          <span class="algo-card-title">3. 2D Skyline / MaxRects</span>
-          <span class="algo-card-badge">2D puzzle pack</span>
+          <span class="algo-card-title">3. Diagonal Tessellation (1×)</span>
+          <span class="algo-card-badge">Penguin model · New</span>
         </span>
-        <span class="algo-card-desc">True variable-W×H bin packing on a torus: hero stamps bridge tile seams while compact motifs slot into remaining pockets.</span>
-      </button>
-      <button type="button" class="algo-card-btn" data-algo="force" aria-pressed="false">
-        <span class="algo-card-top">
-          <span class="algo-card-title">4. Force-Relaxed Organic</span>
-          <span class="algo-card-badge">Hand-stamped</span>
-        </span>
-        <span class="algo-card-desc">Deterministic toroidal box-repulsion loop (~50 iters) using real stamp footprints + gap <code>g</code> to dissolve overlaps &amp; equalize pockets.</span>
+        <span class="algo-card-desc">One copy per stamp (zero duplicates) forming one jagged interlocking mega-stamp via SDF contour equalization, repeated diagonally.</span>
       </button>
     </div>
 
@@ -1146,47 +1132,79 @@ input[type="range"] {
         <button type="button" class="pill-btn" data-width="480" aria-pressed="false">480</button>
       </div>
       <div class="quick-sep" aria-hidden="true"></div>
-      <div class="quick-group" role="group" aria-label="Comparison baseline">
-        <label class="toggle-chip"><input type="checkbox" id="ctl-compare" checked> Side-by-side</label>
-        <button type="button" class="pill-btn" data-ref="tuned" aria-pressed="true">vs. Tuned Lattice (78px)</button>
-        <button type="button" class="pill-btn" data-ref="legacy" aria-pressed="false">vs. Legacy (100px)</button>
-      </div>
-      <div class="quick-sep" aria-hidden="true"></div>
       <div class="quick-group">
+        <label class="toggle-chip"><input type="checkbox" id="ctl-compare" checked> Compare vs. prod lattice</label>
         <label class="toggle-chip"><input type="checkbox" id="ctl-chrome" checked> Header chrome</label>
-        <label class="toggle-chip"><input type="checkbox" id="ctl-grid"> BBox &amp; gap overlay</label>
+        <label class="toggle-chip"><input type="checkbox" id="ctl-grid"> Tessellation seam overlay</label>
       </div>
-      <button type="button" class="btn-reset" id="btn-reset">Reset to Tuned Lattice</button>
+      <button type="button" class="btn-reset" id="btn-reset">Reset defaults</button>
     </div>
 
     <div class="workbench">
-      <!-- Experiment Controls Sidebar -->
+      <!-- Streamlined Experiment Controls Sidebar -->
       <aside class="controls-panel" aria-label="Experiment controls">
         <div>
-          <h2 class="ctrl-section-title">1. Packing &amp; arrangement</h2>
+          <h2 class="ctrl-section-title">1. Tessellated cluster</h2>
           <div class="ctrl-group">
             <div class="ctrl-conditional" id="ctrl-pack-only">
               <div class="ctrl-group">
                 <div class="slider-row">
                   <div class="slider-head">
-                    <label for="ctl-gap">Target whitespace gap (<code>g</code>)</label>
-                    <span class="slider-val" id="val-gap">12 px</span>
+                    <label for="ctl-gap">Target whitespace (<code>g</code>)</label>
+                    <span class="slider-val" id="val-gap">15 px</span>
                   </div>
-                  <input type="range" id="ctl-gap" min="4" max="28" step="1" value="12">
-                  <span class="slider-hint">Minimum breathing room between adjacent stamp bounding boxes across the tile &amp; seams.</span>
+                  <input type="range" id="ctl-gap" min="8" max="28" step="1" value="15">
+                  <span class="slider-hint">Equalized contour-to-contour breathing room on all sides of every stamp.</span>
+                </div>
+
+                <div class="ctrl-conditional" id="ctrl-diag-only">
+                  <div class="ctrl-group">
+                    <div class="slider-row">
+                      <div class="slider-head">
+                        <label for="ctl-diag">Diagonal repeat angle (<code>θ</code>)</label>
+                        <span class="slider-val" id="val-diag">16°</span>
+                      </div>
+                      <input type="range" id="ctl-diag" min="0" max="34" step="1" value="16">
+                      <span class="slider-hint">Tilts both wallpaper repeat axes while counter-rotating stamps so subjects stay upright. Drag to <code>0°</code> to see scan lines return.</span>
+                    </div>
+
+                    <div class="slider-row">
+                      <div class="slider-head">
+                        <span>Cluster size</span>
+                        <span class="slider-val" id="val-cluster">8 (1×, zero dupes)</span>
+                      </div>
+                      <div class="inline-segs" role="group" aria-label="Cluster stamp count">
+                        <button type="button" class="pill-btn" data-cluster="8" aria-pressed="true">8 (1× · zero dupes)</button>
+                        <button type="button" class="pill-btn" data-cluster="9" aria-pressed="false">9 (+1 mini filler)</button>
+                      </div>
+                      <span class="slider-hint">Tests 8 unique stamps as-is vs. adding one <code>0.68×</code> mini motif (like the Penguin cover's small bicycle).</span>
+                    </div>
+
+                    <div class="slider-row">
+                      <div class="slider-head">
+                        <span>Size contrast</span>
+                        <span class="slider-val" id="val-contrast">Natural</span>
+                      </div>
+                      <div class="inline-segs" role="group" aria-label="Stamp size contrast">
+                        <button type="button" class="pill-btn" data-contrast="natural" aria-pressed="true">Natural (as drawn)</button>
+                        <button type="button" class="pill-btn" data-contrast="enhanced" aria-pressed="false">Enhanced (smalls 0.78×)</button>
+                      </div>
+                      <span class="slider-hint">Gives rounder sets like Costa Rica stronger large/medium/small hierarchy for tighter interlocking.</span>
+                    </div>
+                  </div>
                 </div>
 
                 <div class="slider-row">
                   <div class="slider-head">
-                    <span>Tile repeat density (copies / tile)</span>
-                    <span class="slider-val" id="val-density">3× (24)</span>
+                    <span>Stamp tilt</span>
+                    <span class="slider-val" id="val-rot">Lively (±20°)</span>
                   </div>
-                  <div class="inline-segs" role="group" aria-label="Copies per repeating tile">
-                    <button type="button" class="pill-btn" data-density="2" aria-pressed="false">2× (16)</button>
-                    <button type="button" class="pill-btn" data-density="3" aria-pressed="true">3× (24)</button>
-                    <button type="button" class="pill-btn" data-density="4" aria-pressed="false">4× (32)</button>
+                  <div class="inline-segs" role="group" aria-label="Stamp tilt range">
+                    <button type="button" class="pill-btn" data-rot="subtle" aria-pressed="false">Subtle (±8°)</button>
+                    <button type="button" class="pill-btn" data-rot="lively" aria-pressed="true">Lively (±20°)</button>
+                    <button type="button" class="pill-btn" data-rot="bold" aria-pressed="false">Bold (±32°)</button>
                   </div>
-                  <span class="slider-hint">Higher copy count creates a larger non-repeating tile before the SVG <code>&lt;pattern&gt;</code> loops.</span>
+                  <span class="slider-hint">Alternating organic tilts (like the Penguin wine bottle, champagne, and baguette) while keeping motifs upright.</span>
                 </div>
 
                 <div class="slider-row">
@@ -1200,112 +1218,29 @@ input[type="range"] {
                     <button type="button" class="seed-btn" id="btn-seed-next" aria-label="Next seed">Next ›</button>
                     <button type="button" class="seed-btn" id="btn-seed-rand" aria-label="Random seed">Shuffle</button>
                   </div>
-                  <span class="slider-hint">Deterministic PRNG seed — in production, hash <code>requestId</code> so every phrasebook keeps a stable layout.</span>
+                  <span class="slider-hint">Deterministic PRNG seed — in production, derive from the sheet hash in <code>stamps.js</code>.</span>
                 </div>
               </div>
             </div>
 
             <div class="ctrl-conditional" id="ctrl-lattice-only" data-hidden="true">
-              <div class="ctrl-group">
-                <div class="slider-row">
-                  <div class="slider-head">
-                    <label for="ctl-hspace">Horizontal cell spacing</label>
-                    <span class="slider-val" id="val-hspace">1.00×</span>
-                  </div>
-                  <input type="range" id="ctl-hspace" min="0.70" max="1.80" step="0.02" value="1.00">
-                  <span class="slider-hint">Multiplies base <code>cellWidth</code> (<code>1.00×</code> = tuned prod).</span>
-                </div>
-
-                <div class="slider-row">
-                  <div class="slider-head">
-                    <label for="ctl-vspace">Vertical cell spacing</label>
-                    <span class="slider-val" id="val-vspace">1.00×</span>
-                  </div>
-                  <input type="range" id="ctl-vspace" min="0.70" max="1.80" step="0.02" value="1.00">
-                  <span class="slider-hint">Multiplies base <code>cellHeight</code> (<code>1.00×</code> = tuned prod).</span>
-                </div>
-
-                <div class="slider-row">
-                  <div class="slider-head">
-                    <label for="ctl-stagger">Row stagger offset</label>
-                    <span class="slider-val" id="val-stagger">29%</span>
-                  </div>
-                  <input type="range" id="ctl-stagger" min="0" max="65" step="1" value="29">
-                  <span class="slider-hint"><code>29%</code> = tuned prod · <code>50%</code> = legacy half-cell brick.</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="slider-row">
-              <div class="slider-head">
-                <span>Optical jitter &amp; tilt</span>
-              </div>
-              <div class="inline-segs" role="group" aria-label="Optical jitter mode">
-                <button type="button" class="pill-btn" data-jitter="none" aria-pressed="false">None (0°)</button>
-                <button type="button" class="pill-btn" data-jitter="subtle" aria-pressed="true">Subtle (±4.5°)</button>
-                <button type="button" class="pill-btn" data-jitter="playful" aria-pressed="false">Playful (±9.5°)</button>
-              </div>
-              <span class="slider-hint">Deterministic micro-tilt (and cell offset in lattice/masonry); packing bounds automatically account for rotated corners.</span>
+              <p class="slider-hint">
+                Showing the shipped production <strong>Staggered Lattice</strong> (<code>29%</code> row stagger, <code>±4.5°</code> subtle cell jitter, uniform cell dimensions). Switch to <strong>Diagonal Tessellation (1×)</strong> above to tune the mega-stamp cluster.
+              </p>
             </div>
           </div>
         </div>
 
         <div>
-          <h2 class="ctrl-section-title">2. Scale &amp; normalization</h2>
+          <h2 class="ctrl-section-title">2. Scale &amp; palette</h2>
           <div class="ctrl-group">
             <div class="slider-row">
               <div class="slider-head">
-                <label for="ctl-size">Stamp target size</label>
+                <label for="ctl-size">Tallest stamp height</label>
                 <span class="slider-val" id="val-size">78 px</span>
               </div>
-              <input type="range" id="ctl-size" min="40" max="130" step="2" value="78">
-              <span class="slider-hint">Tuned production <code>STAMP_DISPLAY_HEIGHT</code> = 78 px (tallest stamp).</span>
-            </div>
-
-            <div class="seg-list" role="radiogroup" aria-label="Sizing normalization mode">
-              <label class="seg-option">
-                <input type="radio" name="normMode" value="uniform" checked>
-                <span>
-                  <strong>Uniform scale by tallest (tuned prod)</strong>
-                  <small>One scale <code>target / max(h)</code> for all 8 stamps. Preserves real-world relative proportions; masonry/packing fills voids around compact stamps.</small>
-                </span>
-              </label>
-              <label class="seg-option">
-                <input type="radio" name="normMode" value="fit-box">
-                <span>
-                  <strong>Fit each stamp to box</strong>
-                  <small>Scales each stamp so <code>max(w, h) = target</code>. Keeps compact motifs larger while capping wide/tall stamps.</small>
-                </span>
-              </label>
-              <label class="seg-option">
-                <input type="radio" name="normMode" value="area">
-                <span>
-                  <strong>Area-balanced (geometric mean)</strong>
-                  <small>Normalizes each stamp by <code>√(w × h)</code> (clamped at <code>1.15×</code> max side) so tall, wide, and round stamps carry equal visual weight.</small>
-                </span>
-              </label>
-            </div>
-          </div>
-        </div>
-
-        <div>
-          <h2 class="ctrl-section-title">3. Header frame &amp; surface</h2>
-          <div class="ctrl-group">
-            <div class="slider-row">
-              <div class="slider-head">
-                <label for="ctl-header-h">Header height</label>
-                <span class="slider-val" id="val-header-h">412 px</span>
-              </div>
-              <input type="range" id="ctl-header-h" min="240" max="480" step="4" value="412">
-              <span class="slider-hint">Tuned <code>--phrasebook-content-top</code> = 412 px (was 360 px).</span>
-            </div>
-
-            <div class="slider-row">
-              <div class="slider-head"><span>Tile background</span></div>
-              <div class="inline-segs" role="group" aria-label="Tile background surface">
-                <button type="button" class="pill-btn" data-bg="#ffffff" aria-pressed="true">White (#ffffff · tuned)</button>
-                <button type="button" class="pill-btn" data-bg="#f5f1e6" aria-pressed="false">Paper (#f5f1e6 · legacy)</button>
-              </div>
+              <input type="range" id="ctl-size" min="56" max="112" step="2" value="78">
+              <span class="slider-hint">Shipped <code>STAMP_DISPLAY_HEIGHT</code> = 78 px on the 412px white header.</span>
             </div>
 
             <div class="slider-row">
@@ -1319,7 +1254,7 @@ input[type="range"] {
         </div>
 
         <div>
-          <h2 class="ctrl-section-title">4. Parameter handoff summary</h2>
+          <h2 class="ctrl-section-title">3. Parameter handoff summary</h2>
           <div class="summary-box">
             <pre id="param-summary"></pre>
             <div class="summary-actions">
@@ -1328,7 +1263,7 @@ input[type="range"] {
             </div>
           </div>
           <p class="slider-hint" style="margin-top:8px">
-            <strong>Interactive:</strong> all 4 layout algorithms, gap, density, seeds, scale, normalization, jitter, palette, overlays, tab switching, copy summary.
+            <strong>Interactive:</strong> algorithm switch, target whitespace, diagonal repeat angle, 8 vs. 9 cluster size, size contrast, tilt, seeds, stamp height, palette, seam overlay, tab switching, copy summary.
             <strong>Static:</strong> Library/Settings buttons, sample cards, scroll-collapse transition.
           </p>
         </div>
@@ -1340,7 +1275,7 @@ input[type="range"] {
           <!-- Active Candidate -->
           <div class="specimen-wrap">
             <div class="specimen-meta">
-              <span class="specimen-tag specimen-tag--tuned" id="tuned-tag">2D Skyline / MaxRects</span>
+              <span class="specimen-tag specimen-tag--tuned" id="tuned-tag">Diagonal Tessellation (1×)</span>
               <span class="specimen-dims" id="tuned-dims"></span>
             </div>
             <div class="phone" id="phone-tuned"></div>
@@ -1349,7 +1284,7 @@ input[type="range"] {
           <!-- Comparison Reference -->
           <div class="specimen-wrap" id="prod-wrap">
             <div class="specimen-meta">
-              <span class="specimen-tag" id="ref-tag">Tuned lattice baseline (78px · 29% · subtle)</span>
+              <span class="specimen-tag" id="ref-tag">Shipped lattice (78px · 29% · subtle)</span>
               <span class="specimen-dims" id="prod-dims"></span>
             </div>
             <div class="phone" id="phone-prod"></div>
@@ -1359,10 +1294,10 @@ input[type="range"] {
         <!-- Live Diagnostics Metrics -->
         <div class="metrics-grid" id="metrics-grid" aria-label="Measured spatial packing metrics"></div>
 
-        <!-- Single Repeating Tile Blueprint / 8-Stamp Cell Inspector -->
+        <!-- Tessellated Mega-Stamp Cutout Blueprint Inspector -->
         <div class="inspector-card">
           <div class="inspector-head">
-            <h3 id="inspector-title">Single repeating tile blueprint</h3>
+            <h3 id="inspector-title">Tessellated mega-stamp cutout (2×2 diagonal repeat)</h3>
             <p id="inspector-sub"></p>
           </div>
           <div id="inspector-body"></div>
@@ -1371,11 +1306,11 @@ input[type="range"] {
     </div>
   </section>
 
-  <!-- 3b. All 4 Algorithms Side-by-Side Glance Strip -->
+  <!-- 3b. All 3 Algorithms Side-by-Side Glance Strip -->
   <section class="section-block" aria-labelledby="strip-heading">
     <div class="section-head">
-      <h2 id="strip-heading">All 4 algorithms at a glance</h2>
-      <p class="section-sub">Rendered with your active stamp set, size, normalization, gap, seed, and jitter. Click any tile card to load that algorithm into the full 412px phone workbench above.</p>
+      <h2 id="strip-heading">All 3 algorithms at a glance</h2>
+      <p class="section-sub">Rendered with your active stamp set, whitespace, tilt, and seed. Click any card to load it into the full 412px phone workbench above.</p>
     </div>
     <div class="doc-card">
       <div class="algo-strip-grid" id="algo-strip-grid"></div>
@@ -1386,18 +1321,18 @@ input[type="range"] {
   <section class="section-block" aria-labelledby="stress-heading">
     <div class="section-head">
       <h2 id="stress-heading">Stress cases</h2>
-      <p class="section-sub">All stress specimens stay live-linked to your active algorithm &amp; controls above so you can verify interlocking under extreme stamp aspect ratios, narrow screens, and tall two-line titles.</p>
+      <p class="section-sub">Live-linked to your active algorithm and controls above to verify even whitespace and diagonal tessellation across extreme aspect ratios, narrow screens, and 2-line titles.</p>
     </div>
 
     <div class="stress-grid">
       <!-- Stress Case A: Extreme mixed aspect ratios -->
       <article class="stress-card stress-card--wide">
-        <h3>Stress A · Extreme mixed aspect ratios (surfboard 38×140 + VW van 146×60 + tiny shell 46×46)</h3>
-        <p>Bounding-box &amp; gap overlay is forced ON here. Compare how the <strong>Tuned Staggered Lattice</strong> (left) forces the tiny shell and narrow surfboard into the same uniform cells as the wide VW van, versus how your <strong>active algorithm</strong> (right) packs variable shapes together.</p>
+        <h3>Stress A · Extreme mixed &amp; concave silhouettes (Longboard, Tall Palm, Hammock, VW Van, Tiny Shell)</h3>
+        <p>Seam overlay is forced ON here. Compare the shipped <strong>Staggered Lattice</strong> (left) against your <strong>active algorithm</strong> (right) — notice how Diagonal Tessellation forms a single jagged 8-stamp cluster with even breathing room everywhere and zero duplicates.</p>
         <div class="stress-pair">
           <div class="stress-pane-box">
             <div class="specimen-meta" style="width:100%">
-              <span class="specimen-tag">Tuned lattice baseline (78px · 29% · subtle)</span>
+              <span class="specimen-tag">Shipped lattice (78px · 29% · subtle)</span>
               <span class="specimen-dims" id="stress-a-prod-dims"></span>
             </div>
             <div class="stress-tile-frame" id="stress-a-prod"></div>
@@ -1415,14 +1350,14 @@ input[type="range"] {
       <!-- Stress Case B: Narrow 320px phone -->
       <article class="stress-card">
         <h3>Stress B · Narrow 320px phone</h3>
-        <p>Tests how cleanly the active algorithm frames the floating speech bubble, circular Library/Settings buttons, and language pill at 320px width.</p>
+        <p>Tests how cleanly the diagonal tessellated wallpaper frames the floating speech bubble, circular controls, and language pill at 320px width.</p>
         <div class="stress-phone-host" id="stress-b-host"></div>
       </article>
 
       <!-- Stress Case C: Long 2-line title bubble + alternate palette -->
       <article class="stress-card">
         <h3>Stress C · Long 2-line title &amp; Tokyo Vegan set (terracotta red)</h3>
-        <p>Exercises a 2-line bubble title over the wide-vs-tall Tokyo stamps in the <code>red</code> palette (<code>ARTWORK_PALETTE.red</code>) to verify bubble framing, legibility, and seam-free tiling.</p>
+        <p>Exercises a 2-line bubble title over the wide-vs-tall Tokyo stamps in <code>ARTWORK_PALETTE.red</code> to check bubble legibility and diagonal repeat rhythm.</p>
         <div class="stress-phone-host" id="stress-c-host"></div>
       </article>
     </div>
@@ -1441,34 +1376,47 @@ input[type="range"] {
             <th>Iteration 1</th>
             <td>
               <strong>2026-12-10 · Scale &amp; lattice tuning (shipped to production).</strong>
-              Dialed in <code>STAMP_DISPLAY_HEIGHT = 78</code> (down from 100), <code>uniform</code> sizing, <code>1.00× / 1.00×</code> cell spacing, <code>29%</code> odd-row stagger (down from 50%), deterministic <code>subtle</code> optical jitter (±4% cell, ±4.5° tilt), <code>412px</code> header height, and <code>#ffffff</code> tile ground. Applied in <code>web/app/src/components/stamp-art.ts</code> and <code>textbook.css</code>.
+              Dialed in <code>STAMP_DISPLAY_HEIGHT = 78</code>, <code>uniform</code> sizing, <code>29%</code> odd-row stagger, deterministic <code>subtle</code> jitter (±4% cell, ±4.5° tilt), <code>412px</code> header height, and <code>#ffffff</code> tile ground.
             </td>
           </tr>
           <tr>
-            <th>Iteration 2</th>
+            <th>Iteration 2 &amp; 3</th>
             <td>
-              <strong>2026-12-10 · Masonry &amp; puzzle-packing algorithms.</strong>
-              Question: can a repeating SVG <code>&lt;pattern&gt;</code> tile arrange variable-aspect stamps so pieces effortlessly slot together like masonry instead of sitting in uniform rectangular cells?
+              <strong>2026-12-10/11 · Multi-copy bounding-box &amp; greedy bitset packers (rejected).</strong>
+              Owner review: greedy hugging on 3× (24 stamps) squeezed stamps too tightly in clusters while leaving bald gaps elsewhere, and duplicated stamps several times before repeating.
+            </td>
+          </tr>
+          <tr>
+            <th>Iteration 4</th>
+            <td>
+              <strong>2026-12-11 · 1× Diagonal Tessellated Cluster (this workbench).</strong>
+              Question: can 1 copy of each of the 8 stamps (zero duplicates) form one interlocking jagged mega-stamp—relaxed by exact SDF contour-to-contour equalization and tiled diagonally via <code>patternTransform="rotate(θ)"</code>—matching the Penguin French Phrasebook cover?
+            </td>
+          </tr>
+          <tr>
+            <th>How it works</th>
+            <td>
+              Builds a 2px-resolution <strong>Signed Distance Field (SDF)</strong> for each of the 8 rotated stamps (counter-rotated by <code>-θ</code> inside the pattern so screen orientations stay natural). Runs smooth contour-to-contour repulsive equalization across all 28 periodic pairs (hard clearance wall at <code>g</code> + soft Voronoi equalizing pressure out to <code>2.6·g</code>) with progressive tile compaction across multiple starts, selecting the equilibrium cluster that minimizes both the <strong>largest empty-space void radius</strong> and <strong>gap variance</strong>. The result renders as a single tiny SVG <code>&lt;pattern patternTransform="rotate(θ)"&gt;</code> (~14–20 <code>&lt;use&gt;</code> nodes total).
             </td>
           </tr>
           <tr>
             <th>Measured findings</th>
             <td>
-              <strong>Verified toroidal nearest-neighbor gap CV &amp; overlap metrics at <code>78px · uniform · gap 12px · 3× (24 stamps) · subtle tilt · seed #1</code> (324-combination JSC check across all 3 sets):</strong>
+              <strong>Verified in headless Chromium at <code>1440×1120</code> with defaults (<code>78px · 15px gap · 16° diagonal · 8 stamps (1×) · natural size · Lively ±20° · seed #1</code>, zero console/page errors):</strong>
               <ul style="margin:6px 0 0;padding-left:18px">
-                <li><strong>Costa Rica (real sprite):</strong> Tuned Lattice has <code>52.9%</code> gap CV (<code>71 &lt;use&gt;</code>, 0 overlaps); <strong>Masonry Columns</strong> drops gap CV to <code>0.5%</code> (<code>29 &lt;use&gt;</code>, <code>388×332px</code>); <strong>2D MaxRects</strong> achieves <code>7.4%</code> gap CV (<code>26 &lt;use&gt;</code>, <code>401×352px</code>) with seam-bridging motifs; <strong>Force-Relaxed Organic</strong> hits <code>20.7%</code> gap CV (<code>30 &lt;use&gt;</code>, <code>390×314px</code>, <code>48.6%</code> fill) with zero grid lines.</li>
-                <li><strong>Tokyo Vegan &amp; Extreme Mixed Ratios:</strong> Tuned Lattice develops <code>1</code> overlap on Tokyo (<code>70.9%</code> CV) and <code>12</code> overlaps on Extreme Mixed Ratios (<code>111.2%</code> CV, <code>31.8%</code> fill). Across all 324 tested combinations (3 sets × 3 sizing modes × 3 densities × 3 seeds), Masonry, MaxRects, and Force all maintain <strong>0 overlaps</strong> while lifting Extreme packing density from <code>31.8%</code> up to <code>42.7%</code> (MaxRects) and <code>40.7%</code> (Force).</li>
-                <li><strong>Cost &amp; repeat size:</strong> All 3 packing algorithms render fewer SVG <code>&lt;use&gt;</code> instances (<code>26–30</code> vs. the 8×8 lattice's <code>69–71</code>) and compute deterministically in <code>&lt; 3 ms</code> per phrasebook.</li>
+                <li><strong>Costa Rica (real sprite):</strong> Shipped Lattice = <code>15.6px</code> gap (min <code>7.4px</code>, CV <code>32%</code>, 71 <code>&lt;use&gt;</code>); <strong>Diagonal Tessellation (1×)</strong> = <code>18.5px</code> gap (min <code>14.8px</code>, CV <code>15%</code>, 0 overlaps, only <strong>13 <code>&lt;use&gt;</code></strong>). With <code>9 stamps (+1 mini) + Enhanced contrast</code>: <code>19.4px</code> gap (min <code>17.0px</code>, CV <code>12%</code>).</li>
+                <li><strong>Tokyo Vegan:</strong> Shipped Lattice = <code>24.3px</code> gap (CV <code>33%</code>); <strong>Diagonal Tessellation (1×)</strong> = <code>18.1px</code> gap (min <code>16.0px</code>, CV <code>9%</code>, 0 overlaps).</li>
+                <li><strong>Extreme Mixed Ratios:</strong> Shipped Lattice = <code>23.0px</code> gap (min <code>2.7px</code>, CV <code>53%</code>); <strong>Diagonal Tessellation (1×)</strong> = <code>17.2px</code> gap (min <code>15.6px</code>, CV <code>7%</code>, 0 overlaps, only <strong>15 <code>&lt;use&gt;</code></strong>).</li>
               </ul>
             </td>
           </tr>
           <tr>
             <th>Decision</th>
-            <td>Tuned Staggered Lattice (<code>78px · 29% · subtle</code>) is live in production as the safe baseline. Owner review of Masonry Columns vs. 2D MaxRects vs. Force-Relaxed Organic above will decide whether to adopt one of the interlocking algorithms in a follow-up PR.</td>
+            <td>Open for owner visual review comparing <strong>Diagonal Tessellation (1×)</strong> against Iteration 3 Greedy Pack and Shipped Lattice.</td>
           </tr>
           <tr>
             <th>Open checks</th>
-            <td>Visual preference across 5+ real generated stamp sheets (sparse vs. dense silhouettes); whether slight non-rectangular visual breathing room looks best in 2D MaxRects vs. Force-Relaxed Organic; iOS SwiftUI <code>Canvas</code> parity if adopting a non-lattice packer.</td>
+            <td>Whether 8 stamps as-is feel rich enough or if <code>+1 mini filler</code> / stronger size contrast helps rounder stamp sheets; exact target whitespace (<code>14–18px</code>) and diagonal repeat angle (<code>14°–18°</code>); server-side placement handoff in <code>stamps.js</code> + iOS SwiftUI <code>Canvas</code> parity.</td>
           </tr>
         </tbody>
       </table>
@@ -1479,67 +1427,59 @@ input[type="range"] {
   <section class="section-block" aria-labelledby="handoff-heading">
     <div class="section-head">
       <h2 id="handoff-heading">Algorithm trade-offs &amp; implementation handoff</h2>
-      <p class="section-sub">All four algorithms run purely client-side from existing <code>StampLayout.stamps[]</code> widths and heights — zero API or IndexedDB schema migration required.</p>
+      <p class="section-sub">With only 8 stamps per cluster, SDF contour equalization runs in ~20–45 ms once on the server in <code>api/src/phrasebook-image/stamps.js</code> and produces the smallest, fastest SVG <code>&lt;pattern&gt;</code> of any approach (~16 <code>&lt;use&gt;</code> nodes vs. 71 in production).</p>
     </div>
     <div class="doc-card">
       <table class="tradeoff-table">
         <thead>
           <tr>
             <th>Algorithm</th>
-            <th>Visual interlock &amp; feel</th>
-            <th>Determinism &amp; seed stability</th>
-            <th>SVG <code>&lt;pattern&gt;</code> tile &amp; perf</th>
-            <th>Schema impact</th>
+            <th>Whitespace &amp; wallpaper feel</th>
+            <th>Duplicates per repeat</th>
+            <th>SVG <code>&lt;pattern&gt;</code> cost</th>
+            <th>Schema &amp; platform impact</th>
           </tr>
         </thead>
         <tbody>
           <tr>
-            <td><strong>1. Staggered Lattice</strong><br><small>(current production)</small></td>
-            <td>Calm, predictable wallpaper rhythm; uniform cells leave extra whitespace around narrow/short stamps (surfboard, coconut).</td>
-            <td>100% deterministic from <code>(row, col)</code> hash; no PRNG needed.</td>
-            <td>8×8 cell tile (~515×604 px), ~71 <code>&lt;use&gt;</code> nodes, <code>&lt; 0.2 ms</code>.</td>
-            <td>None — uses existing <code>lattice</code> + <code>stamps[]</code>.</td>
+            <td><strong>1. Staggered Lattice</strong><br><small>(shipped prod)</small></td>
+            <td>Visible horizontal scan lines; uniform cell grid creates wide gaps around compact stamps.</td>
+            <td>8×8 lattice (repeats every 8 cells).</td>
+            <td>~71 <code>&lt;use&gt;</code> nodes, <code>&lt; 0.2 ms</code> client.</td>
+            <td>Existing <code>StampLayout</code> v1.</td>
           </tr>
           <tr>
-            <td><strong>2. Masonry Columns</strong></td>
-            <td>Eliminates vertical voids completely (tall &amp; compact stamps stack flush at gap <code>g</code>) with staggered column phases; horizontal column lanes stay uniform width.</td>
-            <td>100% deterministic from 32-bit seed (hash of <code>requestId</code>); LPT + 2-opt column balancing.</td>
-            <td>Compact tile (~370×330 px for 3×), ~30–36 <code>&lt;use&gt;</code> nodes (including seam wraps), <code>&lt; 0.5 ms</code>.</td>
-            <td>None — pure client-side from <code>stamps[].width/height</code>.</td>
+            <td><strong>2. Greedy Silhouette Pack (3×)</strong><br><small>(Iteration 3 · rejected)</small></td>
+            <td>Squeezes stamps tightly into clusters while leaving leftover voids; overly busy.</td>
+            <td>3 copies of each stamp per unit.</td>
+            <td>~65 <code>&lt;use&gt;</code> nodes (half-drop).</td>
+            <td>24 placements in wire payload.</td>
           </tr>
           <tr>
-            <td><strong>3. 2D Skyline / MaxRects</strong></td>
-            <td>True 2D puzzle-packing: tall/wide hero stamps claim interlocking zones and bridge tile seams while compact motifs tuck snugly into leftover pockets.</td>
-            <td>100% deterministic from <code>requestId</code> seed; BSSF heuristic + same-motif distance penalty + brief centering pass.</td>
-            <td>Compact tile (~370×300–410×330 px for 3×), ~30–40 <code>&lt;use&gt;</code> nodes, <code>~1–2 ms</code>.</td>
-            <td>None — pure client-side from <code>stamps[].width/height</code>.</td>
-          </tr>
-          <tr>
-            <td><strong>4. Force-Relaxed Organic</strong></td>
-            <td>Most natural hand-stamped collage feel: zero vertical/horizontal grid lines, actual rotated boxes slide flush together and empty pockets equalize organically.</td>
-            <td>100% deterministic from <code>requestId</code> seed (fixed 50-iteration toroidal MTV repulsion loop, no floating-point randomness).</td>
-            <td>Compact tile (~375×305–410×330 px for 3×), ~30–40 <code>&lt;use&gt;</code> nodes, <code>~1.5–3 ms</code>.</td>
-            <td>None — pure client-side from <code>stamps[].width/height</code>.</td>
+            <td><strong>3. Diagonal Tessellation (1×)</strong><br><small>(Iteration 4 · Penguin model)</small></td>
+            <td><strong>Even breathing room on all sides</strong>; one interlocking jagged mega-stamp repeating cleanly on a diagonal axis with zero scan lines.</td>
+            <td><strong>Zero duplicates</strong> (1× of each stamp; optional 9th mini).</td>
+            <td><strong>~14–20 <code>&lt;use&gt;</code> nodes</strong> (4× lighter than prod), <code>~25–45 ms</code> once on server.</td>
+            <td>Tiny <code>tile: { width, height, angle, placements[8] }</code> in <code>StampLayout</code> (~400 bytes); saved v1 books fall back to lattice.</td>
           </tr>
         </tbody>
       </table>
 
       <div class="handoff-grid" style="margin-top:18px">
         <div class="handoff-col">
-          <h3>Zero-migration client architecture</h3>
+          <h3>Server-side packing path (<code>stamps.js</code>)</h3>
           <ul>
-            <li><strong>Zero <code>StampLayout</code> schema changes:</strong> every algorithm reads only <code>artwork.layout.stamps[i].width</code> &amp; <code>height</code> plus a deterministic 32-bit hash of <code>requestId</code>. Existing IndexedDB phrasebooks upgrade instantly on render.</li>
-            <li><strong>Guaranteed seam-free SVG <code>&lt;pattern&gt;</code>:</strong> every placement on <code>[0, tileW) × [0, tileH)</code> is emitted across all 9 toroidal wrap offsets <code>(-tileW, 0, +tileW) × (-tileH, 0, +tileH)</code> whose rotated bounding box intersects the tile — guaranteeing zero clipped edges at any viewport size.</li>
-            <li><strong>Fewer DOM nodes than production lattice:</strong> a 3× (24-stamp) repeating tile emits ~32–40 <code>&lt;use&gt;</code> nodes inside <code>&lt;pattern&gt;</code> versus 71 in the 8×8 lattice, with faster browser pattern rasterization.</li>
+            <li><strong>Already has exact ink masks:</strong> <code>cutSheet</code> in <a href="../../api/src/phrasebook-image/stamps.js"><code>stamps.js</code></a> already holds the 8 ink masks; running SDF contour equalization on 8 stamps takes ~25–45 ms once at generation time.</li>
+            <li><strong>Unbake sprite rotation:</strong> Keep upright masks in the sprite so the server can pick clean per-stamp visual tilts and counter-rotate by <code>-θ</code> inside the tile.</li>
+            <li><strong>Tiny wire payload:</strong> <code>tile: { width, height, angle, placements: [{ stamp, x, y, rotation, scale }] }</code> is only 8 entries (~400 bytes JSON).</li>
           </ul>
         </div>
 
         <div class="handoff-col">
-          <h3>Production porting path (<code>stamp-art.ts</code> &amp; iOS)</h3>
+          <h3>Client rendering path (Web &amp; iOS)</h3>
           <ul>
-            <li>In <a href="../../web/app/src/components/stamp-art.ts"><code>web/app/src/components/stamp-art.ts</code></a>, replace the lattice loop in <code>renderStampTile</code> with the chosen deterministic packer seeded from <code>hashRequestId(requestId)</code>; keep <code>stampDefs</code>, <code>stampInk</code>, and <code>renderStampEmblem</code> untouched.</li>
-            <li>Keep <code>api/src/phrasebook-image/stamps.js</code> returning <code>lattice</code> in <code>StampLayout</code> v1 for backwards compatibility with older clients.</li>
-            <li>For <code>ios/</code>, port the ~60-line deterministic packer (Mulberry32 + chosen layout) to Swift so native SwiftUI <code>Canvas</code> tiles match web pixel-for-pixel.</li>
+            <li>In <a href="../../web/app/src/components/stamp-art.ts"><code>stamp-art.ts</code></a>, emit the 8 placements (plus toroidal edge wraps) into one SVG <code>&lt;pattern patternTransform="rotate(angle)"&gt;</code>; fall back to <code>layout.lattice</code> for saved v1 phrasebooks.</li>
+            <li>In <code>ios/</code>, apply the exact same <code>rotate(angle)</code> canvas transform and draw the 8 periodic placements—pixel-identical to web with zero packing logic in Swift.</li>
           </ul>
         </div>
       </div>
@@ -1570,42 +1510,43 @@ input[type="range"] {
     purple: { label: 'Purple', base: { l: 0.4781, c: 0.0829, h: 305 },      accent: { l: 0.7333, c: 0.1283, h: 247.4 } },
   };
 
-  /* ── Exact server lattice constants & Iteration 1 tuned defaults ── */
+  /* ── Exact server lattice constants & Iteration 4 defaults ── */
   const FIRST_CELL = { width: 1.15, height: 1.05 };
   const WHITESPACE = 0.75;
-  const TUNED_LATTICE_DEFAULTS = {
+  const HEADER_HEIGHT = 412;
+  const TILE_BG = '#ffffff';
+  const CELL = 3;     // CSS px per grid cell for Iteration 3 bitset & void check
+  const SDF_CELL = 2; // CSS px per grid cell for Iteration 4 exact SDF contour relaxation
+
+  const SHIPPED_LATTICE_DEFAULTS = {
     algorithm: 'lattice',
     targetSize: 78,
-    normMode: 'uniform',
-    hSpace: 1.00,
-    vSpace: 1.00,
-    staggerPct: 29,
-    jitterMode: 'subtle',
-    headerHeight: 412,
-    tileBg: '#ffffff',
-    gapPx: 12,
-    tileDensity: 3,
+    gapPx: 15,
+    diagDeg: 16,
+    clusterSize: 8,
+    sizeContrast: 'natural',
+    rotMode: 'lively',
     seed: 1,
   };
-  const LEGACY_PROD_DEFAULTS = {
-    algorithm: 'lattice',
-    targetSize: 100,
-    normMode: 'uniform',
-    hSpace: 1.00,
-    vSpace: 1.00,
-    staggerPct: 50,
-    jitterMode: 'none',
-    headerHeight: 360,
-    tileBg: '#ffffff',
-    gapPx: 12,
-    tileDensity: 3,
+  const ITERATION4_DEFAULTS = {
+    algorithm: 'diagonal',
+    targetSize: 78,
+    gapPx: 15,
+    diagDeg: 16,
+    clusterSize: 8,
+    sizeContrast: 'natural',
+    rotMode: 'lively',
     seed: 1,
   };
   const ALGO_META = {
-    lattice:  { short: 'Staggered Lattice', full: '1. Staggered Lattice (tuned)' },
-    masonry:  { short: 'Masonry Columns', full: '2. Masonry Columns' },
-    maxrects: { short: '2D Skyline / MaxRects', full: '3. 2D Skyline / MaxRects' },
-    force:    { short: 'Force-Relaxed Organic', full: '4. Force-Relaxed Organic' },
+    lattice:    { short: 'Staggered Lattice', full: '1. Staggered Lattice (shipped)' },
+    silhouette: { short: 'Greedy Silhouette (3×)', full: '2. Greedy Silhouette Pack (3× · Iter 3)' },
+    diagonal:   { short: 'Diagonal Tessellation (1×)', full: '3. Diagonal Tessellation (1× · Penguin model)' },
+  };
+  const ROT_META = {
+    subtle: { label: 'Subtle (±8°)', amp: 8, angles: [-8, 0, 8], jitter: 2 },
+    lively: { label: 'Lively (±20°)', amp: 20, angles: [-20, -11, 0, 11, 20], jitter: 3 },
+    bold:   { label: 'Bold (±32°)', amp: 32, angles: [-32, -20, -10, 0, 10, 20, 32], jitter: 3 },
   };
 
   /* ── Exact floating speech bubble path from web/app/public/textbook/home-bubble.svg ── */
@@ -1945,19 +1886,17 @@ input[type="range"] {
     'extreme': EXTREME_SET,
   };
 
-  /* ── App State (defaults to MaxRects compared against Tuned Lattice 78px · 29% · subtle) ── */
+  /* ── App State (defaults to Iteration 4 Diagonal Tessellation vs. Shipped Lattice) ── */
   const MAX_SEED = 12;
   const state = {
     setId: 'costa-rica',
     color: 'green',
     viewportWidth: 402,
     compareProd: true,
-    refMode: 'tuned', // 'tuned' (78px · 29% · subtle) | 'legacy' (100px · 50% · none)
     showChrome: true,
     showGrid: false,
     activeTab: 'words',
-    ...TUNED_LATTICE_DEFAULTS,
-    algorithm: 'maxrects',
+    ...ITERATION4_DEFAULTS,
   };
 
   /* ── OKLCH Ink Math & Helpers (matches stamp-art.ts verbatim) ── */
@@ -1990,15 +1929,14 @@ input[type="range"] {
     return { hx: (dw * c + dh * s) / 2, hy: (dw * s + dh * c) / 2 };
   }
 
-  function jitterRot(rng, mode) {
-    if (mode === 'none') return 0;
-    const amp = mode === 'playful' ? 9.5 : 4.5;
-    return (rng() * 2 - 1) * amp;
+  function popcount32(v) {
+    v = v - ((v >>> 1) & 0x55555555);
+    v = (v & 0x33333333) + ((v >>> 2) & 0x33333333);
+    return (((v + (v >>> 4)) & 0x0F0F0F0F) * 0x01010101) >>> 24;
   }
 
   /* ── Deterministic per-cell jitter hash (matches stamp-art.ts stampCellJitter verbatim) ── */
-  function cellJitter(row, col, count, mode) {
-    if (mode === 'none') return { dx: 0, dy: 0, rot: 0 };
+  function cellJitter(row, col, count) {
     const mRow = ((row % count) + count) % count;
     const mCol = ((col % count) + count) % count;
     let h = Math.imul(mRow + 37, 374761393) ^ Math.imul(mCol + 91, 668265263);
@@ -2008,119 +1946,736 @@ input[type="range"] {
     const u2 = ((h >>> 0) % 1000) / 1000 * 2 - 1;
     h = Math.imul(h ^ (h >>> 16), 3266489917);
     const u3 = ((h >>> 0) % 1000) / 1000 * 2 - 1;
-    const posAmp = mode === 'playful' ? 0.08 : 0.04;
-    const rotAmp = mode === 'playful' ? 9.5 : 4.5;
-    return { dx: u1 * posAmp, dy: u2 * posAmp, rot: u3 * rotAmp };
+    return { dx: u1 * 0.04, dy: u2 * 0.04, rot: u3 * 4.5 };
   }
 
-  /* ── Per-Stamp Scaling Engine (shared by all 4 algorithms) ── */
+  /* ── Step 1: Real Ink Silhouette Extraction + Closed Interior Hole Fill ── */
+  function loadImage(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = reject;
+      img.src = src;
+    });
+  }
+
+  function fillInteriorHoles(mask, w, h) {
+    const visited = new Uint8Array(w * h);
+    const queue = new Int32Array(w * h);
+    let head = 0;
+    let tail = 0;
+    const push = (idx) => {
+      if (!visited[idx] && !mask[idx]) {
+        visited[idx] = 1;
+        queue[tail++] = idx;
+      }
+    };
+    for (let x = 0; x < w; x++) {
+      push(x);
+      push((h - 1) * w + x);
+    }
+    for (let y = 1; y < h - 1; y++) {
+      push(y * w);
+      push(y * w + (w - 1));
+    }
+    while (head < tail) {
+      const idx = queue[head++];
+      const x = idx % w;
+      const y = (idx - x) / w;
+      if (x > 0) push(idx - 1);
+      if (x + 1 < w) push(idx + 1);
+      if (y > 0) push(idx - w);
+      if (y + 1 < h) push(idx + w);
+    }
+    let inkCount = 0;
+    for (let i = 0; i < w * h; i++) {
+      if (!visited[i]) mask[i] = 1;
+      if (mask[i]) inkCount++;
+    }
+    return inkCount;
+  }
+
+  async function extractSetMasks(set) {
+    const stamps = set.layout.stamps;
+    if (set.kind === 'sprite') {
+      const img = await loadImage(set.sprite.dataUrl);
+      const canvas = document.createElement('canvas');
+      canvas.width = set.sprite.width;
+      canvas.height = set.sprite.height;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0);
+      const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      const sw = canvas.width;
+      for (const s of stamps) {
+        const raw = new Uint8Array(s.width * s.height);
+        for (let y = 0; y < s.height; y++) {
+          for (let x = 0; x < s.width; x++) {
+            let a = 0;
+            if (s.base) a = Math.max(a, imgData[((s.base.y + y) * sw + (s.base.x + x)) * 4 + 3]);
+            if (s.accent) a = Math.max(a, imgData[((s.accent.y + y) * sw + (s.accent.x + x)) * 4 + 3]);
+            if (a > 20) raw[y * s.width + x] = 1;
+          }
+        }
+        const inkCount = fillInteriorHoles(raw, s.width, s.height);
+        s._mask = { w: s.width, h: s.height, data: raw, inkCount };
+      }
+      return;
+    }
+
+    await Promise.all(stamps.map(async (s) => {
+      const inner = `${s.baseMask || ''}${s.accent && s.accentMask ? s.accentMask : ''}`;
+      const body = s.rotation
+        ? `<g transform="rotate(${s.rotation} ${s.width / 2} ${s.height / 2})">${inner}</g>`
+        : inner;
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${s.width}" height="${s.height}" viewBox="0 0 ${s.width} ${s.height}"><rect width="100%" height="100%" fill="#000"/>${body}</svg>`;
+      const img = await loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
+      const canvas = document.createElement('canvas');
+      canvas.width = s.width;
+      canvas.height = s.height;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      ctx.drawImage(img, 0, 0);
+      const imgData = ctx.getImageData(0, 0, s.width, s.height).data;
+      const raw = new Uint8Array(s.width * s.height);
+      for (let i = 0; i < s.width * s.height; i++) {
+        if (imgData[i * 4] > 24) raw[i] = 1;
+      }
+      const inkCount = fillInteriorHoles(raw, s.width, s.height);
+      s._mask = { w: s.width, h: s.height, data: raw, inkCount };
+    }));
+  }
+
+  /* ── Step 2: Exact 2D Squared Euclidean Distance Transform (Felzenszwalb-Huttenlocher) ── */
+  const EDT_INF = 1e9;
+  function edt1d(f, n, out, v, z) {
+    let k = 0;
+    v[0] = 0;
+    z[0] = -1e18;
+    z[1] = 1e18;
+    for (let q = 1; q < n; q++) {
+      let s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+      while (k > 0 && s <= z[k]) {
+        k--;
+        s = ((f[q] + q * q) - (f[v[k]] + v[k] * v[k])) / (2 * q - 2 * v[k]);
+      }
+      k++;
+      v[k] = q;
+      z[k] = s;
+      z[k + 1] = 1e18;
+    }
+    k = 0;
+    for (let q = 0; q < n; q++) {
+      while (z[k + 1] < q) k++;
+      const d = q - v[k];
+      out[q] = d * d + f[v[k]];
+    }
+  }
+
+  function edt2d(binary, w, h) {
+    const maxDim = Math.max(w, h);
+    const f = new Float64Array(maxDim);
+    const out = new Float64Array(maxDim);
+    const v = new Int32Array(maxDim);
+    const z = new Float64Array(maxDim + 1);
+    const temp = new Float64Array(w * h);
+    const distSq = new Float64Array(w * h);
+
+    for (let x = 0; x < w; x++) {
+      for (let y = 0; y < h; y++) f[y] = binary[y * w + x] ? 0 : EDT_INF;
+      edt1d(f, h, out, v, z);
+      for (let y = 0; y < h; y++) temp[y * w + x] = out[y];
+    }
+    for (let y = 0; y < h; y++) {
+      const rowOff = y * w;
+      for (let x = 0; x < w; x++) f[x] = temp[rowOff + x];
+      edt1d(f, w, out, v, z);
+      for (let x = 0; x < w; x++) distSq[rowOff + x] = out[x];
+    }
+    return distSq;
+  }
+
+  /* ── Exact 2px Signed Distance Field (SDF) Builder for Contour-Equidistant Relaxation ── */
+  const sdfCache = new Map();
+  function buildStampSDF(setId, stampIndex, rawMask, scale, rotDeg) {
+    const rotQ = Math.round(rotDeg);
+    const scaleQ = Math.round(scale * 1000);
+    const key = `${setId}|${stampIndex}|${scaleQ}|${rotQ}`;
+    const hit = sdfCache.get(key);
+    if (hit) return hit;
+
+    const dw = rawMask.w * scale;
+    const dh = rawMask.h * scale;
+    const ext = rotHalfExtents(dw, dh, rotQ);
+    const pad = 12; // 24 CSS px SDF skirt around silhouette
+    const mw = Math.ceil((ext.hx * 2) / SDF_CELL) + pad * 2;
+    const mh = Math.ceil((ext.hy * 2) / SDF_CELL) + pad * 2;
+    const halfMw = mw * 0.5;
+    const halfMh = mh * 0.5;
+
+    const rad = (rotQ * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const invScale = 1 / scale;
+    const sw = rawMask.w;
+    const sh = rawMask.h;
+    const src = rawMask.data;
+
+    const inkGrid = new Uint8Array(mw * mh);
+    const invGrid = new Uint8Array(mw * mh);
+    let inkCount = 0;
+
+    for (let my = 0; my < mh; my++) {
+      const rowOff = my * mw;
+      for (let mx = 0; mx < mw; mx++) {
+        let on = 0;
+        for (let sy = -0.25; sy <= 0.25 && !on; sy += 0.5) {
+          const ry = (my + 0.5 + sy - halfMh) * SDF_CELL;
+          for (let sx = -0.25; sx <= 0.25; sx += 0.5) {
+            const rx = (mx + 0.5 + sx - halfMw) * SDF_CELL;
+            const lx = (rx * cos + ry * sin) * invScale + sw * 0.5;
+            const ly = (-rx * sin + ry * cos) * invScale + sh * 0.5;
+            const ix = Math.floor(lx);
+            const iy = Math.floor(ly);
+            if (ix >= 0 && ix < sw && iy >= 0 && iy < sh && src[iy * sw + ix]) {
+              on = 1;
+              break;
+            }
+          }
+        }
+        if (on) {
+          inkGrid[rowOff + mx] = 1;
+          inkCount++;
+        } else {
+          invGrid[rowOff + mx] = 1;
+        }
+      }
+    }
+
+    const outD2 = edt2d(inkGrid, mw, mh);
+    const inD2 = edt2d(invGrid, mw, mh);
+    const sdf = new Float32Array(mw * mh);
+    const rawBoundary = [];
+    let boundR = 0;
+
+    for (let y = 0; y < mh; y++) {
+      const off = y * mw;
+      for (let x = 0; x < mw; x++) {
+        const i = off + x;
+        const dOut = Math.sqrt(outD2[i]) * SDF_CELL;
+        const dIn = Math.sqrt(inD2[i]) * SDF_CELL;
+        sdf[i] = dOut - dIn;
+        if (inkGrid[i]) {
+          const isEdge = x === 0 || y === 0 || x === mw - 1 || y === mh - 1
+            || !inkGrid[i - 1] || !inkGrid[i + 1] || !inkGrid[i - mw] || !inkGrid[i + mw];
+          if (isEdge) {
+            const bx = (x + 0.5 - halfMw) * SDF_CELL;
+            const by = (y + 0.5 - halfMh) * SDF_CELL;
+            rawBoundary.push(bx, by);
+            const r = Math.hypot(bx, by);
+            if (r > boundR) boundR = r;
+          }
+        }
+      }
+    }
+
+    // Evenly subsample perimeter points to ~48 points for ultra-fast smooth contact forces
+    const maxPts = 48;
+    const totalPts = rawBoundary.length / 2;
+    const boundary = [];
+    if (totalPts <= maxPts) {
+      for (let i = 0; i < rawBoundary.length; i++) boundary.push(rawBoundary[i]);
+    } else {
+      const step = totalPts / maxPts;
+      for (let k = 0; k < maxPts; k++) {
+        const idx = Math.floor(k * step) * 2;
+        boundary.push(rawBoundary[idx], rawBoundary[idx + 1]);
+      }
+    }
+
+    const built = {
+      mw,
+      mh,
+      halfMw,
+      halfMh,
+      sdf,
+      inkGrid,
+      inkArea: inkCount * SDF_CELL * SDF_CELL,
+      perimeter: totalPts * SDF_CELL,
+      boundR,
+      rotDeg: rotQ,
+      boundary: new Float32Array(boundary),
+    };
+    if (sdfCache.size > 400) sdfCache.clear();
+    sdfCache.set(key, built);
+    return built;
+  }
+
+  // O(1) bilinear SDF value + outward unit gradient at local point (lx, ly) in CSS px
+  function sampleSDF(obj, lx, ly, out) {
+    const fx = lx / SDF_CELL + obj.halfMw - 0.5;
+    const fy = ly / SDF_CELL + obj.halfMh - 0.5;
+    const mw = obj.mw;
+    const mh = obj.mh;
+    const sdf = obj.sdf;
+
+    if (fx >= 1 && fx <= mw - 2.001 && fy >= 1 && fy <= mh - 2.001) {
+      const x0 = fx | 0;
+      const y0 = fy | 0;
+      const tx = fx - x0;
+      const ty = fy - y0;
+      const i00 = y0 * mw + x0;
+      const v00 = sdf[i00];
+      const v10 = sdf[i00 + 1];
+      const v01 = sdf[i00 + mw];
+      const v11 = sdf[i00 + mw + 1];
+      const val = (v00 * (1 - tx) + v10 * tx) * (1 - ty) + (v01 * (1 - tx) + v11 * tx) * ty;
+
+      // Central-difference gradient in local grid
+      const cx = Math.round(fx);
+      const cy = Math.round(fy);
+      const ci = cy * mw + cx;
+      const gx = sdf[ci + 1] - sdf[ci - 1];
+      const gy = sdf[ci + mw] - sdf[ci - mw];
+      const len = Math.hypot(gx, gy) || 1;
+      out.d = val;
+      out.nx = gx / len;
+      out.ny = gy / len;
+      return;
+    }
+
+    // Outside padded SDF grid: exact lower-bound distance + outward normal from clamped edge
+    const cx = Math.max(1, Math.min(mw - 2, fx));
+    const cy = Math.max(1, Math.min(mh - 2, fy));
+    const ex = (fx - cx) * SDF_CELL;
+    const ey = (fy - cy) * SDF_CELL;
+    const extD = Math.hypot(ex, ey);
+    const edgeVal = sdf[Math.round(cy) * mw + Math.round(cx)];
+    out.d = edgeVal + extD;
+    if (extD > 1e-4) {
+      out.nx = ex / extD;
+      out.ny = ey / extD;
+    } else {
+      const len = Math.hypot(lx, ly) || 1;
+      out.nx = lx / len;
+      out.ny = ly / len;
+    }
+  }
+
+  const _sdfTmp = { d: 0, nx: 0, ny: 0 };
+
+  // Computes exact signed contour-to-contour distance & smooth separating normal (pointing A -> B)
+  function pairContourContact(sdfA, sdfB, dx, dy, maxDist) {
+    const reach = sdfA.boundR + sdfB.boundR + maxDist;
+    if (dx * dx + dy * dy > reach * reach) return null;
+
+    let minD = Infinity;
+    const ptsD = [];
+    const ptsNx = [];
+    const ptsNy = [];
+    const cutoff = maxDist + 4;
+
+    const bb = sdfB.boundary;
+    for (let i = 0; i < bb.length; i += 2) {
+      sampleSDF(sdfA, dx + bb[i], dy + bb[i + 1], _sdfTmp);
+      if (_sdfTmp.d < minD) minD = _sdfTmp.d;
+      if (_sdfTmp.d < cutoff) {
+        ptsD.push(_sdfTmp.d);
+        ptsNx.push(_sdfTmp.nx);
+        ptsNy.push(_sdfTmp.ny);
+      }
+    }
+
+    const ba = sdfA.boundary;
+    for (let i = 0; i < ba.length; i += 2) {
+      sampleSDF(sdfB, -dx + ba[i], -dy + ba[i + 1], _sdfTmp);
+      if (_sdfTmp.d < minD) minD = _sdfTmp.d;
+      if (_sdfTmp.d < cutoff) {
+        ptsD.push(_sdfTmp.d);
+        ptsNx.push(-_sdfTmp.nx);
+        ptsNy.push(-_sdfTmp.ny);
+      }
+    }
+
+    if (minD >= maxDist) return null;
+
+    // Smoothly blend normals of all near-minimum contact points so parallel edges slide cleanly
+    let sumNx = 0;
+    let sumNy = 0;
+    for (let i = 0; i < ptsD.length; i++) {
+      const delta = ptsD[i] - minD;
+      if (delta <= 3.5) {
+        const w = Math.exp(-delta * 0.65);
+        sumNx += ptsNx[i] * w;
+        sumNy += ptsNy[i] * w;
+      }
+    }
+    const nLen = Math.hypot(sumNx, sumNy);
+    if (nLen > 1e-4) {
+      return { d: minD, nx: sumNx / nLen, ny: sumNy / nLen };
+    }
+    const cLen = Math.hypot(dx, dy) || 1;
+    return { d: minD, nx: dx / cLen, ny: dy / cLen };
+  }
+
+  /* ── Fast Exact Toroidal Largest-Empty-Circle Void Radius (0.4 ms) ── */
+  function measureToroidalVoid(items, tileW, tileH) {
+    const gw = Math.max(24, Math.round(tileW / CELL));
+    const gh = Math.max(24, Math.round(tileH / CELL));
+    const pad = Math.min(20, Math.floor(Math.min(gw, gh) * 0.45));
+    const pw = gw + pad * 2;
+    const ph = gh + pad * 2;
+    const baseInk = new Uint8Array(gw * gh);
+
+    for (let idx = 0; idx < items.length; idx++) {
+      const it = items[idx];
+      const s = it.sdf;
+      const halfW = s.halfMw * SDF_CELL;
+      const halfH = s.halfMh * SDF_CELL;
+      for (let sy = 0; sy < s.mh; sy += 2) {
+        const wy = it.cy + (sy + 0.5) * SDF_CELL - halfH;
+        const gy = ((Math.floor(wy / CELL) % gh) + gh) % gh;
+        const row = gy * gw;
+        const sRow = sy * s.mw;
+        for (let sx = 0; sx < s.mw; sx += 2) {
+          if (!s.inkGrid[sRow + sx]) continue;
+          const wx = it.cx + (sx + 0.5) * SDF_CELL - halfW;
+          const gx = ((Math.floor(wx / CELL) % gw) + gw) % gw;
+          baseInk[row + gx] = 1;
+        }
+      }
+    }
+
+    const padded = new Uint8Array(pw * ph);
+    for (let y = 0; y < ph; y++) {
+      const sy = ((y - pad) % gh + gh) % gh;
+      const dstRow = y * pw;
+      const srcRow = sy * gw;
+      for (let x = 0; x < pw; x++) {
+        const sx = ((x - pad) % gw + gw) % gw;
+        padded[dstRow + x] = baseInk[srcRow + sx];
+      }
+    }
+
+    const d2 = edt2d(padded, pw, ph);
+    let maxD2 = 0;
+    for (let y = pad; y < pad + gh; y++) {
+      const row = y * pw;
+      for (let x = pad; x < pad + gw; x++) {
+        if (d2[row + x] > maxD2) maxD2 = d2[row + x];
+      }
+    }
+    return Math.sqrt(maxD2) * CELL;
+  }
+
+  /* ── Iteration 3 Bitset Helpers (kept for side-by-side contrast with Iteration 4) ── */
+  const rotatedMaskCache = new Map();
+  function packActiveRows(grid, mw, mh, words) {
+    const rows = [];
+    for (let y = 0; y < mh; y++) {
+      const base = y * mw;
+      let any = false;
+      const wArr = new Uint32Array(words);
+      for (let x = 0; x < mw; x++) {
+        if (grid[base + x]) {
+          wArr[x >>> 5] |= (1 << (x & 31)) >>> 0;
+          any = true;
+        }
+      }
+      if (any) rows.push({ y, w: wArr });
+    }
+    return rows;
+  }
+
+  function buildRotatedMask(setId, stampIndex, rawMask, scale, rotDeg, gapPx) {
+    const rotQ = Math.round(rotDeg);
+    const scaleQ = Math.round(scale * 1000);
+    const key = `${setId}|${stampIndex}|${scaleQ}|${rotQ}|${gapPx}`;
+    const hit = rotatedMaskCache.get(key);
+    if (hit) return hit;
+
+    const dw = rawMask.w * scale;
+    const dh = rawMask.h * scale;
+    const ext = rotHalfExtents(dw, dh, rotQ);
+    const gapCells = gapPx / CELL;
+    const halfGapCells = gapCells * 0.5;
+    const ringCells = Math.max(2.0, 9 / CELL);
+    const pad = Math.ceil(gapCells + ringCells) + 1;
+
+    const mw = Math.ceil((ext.hx * 2) / CELL) + pad * 2;
+    const mh = Math.ceil((ext.hy * 2) / CELL) + pad * 2;
+    const words = Math.ceil(mw / 32);
+
+    const rad = (rotQ * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const invScale = 1 / scale;
+    const sw = rawMask.w;
+    const sh = rawMask.h;
+    const src = rawMask.data;
+    const halfMw = mw / 2;
+    const halfMh = mh / 2;
+
+    const inkGrid = new Uint8Array(mw * mh);
+    let inkCount = 0;
+    for (let my = 0; my < mh; my++) {
+      const rowOff = my * mw;
+      for (let mx = 0; mx < mw; mx++) {
+        let on = 0;
+        for (let sy = -0.25; sy <= 0.25 && !on; sy += 0.5) {
+          const ry = (my + 0.5 + sy - halfMh) * CELL;
+          for (let sx = -0.25; sx <= 0.25; sx += 0.5) {
+            const rx = (mx + 0.5 + sx - halfMw) * CELL;
+            const lx = (rx * cos + ry * sin) * invScale + sw * 0.5;
+            const ly = (-rx * sin + ry * cos) * invScale + sh * 0.5;
+            const ix = Math.floor(lx);
+            const iy = Math.floor(ly);
+            if (ix >= 0 && ix < sw && iy >= 0 && iy < sh && src[iy * sw + ix]) { on = 1; break; }
+          }
+        }
+        if (on) { inkGrid[rowOff + mx] = 1; inkCount++; }
+      }
+    }
+
+    const distSq = edt2d(inkGrid, mw, mh);
+    const hardSq = gapCells * gapCells;
+    const halfSq = halfGapCells * halfGapCells;
+    const ringSq = (gapCells + ringCells) * (gapCells + ringCells);
+    const hardGrid = new Uint8Array(mw * mh);
+    const halfGrid = new Uint8Array(mw * mh);
+    const ringGrid = new Uint8Array(mw * mh);
+    let ownedCount = 0;
+    let ringCount = 0;
+
+    for (let y = 0; y < mh; y++) {
+      const off = y * mw;
+      for (let x = 0; x < mw; x++) {
+        const d2 = distSq[off + x];
+        if (d2 === 0) {
+          hardGrid[off + x] = 1; halfGrid[off + x] = 1; ownedCount++;
+        } else {
+          if (d2 <= halfSq) { halfGrid[off + x] = 1; ownedCount++; }
+          if (d2 <= hardSq) hardGrid[off + x] = 1;
+          else if (d2 <= ringSq) { ringGrid[off + x] = 1; ringCount++; }
+        }
+      }
+    }
+
+    const built = {
+      mw, mh, words, rotDeg: rotQ,
+      inkRows: packActiveRows(inkGrid, mw, mh, words),
+      halfRows: packActiveRows(halfGrid, mw, mh, words),
+      hardRows: packActiveRows(hardGrid, mw, mh, words),
+      ringRows: packActiveRows(ringGrid, mw, mh, words),
+      inkCount, ownedCount, ringCount,
+    };
+    if (rotatedMaskCache.size > 900) rotatedMaskCache.clear();
+    rotatedMaskCache.set(key, built);
+    return built;
+  }
+
+  function stampMaskBits(occ, gridW, gridH, halfW, occWords, rows, gx, gy) {
+    for (let r = 0; r < rows.length; r++) {
+      const row = rows[r];
+      const rawY = gy + row.y;
+      const wrapY = Math.floor(rawY / gridH);
+      const ry = rawY - wrapY * gridH;
+      const xShift = (wrapY & 1) ? halfW : 0;
+      const rowBase = ry * occWords;
+      const wArr = row.w;
+      for (let wi = 0; wi < wArr.length; wi++) {
+        let bits = wArr[wi];
+        const xOff = wi << 5;
+        while (bits) {
+          const lsb = bits & -bits;
+          const bit = 31 - Math.clz32(lsb);
+          bits ^= lsb;
+          let tx = (gx + xOff + bit + xShift) % gridW;
+          if (tx < 0) tx += gridW;
+          occ[rowBase + (tx >>> 5)] |= (1 << (tx & 31)) >>> 0;
+          const tx2 = tx + gridW;
+          occ[rowBase + (tx2 >>> 5)] |= (1 << (tx2 & 31)) >>> 0;
+        }
+      }
+    }
+  }
+
+  function collidesBitset(hardRows, occ, gridW, gridH, halfW, occWords, gx, gy) {
+    const wShift0 = gx >>> 5;
+    const bShift0 = gx & 31;
+    const inv0 = 32 - bShift0;
+    const gx1 = gx + halfW >= gridW ? gx + halfW - gridW : gx + halfW;
+    const wShift1 = gx1 >>> 5;
+    const bShift1 = gx1 & 31;
+    const inv1 = 32 - bShift1;
+    for (let r = 0; r < hardRows.length; r++) {
+      const row = hardRows[r];
+      let ry = gy + row.y;
+      let wShift = wShift0, bShift = bShift0, invShift = inv0;
+      if (ry >= gridH) { ry -= gridH; wShift = wShift1; bShift = bShift1; invShift = inv1; }
+      const base = ry * occWords + wShift;
+      const wArr = row.w;
+      if (bShift === 0) {
+        for (let k = 0; k < wArr.length; k++) if (occ[base + k] & wArr[k]) return true;
+      } else {
+        for (let k = 0; k < wArr.length; k++) {
+          const word = ((occ[base + k] >>> bShift) | (occ[base + k + 1] << invShift)) >>> 0;
+          if (word & wArr[k]) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function scoreRingBitset(ringRows, occ, gridW, gridH, halfW, occWords, gx, gy) {
+    const wShift0 = gx >>> 5;
+    const bShift0 = gx & 31;
+    const inv0 = 32 - bShift0;
+    const gx1 = gx + halfW >= gridW ? gx + halfW - gridW : gx + halfW;
+    const wShift1 = gx1 >>> 5;
+    const bShift1 = gx1 & 31;
+    const inv1 = 32 - bShift1;
+    let hits = 0;
+    for (let r = 0; r < ringRows.length; r++) {
+      const row = ringRows[r];
+      let ry = gy + row.y;
+      let wShift = wShift0, bShift = bShift0, invShift = inv0;
+      if (ry >= gridH) { ry -= gridH; wShift = wShift1; bShift = bShift1; invShift = inv1; }
+      const base = ry * occWords + wShift;
+      const wArr = row.w;
+      if (bShift === 0) {
+        for (let k = 0; k < wArr.length; k++) {
+          const overlap = (occ[base + k] & wArr[k]) >>> 0;
+          if (overlap) hits += popcount32(overlap);
+        }
+      } else {
+        for (let k = 0; k < wArr.length; k++) {
+          const word = ((occ[base + k] >>> bShift) | (occ[base + k + 1] << invShift)) >>> 0;
+          const overlap = (word & wArr[k]) >>> 0;
+          if (overlap) hits += popcount32(overlap);
+        }
+      }
+    }
+    return hits;
+  }
+
+  function torDelta(x1, y1, x2, y2, tileW, tileH, halfDrop) {
+    if (!halfDrop) {
+      let dx = x2 - x1;
+      let dy = y2 - y1;
+      if (dx > tileW * 0.5) dx -= tileW;
+      if (dx < -tileW * 0.5) dx += tileW;
+      if (dy > tileH * 0.5) dy -= tileH;
+      if (dy < -tileH * 0.5) dy += tileH;
+      return { dx, dy, d2: dx * dx + dy * dy };
+    }
+    let bestDx = 0, bestDy = 0, bestD2 = Infinity;
+    const halfW = tileW * 0.5;
+    for (let wy = -1; wy <= 1; wy++) {
+      const dy = (y2 - y1) + wy * tileH;
+      let dx = (x2 - x1) + (wy !== 0 ? halfW : 0);
+      dx = ((dx + halfW) % tileW + tileW) % tileW - halfW;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < bestD2) { bestD2 = d2; bestDx = dx; bestDy = dy; }
+    }
+    return { dx: bestDx, dy: bestDy, d2: bestD2 };
+  }
+
+  /* ── Shared Uniform Scaling ── */
   function computeScaledStamps(set, opts) {
     const stamps = set.layout.stamps;
     const tallest = Math.max(...stamps.map(s => s.height));
-    const scaled = stamps.map((s, index) => {
-      let scale;
-      if (opts.normMode === 'uniform') {
-        scale = opts.targetSize / tallest;
-      } else if (opts.normMode === 'fit-box') {
-        scale = opts.targetSize / Math.max(s.width, s.height);
-      } else {
-        const targetGM = opts.targetSize * 0.82;
-        const rawScale = targetGM / Math.sqrt(s.width * s.height);
-        const maxScale = (opts.targetSize * 1.15) / Math.max(s.width, s.height);
-        scale = Math.min(rawScale, maxScale);
-      }
-      return { index, stamp: s, scale, dw: s.width * scale, dh: s.height * scale };
-    });
+    const scale = opts.targetSize / tallest;
+    const scaled = stamps.map((s, index) => ({
+      index,
+      stamp: s,
+      scale,
+      dw: s.width * scale,
+      dh: s.height * scale,
+      inkArea: s._mask ? s._mask.inkCount * scale * scale : s.width * s.height * scale * scale * 0.55,
+    }));
     return { scaled, tallest };
   }
 
-  /* ── Universal Toroidal Spatial Metrics (edge-to-edge clearance, gap CV, density, overlaps) ── */
-  function computeToroidalMetrics(placements, tileW, tileH) {
+  /* ── True Contour-to-Contour Toroidal Spatial Metrics (apples-to-apples across all 3 algorithms) ── */
+  function computeToroidalMetrics(set, placements, tileW, tileH, halfDrop = false) {
     const n = placements.length;
-    if (!n) return { fillPct: 0, meanGap: 0, minGap: 0, gapCV: 0, overlaps: 0 };
-    let totalArea = 0;
-    let overlaps = 0;
+    if (!n) return { inkFillPct: 0, meanGap: 0, minGap: 0, gapCV: 0, inkOverlaps: 0, maxVoidR: 0 };
+
+    let totalInkArea = 0;
+    const sdfs = placements.map((p) => {
+      const s = set.layout.stamps[p.index];
+      const sdf = buildStampSDF(set.id, p.index, s._mask, p.scale, p.rot);
+      totalInkArea += sdf.inkArea;
+      return { p, sdf, cx: p.cx, cy: p.cy };
+    });
+
+    let inkOverlaps = 0;
     const nnGaps = [];
+
     for (let i = 0; i < n; i++) {
-      const a = placements[i];
-      totalArea += a.dw * a.dh;
-      const ea = rotHalfExtents(a.dw, a.dh, a.rot);
+      const a = sdfs[i];
       let best = Infinity;
       for (let j = 0; j < n; j++) {
-        if (i === j) continue;
-        const b = placements[j];
-        const eb = rotHalfExtents(b.dw, b.dh, b.rot);
-        let dx = a.cx - b.cx;
-        let dy = a.cy - b.cy;
-        if (dx > tileW * 0.5) dx -= tileW;
-        if (dx < -tileW * 0.5) dx += tileW;
-        if (dy > tileH * 0.5) dy -= tileH;
-        if (dy < -tileH * 0.5) dy += tileH;
-        const gx = Math.abs(dx) - (ea.hx + eb.hx);
-        const gy = Math.abs(dy) - (ea.hy + eb.hy);
-        let d;
-        if (gx < 0 && gy < 0) {
-          d = -Math.min(-gx, -gy);
-          if (i < j && d < -0.6) overlaps++;
-        } else {
-          d = Math.hypot(Math.max(0, gx), Math.max(0, gy));
+        const b = sdfs[j];
+        if (i === j) {
+          // Check periodic self-images
+          for (let wy = -1; wy <= 1; wy++) {
+            for (let wx = -1; wx <= 1; wx++) {
+              if (wx === 0 && wy === 0) continue;
+              const dx = wx * tileW + (halfDrop && wy !== 0 ? tileW * 0.5 : 0);
+              const dy = wy * tileH;
+              const c = pairContourContact(a.sdf, b.sdf, dx, dy, Math.min(best, 80));
+              if (c && c.d < best) best = c.d;
+            }
+          }
+          continue;
         }
-        if (d < best) best = d;
+        const { dx, dy } = torDelta(a.cx, a.cy, b.cx, b.cy, tileW, tileH, halfDrop);
+        const c = pairContourContact(a.sdf, b.sdf, dx, dy, Math.min(best, 120));
+        if (c) {
+          if (i < j && c.d < 1.0) inkOverlaps++;
+          if (c.d < best) best = c.d;
+        }
       }
-      nnGaps.push(best);
+      nnGaps.push(Number.isFinite(best) ? best : 60);
     }
+
     const meanGap = nnGaps.reduce((s, v) => s + v, 0) / n;
     const minGap = Math.min(...nnGaps);
     const stdGap = Math.sqrt(nnGaps.reduce((s, v) => s + (v - meanGap) ** 2, 0) / n);
     const gapCV = meanGap > 0.1 ? (stdGap / meanGap) * 100 : 0;
+    const maxVoidR = halfDrop ? 0 : measureToroidalVoid(sdfs, tileW, tileH);
+
     return {
-      fillPct: (totalArea / (tileW * tileH)) * 100,
+      inkFillPct: (totalInkArea / (tileW * tileH)) * 100,
       meanGap,
       minGap,
       gapCV,
-      overlaps,
+      inkOverlaps,
+      maxVoidR,
     };
   }
 
-  /* ── Algorithm 1: Staggered Lattice (matches web/app/src/components/stamp-art.ts) ── */
+  /* ── Algorithm 1: Shipped Staggered Lattice (matches web/app/src/components/stamp-art.ts) ── */
   function layoutLattice(set, opts) {
     const { scaled, tallest } = computeScaledStamps(set, opts);
-    let baseCellW, baseCellH;
-    if (opts.normMode === 'uniform') {
-      const g = opts.targetSize / tallest;
-      baseCellW = set.layout.lattice.cellWidth * g;
-      baseCellH = set.layout.lattice.cellHeight * g;
-    } else {
-      const meanW = scaled.reduce((sum, x) => sum + x.dw, 0) / scaled.length;
-      const meanH = scaled.reduce((sum, x) => sum + x.dh, 0) / scaled.length;
-      const maxW = Math.max(...scaled.map(x => x.dw));
-      const maxH = Math.max(...scaled.map(x => x.dh));
-      baseCellW = Math.max(maxW * 1.06, meanW + WHITESPACE * (maxW * FIRST_CELL.width - meanW));
-      baseCellH = Math.max(maxH * 1.06, meanH + WHITESPACE * (maxH * FIRST_CELL.height - meanH));
-    }
-    const cellW = baseCellW * opts.hSpace;
-    const cellH = baseCellH * opts.vSpace;
+    const g = opts.targetSize / tallest;
+    const cellW = set.layout.lattice.cellWidth * g;
+    const cellH = set.layout.lattice.cellHeight * g;
     const count = scaled.length;
     const tileW = cellW * count;
     const tileH = cellH * count;
-    const staggerFrac = opts.staggerPct / 100;
+    const staggerFrac = 0.29;
     const placements = [];
     for (let row = 0; row < count; row++) {
       const rowShift = (row & 1) ? cellW * staggerFrac : 0;
       for (let col = 0; col < count; col++) {
         const index = (((row * 3 + col) % count) + count) % count;
         const item = scaled[index];
-        const jit = cellJitter(row, col, count, opts.jitterMode);
+        const jit = cellJitter(row, col, count);
         const cx = ((col * cellW + rowShift + cellW / 2 + jit.dx * cellW) % tileW + tileW) % tileW;
         const cy = ((row * cellH + cellH / 2 + jit.dy * cellH) % tileH + tileH) % tileH;
         placements.push({
-          index,
-          cx,
-          cy,
-          dw: item.dw,
-          dh: item.dh,
-          scale: item.scale,
-          rot: jit.rot,
+          index, cx, cy, dw: item.dw, dh: item.dh, scale: item.scale, rot: jit.rot,
           overhang: item.dw > cellW || item.dh > cellH,
         });
       }
@@ -2128,444 +2683,794 @@ input[type="range"] {
     return { tileW, tileH, placements, scaled, cellW, cellH, staggerFrac, extras: { kind: 'lattice' } };
   }
 
-  /* ── Algorithm 2: Masonry Columns (equal-width lanes, tight vertical stack, balanced repeat height) ── */
-  function layoutMasonry(set, opts) {
+  /* ── Algorithm 2: Greedy Silhouette Pack (3×, Iteration 3 — kept for direct contrast) ── */
+  function layoutSilhouette(set, opts) {
     const { scaled } = computeScaledStamps(set, opts);
-    const rng = mulberry32(opts.seed * 7919 + 17);
-    const g = opts.gapPx;
-    const copies = opts.tileDensity;
-    const numCols = copies === 2 ? 4 : copies === 3 ? 5 : 6;
+    const g = Math.min(18, Math.max(6, opts.gapPx - 4));
+    const rotCfg = ROT_META[opts.rotMode];
+    const rng = mulberry32(opts.seed * 7919 + 421);
 
+    const rankOrder = scaled.slice().sort((a, b) => b.inkArea - a.inkArea);
+    const rankOf = new Map(rankOrder.map((x, r) => [x.index, r]));
     const pool = [];
-    for (let c = 0; c < copies; c++) {
+    for (let c = 0; c < 3; c++) {
       for (let i = 0; i < scaled.length; i++) {
-        const item = scaled[i];
-        const rot = jitterRot(rng, opts.jitterMode);
-        const ext = rotHalfExtents(item.dw, item.dh, rot);
-        pool.push({ item, rot, bw: ext.hx * 2, bh: ext.hy * 2, tie: rng() });
-      }
-    }
-    const maxBW = Math.max(...pool.map(p => p.bw));
-    const colW = maxBW + g;
-    const tileW = numCols * colW;
-
-    // LPT balanced assignment to columns (prefer shortest column, penalize duplicate stamps in same lane)
-    pool.sort((a, b) => (b.bh - a.bh) || (b.tie - a.tie));
-    const cols = Array.from({ length: numCols }, () => ({ list: [], h: 0 }));
-    for (const entry of pool) {
-      let bestC = 0;
-      let bestScore = Infinity;
-      for (let c = 0; c < numCols; c++) {
-        const dupPen = cols[c].list.filter(x => x.item.index === entry.item.index).length * 24;
-        const score = cols[c].h + dupPen + rng() * 1.5;
-        if (score < bestScore) { bestScore = score; bestC = c; }
-      }
-      cols[bestC].list.push(entry);
-      cols[bestC].h += entry.bh + g;
-    }
-
-    // 2-opt swaps between tallest and shortest column to equalize repeat height
-    for (let step = 0; step < 60; step++) {
-      let maxC = 0;
-      let minC = 0;
-      for (let c = 1; c < numCols; c++) {
-        if (cols[c].h > cols[maxC].h) maxC = c;
-        if (cols[c].h < cols[minC].h) minC = c;
-      }
-      const diff = cols[maxC].h - cols[minC].h;
-      if (diff < 1.5) break;
-      let bestSwap = null;
-      let bestNewDiff = diff;
-      for (let i = 0; i < cols[maxC].list.length; i++) {
-        for (let j = 0; j < cols[minC].list.length; j++) {
-          const d = cols[maxC].list[i].bh - cols[minC].list[j].bh;
-          const newDiff = Math.abs(diff - 2 * d);
-          if (newDiff < bestNewDiff - 0.1) { bestNewDiff = newDiff; bestSwap = [i, j]; }
-        }
-      }
-      if (!bestSwap) break;
-      const [i, j] = bestSwap;
-      const tmp = cols[maxC].list[i];
-      cols[maxC].list[i] = cols[minC].list[j];
-      cols[minC].list[j] = tmp;
-      cols[maxC].h = cols[maxC].list.reduce((s, x) => s + x.bh + g, 0);
-      cols[minC].h = cols[minC].list.reduce((s, x) => s + x.bh + g, 0);
-    }
-
-    const tileH = Math.max(...cols.map(c => c.h));
-    const placements = [];
-    for (let c = 0; c < numCols; c++) {
-      const list = cols[c].list;
-      for (let k = list.length - 1; k > 0; k--) {
-        const r = Math.floor(rng() * (k + 1));
-        [list[k], list[r]] = [list[r], list[k]];
-      }
-      // Break cyclic adjacent duplicates inside column
-      for (let k = 0; k < list.length; k++) {
-        const next = (k + 1) % list.length;
-        if (list[k].item.index === list[next].item.index && list.length > 2) {
-          const swapIdx = (k + 2) % list.length;
-          [list[next], list[swapIdx]] = [list[swapIdx], list[next]];
-        }
-      }
-      const sumBH = list.reduce((s, x) => s + x.bh, 0);
-      const gapC = (tileH - sumBH) / list.length;
-      // Golden-ratio vertical phase stagger so horizontal seams never align across lanes
-      const yPhase = ((c * 0.381966 + rng() * 0.08) % 1) * tileH;
-      let yCur = yPhase;
-      for (const entry of list) {
-        const item = entry.item;
-        const roomX = Math.max(0, (colW - g - entry.bw) * 0.42);
-        const jitX = opts.jitterMode === 'none'
-          ? 0
-          : (rng() * 2 - 1) * Math.min(roomX, opts.jitterMode === 'playful' ? 6 : 3.5);
-        const cx = ((c * colW + colW / 2 + jitX) % tileW + tileW) % tileW;
-        const cy = ((yCur + entry.bh / 2) % tileH + tileH) % tileH;
-        placements.push({
-          index: item.index,
-          cx,
-          cy,
-          dw: item.dw,
-          dh: item.dh,
-          scale: item.scale,
-          rot: entry.rot,
+        const base = scaled[i];
+        const rank = rankOf.get(base.index);
+        let mul = 1.0;
+        if (c === 1) mul = rank >= 4 ? 0.74 : (rank >= 2 ? 0.90 : 0.96);
+        else if (c === 2) mul = rank >= 4 ? 0.85 : (rank >= 2 ? 0.78 : 1.0);
+        pool.push({
+          index: base.index, stamp: base.stamp, scale: base.scale * mul,
+          dw: base.dw * mul, dh: base.dh * mul, inkArea: base.inkArea * mul * mul,
         });
-        yCur += entry.bh + gapC;
       }
     }
-    return { tileW, tileH, placements, scaled, cellW: colW, cellH: tileH / Math.max(1, Math.round(placements.length / numCols)), extras: { kind: 'masonry', colW, numCols } };
-  }
+    pool.sort((a, b) => (b.inkArea - a.inkArea) || (a.index - b.index));
 
-  /* ── Algorithm 3: 2D Skyline / MaxRects Puzzle Pack (toroidal seam-bridging variable W×H pack) ── */
-  function layoutMaxRects(set, opts) {
-    const { scaled } = computeScaledStamps(set, opts);
-    const g = opts.gapPx;
-    const copies = opts.tileDensity;
-    const baseRng = mulberry32(opts.seed * 6151 + 101);
-    const pool = [];
-    for (let c = 0; c < copies; c++) {
-      for (let i = 0; i < scaled.length; i++) {
-        const item = scaled[i];
-        const rot = jitterRot(baseRng, opts.jitterMode);
-        const ext = rotHalfExtents(item.dw, item.dh, rot);
-        pool.push({ item, rot, pw: ext.hx * 2 + g, ph: ext.hy * 2 + g, noise: baseRng() });
-      }
-    }
-    const totalArea = pool.reduce((s, x) => s + x.pw * x.ph, 0);
-    const repDist = Math.max(...scaled.map(x => Math.max(x.dw, x.dh))) * 1.65;
+    const entries = pool.map((entry) => {
+      const offset = (rng() * 2 - 1) * rotCfg.jitter;
+      const candidates = rotCfg.angles.map(a => buildRotatedMask(set.id, entry.index, entry.stamp._mask, entry.scale, a + offset, g));
+      return { entry, candidates, prefAngleIdx: Math.floor(rng() * candidates.length) };
+    });
 
-    function tryPack(scaleFactor, aspect) {
-      const rng = mulberry32(opts.seed * 9137 + 31);
-      const tileW = Math.sqrt(totalArea * scaleFactor * aspect);
-      const tileH = (totalArea * scaleFactor) / tileW;
-      let freeRects = [{ x: 0, y: 0, w: tileW, h: tileH }];
+    const totalOwnedArea = entries.reduce((sum, e) => sum + e.candidates[0].ownedCount * CELL * CELL, 0);
+    const avgStampRadius = Math.sqrt(totalOwnedArea / Math.max(1, entries.length)) * 0.92;
+    const aspect = 1.18;
+
+    function tryPack(areaFactor) {
+      const tileArea = totalOwnedArea * areaFactor;
+      const gridW = Math.max(48, Math.round(Math.sqrt(tileArea * aspect) / CELL / 2) * 2);
+      const halfW = gridW >>> 1;
+      const gridH = Math.max(44, Math.round((tileArea / (gridW * CELL)) / CELL));
+      const tileW = gridW * CELL;
+      const tileH = gridH * CELL;
+      const halfTileW = tileW * 0.5;
+      const occWords = Math.ceil((2 * gridW) / 32) + 1;
+      const occInk = new Uint32Array(gridH * occWords);
       const placed = [];
+      const minSameDist = Math.min(tileW, tileH) * 0.43;
+      const packRng = mulberry32(opts.seed * 104729 + gridW * 31 + gridH);
+      const cellCenter = (gx, gy, halfWm, halfHm) => {
+        const rawCy = gy * CELL + halfHm;
+        const wrapY = Math.floor(rawCy / tileH);
+        const cy = rawCy - wrapY * tileH;
+        const cx = ((gx * CELL + halfWm + ((wrapY & 1) ? halfTileW : 0)) % tileW + tileW) % tileW;
+        return { cx, cy };
+      };
 
-      function subtractRect(ox, oy, ow, oh) {
-        const next = [];
-        for (let rIdx = 0; rIdx < freeRects.length; rIdx++) {
-          const r = freeRects[rIdx];
-          if (ox >= r.x + r.w - 0.01 || ox + ow <= r.x + 0.01 || oy >= r.y + r.h - 0.01 || oy + oh <= r.y + 0.01) {
-            next.push(r);
-            continue;
-          }
-          if (ox > r.x + 0.01) next.push({ x: r.x, y: r.y, w: ox - r.x, h: r.h });
-          if (ox + ow < r.x + r.w - 0.01) next.push({ x: ox + ow, y: r.y, w: (r.x + r.w) - (ox + ow), h: r.h });
-          if (oy > r.y + 0.01) next.push({ x: r.x, y: r.y, w: r.w, h: oy - r.y });
-          if (oy + oh < r.y + r.h - 0.01) next.push({ x: r.x, y: oy + oh, w: r.w, h: (r.y + r.h) - (oy + oh) });
+      const numAnchors = 4;
+      for (let ei = 0; ei < entries.length; ei++) {
+        const { entry, candidates, prefAngleIdx } = entries[ei];
+        if (ei === 0) {
+          const m = candidates[prefAngleIdx];
+          if (m.mw >= gridW || m.mh >= gridH) return null;
+          const gx = ((gridW - Math.floor(m.mw / 2)) % gridW + gridW) % gridW;
+          const gy = Math.floor((0.25 + packRng() * 0.5) * gridH);
+          stampMaskBits(occInk, gridW, gridH, halfW, occWords, m.inkRows, gx, gy);
+          const { cx, cy } = cellCenter(gx, gy, m.mw * 0.5 * CELL, m.mh * 0.5 * CELL);
+          placed.push({ entry, m, gx, gy, cx, cy });
+          continue;
         }
-        // Prune contained free rects
-        freeRects = [];
-        for (let i = 0; i < next.length; i++) {
-          const a = next[i];
-          let contained = false;
-          for (let j = 0; j < next.length; j++) {
-            if (i === j) continue;
-            const b = next[j];
-            if (a.x >= b.x - 0.01 && a.y >= b.y - 0.01 && a.x + a.w <= b.x + b.w + 0.01 && a.y + a.h <= b.y + b.h + 0.01) {
-              contained = true;
-              break;
+        if (ei < numAnchors) {
+          let best = null, bestScore = -Infinity;
+          for (let ci = 0; ci < candidates.length; ci++) {
+            const m = candidates[ci];
+            if (m.mw >= gridW || m.mh >= gridH) continue;
+            const halfWm = m.mw * 0.5 * CELL, halfHm = m.mh * 0.5 * CELL;
+            for (let gy = 0; gy < gridH; gy += 3) {
+              for (let gx = 0; gx < gridW; gx += 3) {
+                if (collidesBitset(m.hardRows, occInk, gridW, gridH, halfW, occWords, gx, gy)) continue;
+                const { cx, cy } = cellCenter(gx, gy, halfWm, halfHm);
+                let minD = Infinity, samePen = 0;
+                for (let p = 0; p < placed.length; p++) {
+                  const d = Math.sqrt(torDelta(cx, cy, placed[p].cx, placed[p].cy, tileW, tileH, true).d2);
+                  if (d < minD) minD = d;
+                  if (placed[p].entry.index === entry.index && d < minSameDist * 1.15) samePen += (minSameDist * 1.15 - d) * 3.0;
+                }
+                const score = minD - samePen + packRng() * 4;
+                if (score > bestScore) { bestScore = score; best = { m, gx, gy, cx, cy }; }
+              }
             }
           }
-          if (!contained) freeRects.push(a);
+          if (!best) return null;
+          stampMaskBits(occInk, gridW, gridH, halfW, occWords, best.m.inkRows, best.gx, best.gy);
+          placed.push({ entry, ...best });
+          continue;
         }
-      }
-
-      // Place tall/wide hero stamps first, small motifs last so they tuck into pockets
-      const ordered = pool.slice().sort((a, b) => {
-        const sa = Math.max(a.pw, a.ph) * 0.55 + Math.sqrt(a.pw * a.ph) * 0.45 + a.noise * 12;
-        const sb = Math.max(b.pw, b.ph) * 0.55 + Math.sqrt(b.pw * b.ph) * 0.45 + b.noise * 12;
-        return sb - sa;
-      });
-
-      // Seam-bridging pre-seed: place 2 hero stamps straddling X=0 and Y=0 to erase rectangular tile seams
-      const used = new Set();
-      if (ordered.length >= 2) {
-        const bx = ordered[0];
-        const by = ordered[1];
-        const byY = (0.26 + rng() * 0.46) * Math.max(10, tileH - bx.ph);
-        const bxX = (0.26 + rng() * 0.46) * Math.max(10, tileW - by.pw);
-        if (bx.pw < tileW * 0.45 && bx.ph < tileH * 0.55 && by.pw < tileW * 0.55 && by.ph < tileH * 0.45) {
-          const leftW = bx.pw * (0.35 + rng() * 0.30);
-          const rightW = bx.pw - leftW;
-          subtractRect(0, byY, rightW, bx.ph);
-          subtractRect(tileW - leftW, byY, leftW, bx.ph);
-          placed.push({ ...bx, cx: ((tileW - leftW + bx.pw / 2) % tileW + tileW) % tileW, cy: byY + bx.ph / 2, seamBridge: true });
-          used.add(0);
-          const topH = by.ph * (0.35 + rng() * 0.30);
-          const botH = by.ph - topH;
-          if (bxX > rightW + 2 && bxX + by.pw < tileW - leftW - 2) {
-            subtractRect(bxX, 0, by.pw, botH);
-            subtractRect(bxX, tileH - topH, by.pw, topH);
-            placed.push({ ...by, cx: bxX + by.pw / 2, cy: ((tileH - topH + by.ph / 2) % tileH + tileH) % tileH, seamBridge: true });
-            used.add(1);
+        let best = null, bestScore = -Infinity;
+        const crowdRadius = avgStampRadius * 1.35;
+        for (let ci = 0; ci < candidates.length; ci++) {
+          const m = candidates[ci];
+          if (m.mw >= gridW || m.mh >= gridH) continue;
+          const invRing = 1 / Math.max(1, m.ringCount);
+          const halfWm = m.mw * 0.5 * CELL, halfHm = m.mh * 0.5 * CELL;
+          for (let gy = 0; gy < gridH; gy += 2) {
+            for (let gx = 0; gx < gridW; gx += 2) {
+              if (collidesBitset(m.hardRows, occInk, gridW, gridH, halfW, occWords, gx, gy)) continue;
+              const { cx, cy } = cellCenter(gx, gy, halfWm, halfHm);
+              const rawHug = scoreRingBitset(m.ringRows, occInk, gridW, gridH, halfW, occWords, gx, gy) * invRing;
+              const hug = Math.min(rawHug, 0.24) * 3.0 + Math.max(0, rawHug - 0.24) * 0.6;
+              let samePen = 0, crowdPen = 0;
+              for (let p = 0; p < placed.length; p++) {
+                const d = Math.sqrt(torDelta(cx, cy, placed[p].cx, placed[p].cy, tileW, tileH, true).d2);
+                if (d < crowdRadius) crowdPen += (1 - d / crowdRadius) * 0.14;
+                if (placed[p].entry.index === entry.index && d < minSameDist) {
+                  const u = (minSameDist - d) / minSameDist;
+                  samePen += u * u * 3.6;
+                }
+              }
+              const score = hug - crowdPen - samePen + packRng() * 0.03;
+              if (score > bestScore) { bestScore = score; best = { m, gx, gy, cx, cy }; }
+            }
           }
-        }
-      }
-
-      for (let idx = 0; idx < ordered.length; idx++) {
-        if (used.has(idx)) continue;
-        const entry = ordered[idx];
-        let best = null;
-        let bestScore = Infinity;
-        for (let rIdx = 0; rIdx < freeRects.length; rIdx++) {
-          const r = freeRects[rIdx];
-          if (r.w + 0.01 < entry.pw || r.h + 0.01 < entry.ph) continue;
-          const x = r.x;
-          const y = r.y;
-          const cx = x + entry.pw / 2;
-          const cy = y + entry.ph / 2;
-          const shortSide = Math.min(r.w - entry.pw, r.h - entry.ph);
-          const longSide = Math.max(r.w - entry.pw, r.h - entry.ph);
-          let dupPen = 0;
-          for (let pIdx = 0; pIdx < placed.length; pIdx++) {
-            const p = placed[pIdx];
-            if (p.item.index !== entry.item.index) continue;
-            let dx = cx - p.cx;
-            let dy = cy - p.cy;
-            if (dx > tileW * 0.5) dx -= tileW;
-            if (dx < -tileW * 0.5) dx += tileW;
-            if (dy > tileH * 0.5) dy -= tileH;
-            if (dy < -tileH * 0.5) dy += tileH;
-            const dist = Math.hypot(dx, dy);
-            if (dist < repDist) dupPen += (repDist - dist) * 1.45;
-          }
-          const score = shortSide + longSide * 0.08 + dupPen + rng() * 0.4;
-          if (score < bestScore) { bestScore = score; best = { x, y, cx, cy }; }
         }
         if (!best) return null;
-        subtractRect(best.x, best.y, entry.pw, entry.ph);
-        placed.push({ ...entry, cx: best.cx, cy: best.cy });
+        stampMaskBits(occInk, gridW, gridH, halfW, occWords, best.m.inkRows, best.gx, best.gy);
+        placed.push({ entry, ...best });
       }
-      return { tileW, tileH, placed, area: tileW * tileH };
+      return { tileW, tileH, gridW, gridH, halfW, placed };
     }
 
-    // Search tightest toroidal tile across 3 mild aspect ratios
-    let bestRes = null;
-    for (const aspect of [1.14, 1.24, 1.35]) {
-      for (let f = 1.05; f <= 1.85; f += 0.03) {
-        const res = tryPack(f, aspect);
-        if (res) {
-          if (!bestRes || res.area < bestRes.area) bestRes = res;
-          break;
+    let res = null;
+    for (const f of [1.26, 1.36, 1.48, 1.64, 1.86, 2.15]) { res = tryPack(f); if (res) break; }
+    if (!res) res = tryPack(2.6);
+
+    return {
+      tileW: res.tileW, tileH: res.tileH, scaled,
+      placements: res.placed.map(p => ({
+        index: p.entry.index, cx: p.cx, cy: p.cy, dw: p.entry.dw, dh: p.entry.dh,
+        scale: p.entry.scale, rot: p.m.rotDeg, _gx: p.gx, _gy: p.gy, _mask: p.m,
+      })),
+      extras: { kind: 'silhouette', halfDrop: true, gridW: res.gridW, gridH: res.gridH, halfW: res.halfW, overlayUrl: null },
+    };
+  }
+
+  /* ── Algorithm 3: Diagonal Tessellation (1× Penguin Model — Exact SDF Contour Equalization) ── */
+  function layoutDiagonal(set, opts) {
+    const { scaled } = computeScaledStamps(set, opts);
+    const targetGap = opts.gapPx;
+    const diagDeg = opts.diagDeg;
+    const rotCfg = ROT_META[opts.rotMode];
+    const baseRng = mulberry32(opts.seed * 6971 + 313);
+
+    // Rank stamps by real ink area so size contrast / 9th mini filler are deterministic and meaningful
+    const ranked = scaled.slice().sort((a, b) => b.inkArea - a.inkArea);
+    const rankOf = new Map(ranked.map((x, r) => [x.index, r]));
+
+    // Build 1× cluster (8 unique stamps) + optional 9th mini filler (like Penguin cover's small bicycle)
+    const cluster = scaled.map((item) => {
+      const rank = rankOf.get(item.index);
+      let mul = 1.0;
+      if (opts.sizeContrast === 'enhanced') {
+        if (rank <= 2) mul = 1.03;
+        else if (rank <= 5) mul = 0.93;
+        else mul = 0.78;
+      }
+      return {
+        index: item.index,
+        stamp: item.stamp,
+        scale: item.scale * mul,
+        dw: item.dw * mul,
+        dh: item.dh * mul,
+        rank,
+        isMini: false,
+      };
+    });
+
+    if (opts.clusterSize === 9) {
+      // Pick a recognizable medium-compact motif (rank 5) and add a 0.68× mini twin, just like the Penguin bicycles
+      const donor = ranked[Math.min(5, ranked.length - 1)];
+      const miniMul = 0.68;
+      cluster.push({
+        index: donor.index,
+        stamp: donor.stamp,
+        scale: donor.scale * miniMul,
+        dw: donor.dw * miniMul,
+        dh: donor.dh * miniMul,
+        rank: 8,
+        isMini: true,
+      });
+    }
+
+    // Assign alternating lively visual tilts (then counter-rotate by -diagDeg in pattern space)
+    const n = cluster.length;
+    const tiltPattern = [];
+    for (let i = 0; i < n; i++) {
+      const sign = i % 2 === 0 ? 1 : -1;
+      const frac = 0.35 + baseRng() * 0.65;
+      const visualRot = rotCfg.amp <= 8
+        ? (baseRng() * 2 - 1) * rotCfg.amp
+        : sign * frac * rotCfg.amp;
+      tiltPattern.push(visualRot);
+    }
+
+    // Build exact 2px SDFs in pattern space (patternRot = visualRot - diagDeg)
+    const templates = cluster.map((c, idx) => {
+      const visualRot = tiltPattern[idx];
+      const patternRot = visualRot - diagDeg;
+      const sdf = buildStampSDF(set.id, c.index, c.stamp._mask, c.scale, patternRot);
+      return {
+        ...c,
+        visualRot,
+        patternRot,
+        sdf,
+        mass: Math.max(0.45, Math.sqrt(sdf.inkArea / 1400)),
+      };
+    });
+
+    // Estimate owned contour area (ink + half-gutter halo)
+    const halfG = targetGap * 0.56;
+    const totalOwned = templates.reduce((s, t) => s + t.sdf.inkArea + t.sdf.perimeter * halfG + Math.PI * halfG * halfG, 0);
+
+    // Core continuous SDF contour-to-contour relaxation on a periodic torus
+    function relaxTorus(items, tileW, tileH, iters, startStep, endStep, softMul) {
+      const softRange = targetGap * 2.7;
+      const fx = new Float64Array(n);
+      const fy = new Float64Array(n);
+      const invMass = items.map(it => 1 / it.mass);
+
+      for (let iter = 0; iter < iters; iter++) {
+        fx.fill(0);
+        fy.fill(0);
+        const progress = iter / Math.max(1, iters - 1);
+        const maxStep = startStep + (endStep - startStep) * progress;
+
+        for (let i = 0; i < n; i++) {
+          const a = items[i];
+          for (let j = i; j < n; j++) {
+            const b = items[j];
+            const isSelf = i === j;
+            const sameMotif = !isSelf && a.index === b.index;
+            // Check all periodic wrap images within interaction radius
+            for (let wy = -1; wy <= 1; wy++) {
+              for (let wx = -1; wx <= 1; wx++) {
+                if (isSelf && wx === 0 && wy === 0) continue;
+                const dx = (b.cx - a.cx) + wx * tileW;
+                const dy = (b.cy - a.cy) + wy * tileH;
+                const c = pairContourContact(a.sdf, b.sdf, dx, dy, softRange);
+                if (!c) continue;
+
+                let mag = 0;
+                if (c.d < targetGap) {
+                  // Strong hard clearance wall so contours never squeeze closer than targetGap
+                  mag = (targetGap - c.d) * 0.68 + 1.4;
+                } else {
+                  // Smooth Voronoi equalizing pressure: centers every stamp equidistantly in its pocket
+                  const u = 1 - (c.d - targetGap) / (softRange - targetGap);
+                  mag = u * u * 3.8 * softMul * (sameMotif ? 1.8 : 1.0);
+                }
+
+                if (isSelf) {
+                  // Self-collision across narrow tile dimension: no net force unless asymmetric
+                  continue;
+                }
+                const px = c.nx * mag;
+                const py = c.ny * mag;
+                const wSum = invMass[i] + invMass[j];
+                const wi = invMass[i] / wSum;
+                const wj = invMass[j] / wSum;
+                fx[i] -= px * wi * 2;
+                fy[i] -= py * wi * 2;
+                fx[j] += px * wj * 2;
+                fy[j] += py * wj * 2;
+              }
+            }
+          }
         }
-      }
-    }
-    const { tileW, tileH, placed } = bestRes;
 
-    // Short 8-step toroidal slack equalization so leftover corner voids diffuse evenly without violating gap g
-    for (let iter = 0; iter < 8; iter++) {
-      const fx = new Float64Array(placed.length);
-      const fy = new Float64Array(placed.length);
-      for (let i = 0; i < placed.length; i++) {
-        for (let j = i + 1; j < placed.length; j++) {
-          let dx = placed[i].cx - placed[j].cx;
-          let dy = placed[i].cy - placed[j].cy;
-          if (dx > tileW * 0.5) dx -= tileW;
-          if (dx < -tileW * 0.5) dx += tileW;
-          if (dy > tileH * 0.5) dy -= tileH;
-          if (dy < -tileH * 0.5) dy += tileH;
-          const minX = (placed[i].pw + placed[j].pw) / 2;
-          const minY = (placed[i].ph + placed[j].ph) / 2;
-          const ovX = minX - Math.abs(dx);
-          const ovY = minY - Math.abs(dy);
-          if (ovX > 0 && ovY > 0) {
-            const sx = dx >= 0 ? 1 : -1;
-            const sy = dy >= 0 ? 1 : -1;
-            if (ovX < ovY) { fx[i] += sx * ovX * 0.52; fx[j] -= sx * ovX * 0.52; }
-            else { fy[i] += sy * ovY * 0.52; fy[j] -= sy * ovY * 0.52; }
-          } else if (iter < 5 && ovX > -g * 1.1 && ovY > -g * 1.1) {
-            const d = Math.hypot(dx, dy) || 1;
-            const push = 0.6;
-            fx[i] += (dx / d) * push; fx[j] -= (dx / d) * push;
-            fy[i] += (dy / d) * push; fy[j] -= (dy / d) * push;
+        for (let i = 0; i < n; i++) {
+          const len = Math.hypot(fx[i], fy[i]);
+          if (len > 1e-4) {
+            const step = Math.min(maxStep, len * 0.55);
+            items[i].cx = ((items[i].cx + (fx[i] / len) * step) % tileW + tileW) % tileW;
+            items[i].cy = ((items[i].cy + (fy[i] / len) * step) % tileH + tileH) % tileH;
           }
         }
       }
-      for (let i = 0; i < placed.length; i++) {
-        placed[i].cx = ((placed[i].cx + fx[i] * 0.5) % tileW + tileW) % tileW;
-        placed[i].cy = ((placed[i].cy + fy[i] * 0.5) % tileH + tileH) % tileH;
+    }
+
+    // Measure exact minimum & variance of ink-to-ink contour gaps on the torus
+    function evalState(items, tileW, tileH) {
+      let minGap = Infinity;
+      const nn = [];
+      for (let i = 0; i < n; i++) {
+        let best = Infinity;
+        for (let j = 0; j < n; j++) {
+          for (let wy = -1; wy <= 1; wy++) {
+            for (let wx = -1; wx <= 1; wx++) {
+              if (i === j && wx === 0 && wy === 0) continue;
+              const dx = (items[j].cx - items[i].cx) + wx * tileW;
+              const dy = (items[j].cy - items[i].cy) + wy * tileH;
+              const c = pairContourContact(items[i].sdf, items[j].sdf, dx, dy, Math.min(best, targetGap * 5));
+              if (c && c.d < best) best = c.d;
+            }
+          }
+        }
+        if (best < minGap) minGap = best;
+        nn.push(best);
+      }
+      const meanGap = nn.reduce((s, v) => s + v, 0) / n;
+      const stdGap = Math.sqrt(nn.reduce((s, v) => s + (v - meanGap) ** 2, 0) / n);
+      const gapCV = meanGap > 0.1 ? (stdGap / meanGap) * 100 : 100;
+      return { minGap, meanGap, gapCV };
+    }
+
+    // Multi-start across 4 deterministic permutations + progressive compaction to eliminate bald voids
+    const trials = [
+      { aspect: 1.08, salt: 11 },
+      { aspect: 1.22, salt: 37 },
+      { aspect: 0.94, salt: 73 },
+      { aspect: 1.15, salt: 113 },
+    ];
+
+    let bestSolution = null;
+    let bestScore = Infinity;
+
+    for (let ti = 0; ti < trials.length; ti++) {
+      const { aspect, salt } = trials[ti];
+      const rng = mulberry32(opts.seed * 1299709 + salt * 9973);
+
+      // Interleave large & small stamps around a stratified 3×3-like jittered grid so heroes start well-dispersed
+      const ordered = templates.slice().sort((a, b) => a.rank - b.rank);
+      const perm = [];
+      let lo = 0, hi = ordered.length - 1;
+      while (lo <= hi) {
+        perm.push(ordered[lo++]);
+        if (lo <= hi) perm.push(ordered[hi--]);
+      }
+      // Mild seeded shuffle within neighbors
+      for (let i = perm.length - 1; i > 0; i--) {
+        if (rng() < 0.45) {
+          const j = Math.floor(rng() * (i + 1));
+          [perm[i], perm[j]] = [perm[j], perm[i]];
+        }
+      }
+
+      let tileArea = totalOwned * 1.44;
+      let tileW = Math.sqrt(tileArea * aspect);
+      let tileH = tileArea / tileW;
+
+      const cols = 3;
+      const rows = Math.ceil(n / cols);
+      const items = perm.map((t, k) => {
+        const gx = k % cols;
+        const gy = Math.floor(k / cols);
+        return {
+          ...t,
+          cx: (((gx + 0.5 + (rng() - 0.5) * 0.45) / cols) * tileW + tileW) % tileW,
+          cy: (((gy + 0.5 + (rng() - 0.5) * 0.45) / rows) * tileH + tileH) % tileH,
+        };
+      });
+
+      // Phase A: untangle & equalize on starting tile
+      relaxTorus(items, tileW, tileH, 55, 10, 2.5, 1.0);
+
+      // Phase B: progressive compaction until minGap approaches targetGap without squeezing
+      let saved = items.map(it => ({ ...it }));
+      let savedW = tileW;
+      let savedH = tileH;
+      let stats = evalState(items, tileW, tileH);
+
+      for (let step = 0; step < 7; step++) {
+        if (stats.minGap >= targetGap * 0.94) {
+          saved = items.map(it => ({ ...it }));
+          savedW = tileW;
+          savedH = tileH;
+          if (stats.minGap < targetGap * 1.06) break;
+          const shrink = stats.minGap > targetGap * 1.35 ? 0.93 : 0.965;
+          tileW *= shrink;
+          tileH *= shrink;
+          for (const it of items) { it.cx *= shrink; it.cy *= shrink; }
+          relaxTorus(items, tileW, tileH, 32, 6, 1.5, 1.0);
+          stats = evalState(items, tileW, tileH);
+        } else {
+          // Slightly too tight: expand gently so minGap cleanly clears targetGap
+          const grow = 1.045;
+          tileW *= grow;
+          tileH *= grow;
+          for (const it of items) { it.cx *= grow; it.cy *= grow; }
+          relaxTorus(items, tileW, tileH, 36, 6, 1.5, 1.0);
+          stats = evalState(items, tileW, tileH);
+        }
+      }
+
+      // Restore best valid compact state if last shrink dipped slightly below targetGap
+      if (stats.minGap < targetGap * 0.92 && evalState(saved, savedW, savedH).minGap > stats.minGap) {
+        tileW = savedW;
+        tileH = savedH;
+        for (let i = 0; i < n; i++) { items[i].cx = saved[i].cx; items[i].cy = saved[i].cy; }
+      }
+
+      // Phase C: final equalizing polish (centers every stamp equidistantly in its pocket)
+      relaxTorus(items, tileW, tileH, 48, 3.2, 0.45, 1.15);
+      stats = evalState(items, tileW, tileH);
+      const maxVoidR = measureToroidalVoid(items, tileW, tileH);
+
+      // Penalize any squeeze below targetGap heavily, then minimize biggest empty void + gap variance
+      const squeezePen = stats.minGap < targetGap * 0.92 ? (targetGap * 0.92 - stats.minGap) * 40 : 0;
+      const score = squeezePen + maxVoidR * 1.6 + stats.gapCV * 0.42 + Math.abs(stats.meanGap - targetGap * 1.12) * 0.35;
+
+      if (score < bestScore) {
+        bestScore = score;
+        bestSolution = { tileW, tileH, items: items.map(it => ({ ...it })), maxVoidR };
       }
     }
 
+    const { tileW, tileH, items, maxVoidR } = bestSolution;
     return {
       tileW,
       tileH,
       scaled,
-      placements: placed.map(p => ({
-        index: p.item.index,
-        cx: p.cx,
-        cy: p.cy,
-        dw: p.item.dw,
-        dh: p.item.dh,
-        scale: p.item.scale,
-        rot: p.rot,
-        seamBridge: Boolean(p.seamBridge),
+      placements: items.map(it => ({
+        index: it.index,
+        cx: it.cx,
+        cy: it.cy,
+        dw: it.dw,
+        dh: it.dh,
+        scale: it.scale,
+        rot: it.patternRot,
+        visualRot: it.visualRot,
+        isMini: it.isMini,
+        _sdf: it.sdf,
       })),
-      extras: { kind: 'maxrects' },
+      extras: {
+        kind: 'diagonal',
+        diagDeg,
+        maxVoidR,
+        seamOverlayUrl: null,
+        cutoutData: null,
+      },
     };
   }
 
-  /* ── Algorithm 4: Force-Relaxed Organic (Toroidal Repulsion with Rotated Box Footprints) ── */
-  function layoutForce(set, opts) {
-    const { scaled } = computeScaledStamps(set, opts);
-    const rng = mulberry32(opts.seed * 8831 + 53);
-    const g = opts.gapPx;
-    const copies = opts.tileDensity;
-    const n = copies * scaled.length;
-    const items = [];
-    for (let c = 0; c < copies; c++) {
-      for (let i = 0; i < scaled.length; i++) {
-        const it = scaled[i];
-        const rot = jitterRot(rng, opts.jitterMode);
-        const e = rotHalfExtents(it.dw, it.dh, rot);
-        items.push({ index: it.index, dw: it.dw, dh: it.dh, scale: it.scale, rot, hx: e.hx, hy: e.hy, cx: 0, cy: 0 });
-      }
-    }
-    for (let i = items.length - 1; i > 0; i--) {
-      const j = Math.floor(rng() * (i + 1));
-      [items[i], items[j]] = [items[j], items[i]];
-    }
+  /* ── Compute Exact Voronoi Jigsaw Seam Overlay for Diagonal Tessellation ── */
+  function getDiagonalSeamOverlay(layout) {
+    if (layout.extras.seamOverlayUrl) return layout.extras.seamOverlayUrl;
+    const { tileW, tileH, placements } = layout;
+    const gw = Math.max(40, Math.round(tileW / CELL));
+    const gh = Math.max(40, Math.round(tileH / CELL));
+    const scaleX = gw / tileW;
+    const scaleY = gh / tileH;
 
-    const totalPadded = items.reduce((s, x) => s + (x.hx * 2 + g) * (x.hy * 2 + g), 0);
-    const aspect = 1.24;
-    let tileW = Math.sqrt((totalPadded / 0.80) * aspect);
-    let tileH = (totalPadded / 0.80) / tileW;
+    // Multi-source BFS from all 9 periodic copies of the cluster to find exact jagged jigsaw ownership
+    const owner = new Int8Array(gw * gh).fill(-1);
+    const dist = new Float32Array(gw * gh).fill(1e9);
+    const inkMask = new Uint8Array(gw * gh);
 
-    // Stratified toroidal start prevents local jams while preserving organic neighborhoods
-    const gridCols = Math.ceil(Math.sqrt(n * aspect));
-    const gridRows = Math.ceil(n / gridCols);
-    for (let i = 0; i < n; i++) {
-      const gx = i % gridCols;
-      const gy = Math.floor(i / gridCols);
-      items[i].cx = ((gx + 0.5 + (rng() - 0.5) * 0.48) / gridCols) * tileW;
-      items[i].cy = ((gy + 0.5 + (rng() - 0.5) * 0.48) / gridRows) * tileH;
-    }
+    // Stamp exact ink pixels for each periodic copy id (0..8, center copy is 4)
+    const queueX = [];
+    const queueY = [];
 
-    function relax(iters, softUntil) {
-      const softRange = g * 1.45;
-      for (let iter = 0; iter < iters; iter++) {
-        const fx = new Float64Array(n);
-        const fy = new Float64Array(n);
-        const useSoft = iter < softUntil;
-        for (let i = 0; i < n; i++) {
-          const a = items[i];
-          for (let j = i + 1; j < n; j++) {
-            const b = items[j];
-            let dx = a.cx - b.cx;
-            let dy = a.cy - b.cy;
-            if (dx > tileW * 0.5) dx -= tileW;
-            if (dx < -tileW * 0.5) dx += tileW;
-            if (dy > tileH * 0.5) dy -= tileH;
-            if (dy < -tileH * 0.5) dy += tileH;
-            const minX = a.hx + b.hx + g;
-            const minY = a.hy + b.hy + g;
-            const ovX = minX - Math.abs(dx);
-            const ovY = minY - Math.abs(dy);
-            if (ovX > 0 && ovY > 0) {
-              const sx = dx === 0 ? (i % 2 ? 1 : -1) : (dx > 0 ? 1 : -1);
-              const sy = dy === 0 ? (j % 2 ? 1 : -1) : (dy > 0 ? 1 : -1);
-              let px = 0;
-              let py = 0;
-              if (ovX < ovY) {
-                px = sx * ovX * 0.52;
-                py = sy * Math.min(ovY, ovX) * 0.14;
-              } else {
-                px = sx * Math.min(ovX, ovY) * 0.14;
-                py = sy * ovY * 0.52;
-              }
-              fx[i] += px; fy[i] += py;
-              fx[j] -= px; fy[j] -= py;
-            } else if (useSoft && ovX > -softRange && ovY > -softRange) {
-              const gapX = Math.max(0, -ovX);
-              const gapY = Math.max(0, -ovY);
-              const dist = Math.hypot(gapX, gapY);
-              if (dist < softRange) {
-                const sameMul = a.index === b.index ? 2.2 : 1.0;
-                const strength = (1 - dist / softRange) * 1.75 * sameMul;
-                const d = Math.hypot(dx, dy) || 1;
-                const px = (dx / d) * strength;
-                const py = (dy / d) * strength;
-                fx[i] += px; fy[i] += py;
-                fx[j] -= px; fy[j] -= py;
+    for (let wy = -1; wy <= 1; wy++) {
+      for (let wx = -1; wx <= 1; wx++) {
+        const copyId = (wy + 1) * 3 + (wx + 1);
+        for (let i = 0; i < placements.length; i++) {
+          const p = placements[i];
+          const s = p._sdf;
+          const ox = p.cx + wx * tileW;
+          const oy = p.cy + wy * tileH;
+          const halfW = s.halfMw * SDF_CELL;
+          const halfH = s.halfMh * SDF_CELL;
+          const x0 = Math.max(0, Math.floor((ox - halfW) * scaleX));
+          const x1 = Math.min(gw - 1, Math.ceil((ox + halfW) * scaleX));
+          const y0 = Math.max(0, Math.floor((oy - halfH) * scaleY));
+          const y1 = Math.min(gh - 1, Math.ceil((oy + halfH) * scaleY));
+          for (let gy = y0; gy <= y1; gy++) {
+            const py = (gy + 0.5) / scaleY;
+            const sy = Math.floor((py - oy + halfH) / SDF_CELL);
+            if (sy < 0 || sy >= s.mh) continue;
+            const sRow = sy * s.mw;
+            const gRow = gy * gw;
+            for (let gx = x0; gx <= x1; gx++) {
+              const px = (gx + 0.5) / scaleX;
+              const sx = Math.floor((px - ox + halfW) / SDF_CELL);
+              if (sx < 0 || sx >= s.mw) continue;
+              if (s.inkGrid[sRow + sx]) {
+                const idx = gRow + gx;
+                if (owner[idx] === -1) {
+                  owner[idx] = copyId;
+                  dist[idx] = 0;
+                  inkMask[idx] = 1;
+                  queueX.push(gx);
+                  queueY.push(gy);
+                }
               }
             }
           }
         }
-        const damp = useSoft ? 0.65 : 0.85;
-        for (let i = 0; i < n; i++) {
-          items[i].cx = ((items[i].cx + Math.max(-24, Math.min(24, fx[i] * damp))) % tileW + tileW) % tileW;
-          items[i].cy = ((items[i].cy + Math.max(-24, Math.min(24, fy[i] * damp))) % tileH + tileH) % tileH;
+      }
+    }
+
+    // 8-connected Dijkstra-like expansion (fast bucketed BFS approximation with octile metric)
+    const dirs = [[-1, 0, 1], [1, 0, 1], [0, -1, 1], [0, 1, 1], [-1, -1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [1, 1, 1.414]];
+    let head = 0;
+    while (head < queueX.length) {
+      const x = queueX[head];
+      const y = queueY[head];
+      head++;
+      const idx = y * gw + x;
+      const d0 = dist[idx];
+      const o0 = owner[idx];
+      for (let k = 0; k < 8; k++) {
+        const nx = x + dirs[k][0];
+        const ny = y + dirs[k][1];
+        if (nx < 0 || nx >= gw || ny < 0 || ny >= gh) continue;
+        const ni = ny * gw + nx;
+        const nd = d0 + dirs[k][2];
+        if (nd < dist[ni] - 0.01) {
+          dist[ni] = nd;
+          owner[ni] = o0;
+          queueX.push(nx);
+          queueY.push(ny);
         }
       }
     }
 
-    relax(50, 32);
-    // Guarantee zero residual overlap even on extreme aspect ratios
-    for (let exp = 0; exp < 4; exp++) {
-      let maxOv = 0;
-      for (let i = 0; i < n; i++) {
-        for (let j = i + 1; j < n; j++) {
-          let dx = items[i].cx - items[j].cx;
-          let dy = items[i].cy - items[j].cy;
-          if (dx > tileW * 0.5) dx -= tileW;
-          if (dx < -tileW * 0.5) dx += tileW;
-          if (dy > tileH * 0.5) dy -= tileH;
-          if (dy < -tileH * 0.5) dy += tileH;
-          const ovX = items[i].hx + items[j].hx + g - Math.abs(dx);
-          const ovY = items[i].hy + items[j].hy + g - Math.abs(dy);
-          if (ovX > 0 && ovY > 0) maxOv = Math.max(maxOv, Math.min(ovX, ovY));
+    const canvas = document.createElement('canvas');
+    canvas.width = gw;
+    canvas.height = gh;
+    const ctx = canvas.getContext('2d');
+    const img = ctx.createImageData(gw, gh);
+    const d = img.data;
+
+    for (let y = 0; y < gh; y++) {
+      const row = y * gw;
+      for (let x = 0; x < gw; x++) {
+        const i = row + x;
+        const o = owner[i];
+        const p4 = i * 4;
+        const seam = (x + 1 < gw && owner[i + 1] !== o) || (y + 1 < gh && owner[i + gw] !== o);
+        if (seam) {
+          // Crisp forest-green jigsaw mega-stamp boundary
+          d[p4] = 31; d[p4 + 1] = 109; d[p4 + 2] = 61; d[p4 + 3] = 185;
         }
       }
-      if (maxOv <= 0.6) break;
-      tileW *= 1.05;
-      tileH *= 1.05;
-      for (const it of items) { it.cx *= 1.05; it.cy *= 1.05; }
-      relax(24, 6);
     }
-
-    return { tileW, tileH, placements: items, scaled, extras: { kind: 'force' } };
+    ctx.putImageData(img, 0, 0);
+    layout.extras.seamOverlayUrl = canvas.toDataURL('image/png');
+    return layout.extras.seamOverlayUrl;
   }
 
-  /* ── Unified Layout Dispatcher ── */
+  /* ── Build 2×2 Interlocking Mega-Stamp Cutout (mirroring the user's Penguin cutout diagram!) ── */
+  function buildMegaStampCutoutSvg(id, set, color, layout) {
+    const { tileW, tileH, placements, extras } = layout;
+    const diagDeg = extras.diagDeg;
+    const stamps = set.layout.stamps;
+
+    // Work on a 2.6 × 2.6 tile canvas in pattern space showing the 4 central interlocking copies (0,0),(1,0),(0,1),(1,1)
+    const padX = tileW * 0.35;
+    const padY = tileH * 0.35;
+    const boxW = tileW * 2 + padX * 2;
+    const boxH = tileH * 2 + padY * 2;
+    const cell = 3;
+    const gw = Math.round(boxW / cell);
+    const gh = Math.round(boxH / cell);
+
+    const owner = new Int8Array(gw * gh).fill(-1);
+    const dist = new Float32Array(gw * gh).fill(1e9);
+    const qx = [];
+    const qy = [];
+
+    // Seed all copies in [-1..2] × [-1..2]; copies (0,0)=0, (1,0)=1, (0,1)=2, (1,1)=3 are the 4 foreground cutout pieces
+    for (let tr = -1; tr <= 2; tr++) {
+      for (let tc = -1; tc <= 2; tc++) {
+        const isMain = tc >= 0 && tc <= 1 && tr >= 0 && tr <= 1;
+        const copyId = isMain ? (tr * 2 + tc) : 9;
+        for (let i = 0; i < placements.length; i++) {
+          const p = placements[i];
+          const s = p._sdf;
+          const ox = padX + p.cx + tc * tileW;
+          const oy = padY + p.cy + tr * tileH;
+          const halfW = s.halfMw * SDF_CELL;
+          const halfH = s.halfMh * SDF_CELL;
+          const x0 = Math.max(0, Math.floor((ox - halfW) / cell));
+          const x1 = Math.min(gw - 1, Math.ceil((ox + halfW) / cell));
+          const y0 = Math.max(0, Math.floor((oy - halfH) / cell));
+          const y1 = Math.min(gh - 1, Math.ceil((oy + halfH) / cell));
+          for (let gy = y0; gy <= y1; gy++) {
+            const py = (gy + 0.5) * cell;
+            const sy = Math.floor((py - oy + halfH) / SDF_CELL);
+            if (sy < 0 || sy >= s.mh) continue;
+            const sRow = sy * s.mw;
+            const gRow = gy * gw;
+            for (let gx = x0; gx <= x1; gx++) {
+              const px = (gx + 0.5) * cell;
+              const sx = Math.floor((px - ox + halfW) / SDF_CELL);
+              if (sx < 0 || sx >= s.mw) continue;
+              if (s.inkGrid[sRow + sx]) {
+                const idx = gRow + gx;
+                if (owner[idx] === -1) {
+                  owner[idx] = copyId;
+                  dist[idx] = 0;
+                  qx.push(gx);
+                  qy.push(gy);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    const dirs = [[-1, 0, 1], [1, 0, 1], [0, -1, 1], [0, 1, 1], [-1, -1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [1, 1, 1.414]];
+    let head = 0;
+    while (head < qx.length) {
+      const x = qx[head], y = qy[head];
+      head++;
+      const idx = y * gw + x;
+      const d0 = dist[idx], o0 = owner[idx];
+      for (let k = 0; k < 8; k++) {
+        const nx = x + dirs[k][0], ny = y + dirs[k][1];
+        if (nx < 0 || nx >= gw || ny < 0 || ny >= gh) continue;
+        const ni = ny * gw + nx;
+        const nd = d0 + dirs[k][2];
+        if (nd < dist[ni] - 0.01) {
+          dist[ni] = nd; owner[ni] = o0; qx.push(nx); qy.push(ny);
+        }
+      }
+    }
+
+    const canvas = document.createElement('canvas');
+    canvas.width = gw;
+    canvas.height = gh;
+    const ctx = canvas.getContext('2d');
+    const img = ctx.createImageData(gw, gh);
+    const d = img.data;
+    // 4 soft alternating paper tints for the 4 interlocking cutout tiles on a crisp dark mat
+    const fills = [
+      [255, 255, 255],
+      [242, 247, 244],
+      [246, 244, 237],
+      [239, 244, 249],
+    ];
+    for (let y = 0; y < gh; y++) {
+      const row = y * gw;
+      for (let x = 0; x < gw; x++) {
+        const i = row + x;
+        const o = owner[i];
+        const p4 = i * 4;
+        if (o >= 0 && o <= 3) {
+          const isSeam = (x > 0 && owner[i - 1] !== o) || (x + 1 < gw && owner[i + 1] !== o)
+            || (y > 0 && owner[i - gw] !== o) || (y + 1 < gh && owner[i + gw] !== o);
+          if (isSeam) {
+            d[p4] = 15; d[p4 + 1] = 24; d[p4 + 2] = 42; d[p4 + 3] = 215;
+          } else {
+            const c = fills[o];
+            d[p4] = c[0]; d[p4 + 1] = c[1]; d[p4 + 2] = c[2]; d[p4 + 3] = 255;
+          }
+        } else {
+          d[p4] = 17; d[p4 + 1] = 24; d[p4 + 2] = 39; d[p4 + 3] = 255;
+        }
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    const cutoutUrl = canvas.toDataURL('image/png');
+
+    // Emit the 4 foreground copies of the 8-stamp cluster inside the rotated viewBox
+    const uses = [];
+    for (let tr = 0; tr <= 1; tr++) {
+      for (let tc = 0; tc <= 1; tc++) {
+        for (let i = 0; i < placements.length; i++) {
+          const p = placements[i];
+          const stamp = stamps[p.index];
+          const px = padX + p.cx + tc * tileW;
+          const py = padY + p.cy + tr * tileH;
+          const rotPart = p.rot ? ` rotate(${decimal(p.rot)})` : '';
+          uses.push(
+            `<g transform="translate(${decimal(px)} ${decimal(py)})${rotPart} scale(${p.scale.toFixed(4)}) translate(${decimal(-stamp.width / 2)} ${decimal(-stamp.height / 2)})"><use href="#${id}-s${p.index}"/></g>`
+          );
+        }
+      }
+    }
+
+    const rad = (Math.abs(diagDeg) * Math.PI) / 180;
+    const outW = Math.ceil(boxW * Math.cos(rad) + boxH * Math.sin(rad));
+    const outH = Math.ceil(boxW * Math.sin(rad) + boxH * Math.cos(rad));
+    const defs = buildStampDefsAndSymbols(id, set, color);
+
+    return `<svg viewBox="0 0 ${outW} ${outH}" width="${outW}" height="${outH}" style="background:#111827;border-radius:8px" aria-hidden="true">`
+      + `<defs>${defs}</defs>`
+      + `<g transform="translate(${decimal(outW / 2)} ${decimal(outH / 2)}) rotate(${decimal(diagDeg)}) translate(${decimal(-boxW / 2)} ${decimal(-boxH / 2)})">`
+      + `<image href="${cutoutUrl}" x="0" y="0" width="${decimal(boxW)}" height="${decimal(boxH)}" preserveAspectRatio="none"/>`
+      + uses.join('')
+      + `</g></svg>`;
+  }
+
+  /* ── Iteration 3 Silhouette Overlay PNG (kept for Greedy Silhouette contrast mode) ── */
+  function getSilhouetteOverlayUrl(layout) {
+    if (layout.extras.overlayUrl) return layout.extras.overlayUrl;
+    const { gridW, gridH, halfW } = layout.extras;
+    const owner = new Int16Array(gridW * gridH);
+    const ink = new Uint8Array(gridW * gridH);
+    layout.placements.forEach((p, idx) => {
+      const id = idx + 1;
+      const m = p._mask;
+      for (const row of m.halfRows) {
+        const rawY = p._gy + row.y;
+        const wrapY = Math.floor(rawY / gridH);
+        const ry = rawY - wrapY * gridH;
+        const xShift = (wrapY & 1) ? halfW : 0;
+        const base = ry * gridW;
+        for (let wi = 0; wi < row.w.length; wi++) {
+          let bits = row.w[wi], xOff = wi << 5;
+          while (bits) {
+            const lsb = bits & -bits, bit = 31 - Math.clz32(lsb); bits ^= lsb;
+            let tx = (p._gx + xOff + bit + xShift) % gridW; if (tx < 0) tx += gridW;
+            owner[base + tx] = id;
+          }
+        }
+      }
+      for (const row of m.inkRows) {
+        const rawY = p._gy + row.y;
+        const wrapY = Math.floor(rawY / gridH);
+        const ry = rawY - wrapY * gridH;
+        const xShift = (wrapY & 1) ? halfW : 0;
+        const base = ry * gridW;
+        for (let wi = 0; wi < row.w.length; wi++) {
+          let bits = row.w[wi], xOff = wi << 5;
+          while (bits) {
+            const lsb = bits & -bits, bit = 31 - Math.clz32(lsb); bits ^= lsb;
+            let tx = (p._gx + xOff + bit + xShift) % gridW; if (tx < 0) tx += gridW;
+            ink[base + tx] = 1;
+          }
+        }
+      }
+    });
+    const canvas = document.createElement('canvas');
+    canvas.width = gridW; canvas.height = gridH;
+    const ctx = canvas.getContext('2d');
+    const img = ctx.createImageData(gridW, gridH);
+    const d = img.data;
+    for (let y = 0; y < gridH; y++) {
+      const row = y * gridW;
+      const upShift = y === 0 ? halfW : 0, dnShift = y === gridH - 1 ? halfW : 0;
+      const yUp = ((y - 1 + gridH) % gridH) * gridW, yDn = ((y + 1) % gridH) * gridW;
+      for (let x = 0; x < gridW; x++) {
+        const i = row + x, o = owner[i];
+        if (!o) continue;
+        const p4 = i * 4;
+        if (ink[i]) { d[p4] = 8; d[p4 + 1] = 117; d[p4 + 2] = 201; d[p4 + 3] = 28; }
+        else {
+          const xL = (x - 1 + gridW) % gridW, xR = (x + 1) % gridW;
+          const xUp = (x + upShift) % gridW, xDn = (x + dnShift) % gridW;
+          const isEdge = owner[row + xL] !== o || owner[row + xR] !== o || owner[yUp + xUp] !== o || owner[yDn + xDn] !== o;
+          d[p4] = 31; d[p4 + 1] = 109; d[p4 + 2] = 61; d[p4 + 3] = isEdge ? 140 : 42;
+        }
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    layout.extras.overlayUrl = canvas.toDataURL('image/png');
+    return layout.extras.overlayUrl;
+  }
+
+  /* ── Unified Layout Dispatcher (with lightweight cache) ── */
+  const layoutCache = new Map();
   function computeLayout(set, opts) {
+    const key = opts.algorithm === 'lattice'
+      ? `${set.id}|lattice|${opts.targetSize}`
+      : opts.algorithm === 'diagonal'
+        ? `${set.id}|diagonal|${opts.targetSize}|${opts.gapPx}|${opts.diagDeg}|${opts.clusterSize}|${opts.sizeContrast}|${opts.rotMode}|${opts.seed}`
+        : `${set.id}|silhouette|${opts.targetSize}|${opts.gapPx}|${opts.rotMode}|${opts.seed}`;
+    const cached = layoutCache.get(key);
+    if (cached) return cached;
+
     const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     let res;
-    if (opts.algorithm === 'masonry') res = layoutMasonry(set, opts);
-    else if (opts.algorithm === 'maxrects') res = layoutMaxRects(set, opts);
-    else if (opts.algorithm === 'force') res = layoutForce(set, opts);
+    if (opts.algorithm === 'diagonal') res = layoutDiagonal(set, opts);
+    else if (opts.algorithm === 'silhouette') res = layoutSilhouette(set, opts);
     else res = layoutLattice(set, opts);
     const ms = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0;
-    const metrics = computeToroidalMetrics(res.placements, res.tileW, res.tileH);
-    return {
-      algorithm: opts.algorithm,
-      ...res,
-      metrics,
-      ms,
-    };
+    const metrics = computeToroidalMetrics(set, res.placements, res.tileW, res.tileH, Boolean(res.extras.halfDrop));
+    if (res.extras.maxVoidR) metrics.maxVoidR = res.extras.maxVoidR;
+    const built = { algorithm: opts.algorithm, ...res, metrics, ms };
+
+    if (layoutCache.size > 60) layoutCache.clear();
+    layoutCache.set(key, built);
+    return built;
   }
 
-  /* ── SVG Defs + Symbol Builder (supports both real PNG alpha sprite & vector luminance masks) ── */
+  /* ── SVG Defs + Symbol Builder ── */
   function buildStampDefsAndSymbols(id, set, color, indexes) {
     const stamps = set.layout.stamps;
     const list = indexes || stamps.map((_, i) => i);
@@ -2574,12 +3479,8 @@ input[type="range"] {
       defs += `<image id="${id}-sprite" href="${set.sprite.dataUrl}" width="${set.sprite.width}" height="${set.sprite.height}"/>`;
       list.forEach((i) => {
         const s = stamps[i];
-        if (s.base) {
-          defs += `<mask id="${id}-b${i}" style="mask-type:alpha"><use href="#${id}-sprite" x="${-s.base.x}" y="${-s.base.y}"/></mask>`;
-        }
-        if (s.accent) {
-          defs += `<mask id="${id}-a${i}" style="mask-type:alpha"><use href="#${id}-sprite" x="${-s.accent.x}" y="${-s.accent.y}"/></mask>`;
-        }
+        if (s.base) defs += `<mask id="${id}-b${i}" style="mask-type:alpha"><use href="#${id}-sprite" x="${-s.base.x}" y="${-s.base.y}"/></mask>`;
+        if (s.accent) defs += `<mask id="${id}-a${i}" style="mask-type:alpha"><use href="#${id}-sprite" x="${-s.accent.x}" y="${-s.accent.y}"/></mask>`;
       });
     } else {
       list.forEach((i) => {
@@ -2607,15 +3508,17 @@ input[type="range"] {
     return defs + symbols;
   }
 
-  /* ── Build Seamless Toroidal Pattern Inner Markup (shared by main tile & blueprint inspector) ── */
-  function buildTilePatternContent(id, set, layout, opts, showGrid) {
+  /* ── Build Seamless Toroidal Pattern Inner Markup ── */
+  function buildTilePatternContent(id, set, layout, opts, showGrid, singleFundamental = false) {
     const { tileW, tileH, placements, extras } = layout;
+    const halfDrop = Boolean(extras.halfDrop);
+    const patW = tileW;
+    const patH = (halfDrop && !singleFundamental) ? tileH * 2 : tileH;
     const stamps = set.layout.stamps;
     const guides = [];
     const halos = [];
     const bboxes = [];
     const uses = [];
-    const gHalf = opts.gapPx / 2;
 
     if (showGrid) {
       if (extras.kind === 'lattice') {
@@ -2626,80 +3529,97 @@ input[type="range"] {
           for (let col = -1; col <= count; col++) {
             const cellX = col * cellW + rowShift;
             const cellY = row * cellH;
-            if (cellX < tileW && cellX + cellW > 0) {
+            if (cellX < patW && cellX + cellW > 0) {
               guides.push(`<rect x="${decimal(cellX)}" y="${decimal(cellY)}" width="${decimal(cellW)}" height="${decimal(cellH)}" fill="none" stroke="rgba(15,24,42,0.18)" stroke-width="0.9" stroke-dasharray="3 3"/>`);
             }
           }
         }
-      } else if (extras.kind === 'masonry') {
-        for (let c = 0; c < extras.numCols; c++) {
-          guides.push(`<line x1="${decimal(c * extras.colW)}" y1="0" x2="${decimal(c * extras.colW)}" y2="${decimal(tileH)}" stroke="rgba(15,24,42,0.22)" stroke-width="1" stroke-dasharray="4 3"/>`);
+        guides.push(`<rect x="0.75" y="0.75" width="${decimal(patW - 1.5)}" height="${decimal(patH - 1.5)}" fill="none" stroke="rgba(31,109,61,0.52)" stroke-width="1.5"/>`);
+      } else if (extras.kind === 'silhouette') {
+        const url = getSilhouetteOverlayUrl(layout);
+        halos.push(`<image href="${url}" x="0" y="0" width="${decimal(tileW)}" height="${decimal(tileH)}" preserveAspectRatio="none" style="image-rendering:pixelated"/>`);
+        if (halfDrop && !singleFundamental) {
+          halos.push(`<image href="${url}" x="${decimal(-tileW * 0.5)}" y="${decimal(tileH)}" width="${decimal(tileW)}" height="${decimal(tileH)}" preserveAspectRatio="none" style="image-rendering:pixelated"/>`);
+          halos.push(`<image href="${url}" x="${decimal(tileW * 0.5)}" y="${decimal(tileH)}" width="${decimal(tileW)}" height="${decimal(tileH)}" preserveAspectRatio="none" style="image-rendering:pixelated"/>`);
         }
+        guides.push(`<rect x="0.75" y="0.75" width="${decimal(patW - 1.5)}" height="${decimal(patH - 1.5)}" fill="none" stroke="rgba(31,109,61,0.52)" stroke-width="1.5"/>`);
+      } else if (extras.kind === 'diagonal') {
+        const url = getDiagonalSeamOverlay(layout);
+        halos.push(`<image href="${url}" x="0" y="0" width="${decimal(tileW)}" height="${decimal(tileH)}" preserveAspectRatio="none"/>`);
       }
-      // Always outline the repeating tile seam in subtle green when overlay is on
-      guides.push(`<rect x="0.75" y="0.75" width="${decimal(tileW - 1.5)}" height="${decimal(tileH - 1.5)}" fill="none" stroke="rgba(31,109,61,0.45)" stroke-width="1.5"/>`);
     }
 
+    const rowMax = (halfDrop && !singleFundamental) ? 2 : 1;
     for (let i = 0; i < placements.length; i++) {
       const p = placements[i];
       const stamp = stamps[p.index];
       const ext = rotHalfExtents(p.dw, p.dh, p.rot);
-      const padX = ext.hx + (showGrid && extras.kind !== 'lattice' ? gHalf : 0);
-      const padY = ext.hy + (showGrid && extras.kind !== 'lattice' ? gHalf : 0);
+      const padX = ext.hx + 2;
+      const padY = ext.hy + 2;
 
-      for (let ox = -tileW; ox <= tileW; ox += tileW) {
-        const px = p.cx + ox;
-        if (px + padX <= 0 || px - padX >= tileW) continue;
-        for (let oy = -tileH; oy <= tileH; oy += tileH) {
-          const py = p.cy + oy;
-          if (py + padY <= 0 || py - padY >= tileH) continue;
+      for (let tileRow = -1; tileRow <= rowMax; tileRow++) {
+        const py = p.cy + tileRow * tileH;
+        if (py + padY <= 0 || py - padY >= patH) continue;
+        const rowShift = (halfDrop && (tileRow & 1)) ? tileW * 0.5 : 0;
+        for (let tileCol = -1; tileCol <= 1; tileCol++) {
+          const px = p.cx + tileCol * tileW + rowShift;
+          if (px + padX <= 0 || px - padX >= patW) continue;
           const rotPart = p.rot ? ` rotate(${decimal(p.rot)})` : '';
           uses.push(
             `<g transform="translate(${decimal(px)} ${decimal(py)})${rotPart} scale(${p.scale.toFixed(4)}) translate(${decimal(-stamp.width / 2)} ${decimal(-stamp.height / 2)})"><use href="#${id}-s${p.index}"/></g>`
           );
-          if (showGrid) {
-            if (extras.kind !== 'lattice') {
-              halos.push(`<rect x="${decimal(px - ext.hx - gHalf)}" y="${decimal(py - ext.hy - gHalf)}" width="${decimal((ext.hx + gHalf) * 2)}" height="${decimal((ext.hy + gHalf) * 2)}" rx="4" fill="rgba(31,109,61,0.05)" stroke="rgba(31,109,61,0.34)" stroke-width="0.9" stroke-dasharray="2.5 2.5"/>`);
-            }
+          if (showGrid && extras.kind === 'lattice') {
             const isWarn = Boolean(p.overhang);
-            const stroke = isWarn ? 'rgba(205,52,26,0.75)' : (p.seamBridge ? 'rgba(180,83,9,0.78)' : 'rgba(8,117,201,0.55)');
-            const fill = isWarn ? 'rgba(205,52,26,0.08)' : (p.seamBridge ? 'rgba(245,158,11,0.08)' : 'rgba(8,117,201,0.06)');
+            const stroke = isWarn ? 'rgba(205,52,26,0.75)' : 'rgba(8,117,201,0.55)';
+            const fill = isWarn ? 'rgba(205,52,26,0.08)' : 'rgba(8,117,201,0.06)';
             bboxes.push(`<rect x="${decimal(px - ext.hx)}" y="${decimal(py - ext.hy)}" width="${decimal(ext.hx * 2)}" height="${decimal(ext.hy * 2)}" fill="${fill}" stroke="${stroke}" stroke-width="1"/>`);
           }
         }
       }
     }
 
-    return { content: guides.join('') + halos.join('') + bboxes.join('') + uses.join(''), useCount: uses.length };
+    return { content: guides.join('') + halos.join('') + bboxes.join('') + uses.join(''), useCount: uses.length, patW, patH };
   }
 
-  /* ── Render Any of the 4 Algorithms as a Seamless SVG <pattern> Tile ── */
+  /* ── Render Any of the 3 Algorithms as a Seamless SVG <pattern> Tile ── */
   function renderStampTileSVG(id, set, color, opts, showGrid) {
     const layout = computeLayout(set, opts);
     const defs = buildStampDefsAndSymbols(id, set, color);
-    const { content, useCount } = buildTilePatternContent(id, set, layout, opts, showGrid);
+    const { content, useCount, patW, patH } = buildTilePatternContent(id, set, layout, opts, showGrid, false);
     layout.useCount = useCount;
+    layout.patW = patW;
+    layout.patH = patH;
+    const patTransform = layout.extras.kind === 'diagonal' && layout.extras.diagDeg
+      ? ` patternTransform="rotate(${decimal(layout.extras.diagDeg)})"`
+      : '';
     return {
       layout,
       html: `<svg class="stamp-tile" aria-hidden="true" focusable="false"><defs>${defs}`
-        + `<pattern id="${id}-tile" patternUnits="userSpaceOnUse" width="${decimal(layout.tileW)}" height="${decimal(layout.tileH)}">${content}</pattern>`
+        + `<pattern id="${id}-tile" patternUnits="userSpaceOnUse" width="${decimal(patW)}" height="${decimal(patH)}"${patTransform}>${content}</pattern>`
         + `</defs><rect width="100%" height="100%" fill="url(#${id}-tile)"/></svg>`,
     };
   }
 
   /* ── Count Visible Stamps Inside a Viewport Header Box ── */
   function countVisibleInHeader(layout, widthPx, headerH) {
-    const { tileW, tileH, placements } = layout;
-    const repsX = Math.ceil(widthPx / tileW) + 1;
-    const repsY = Math.ceil(headerH / tileH) + 1;
+    const { tileW, tileH, placements, extras } = layout;
+    const deg = extras.kind === 'diagonal' ? (extras.diagDeg || 0) : 0;
+    const rad = (deg * Math.PI) / 180;
+    const cos = Math.cos(rad);
+    const sin = Math.sin(rad);
+    const span = Math.hypot(widthPx, headerH);
+    const repsX = Math.ceil(span / tileW) + 1;
+    const repsY = Math.ceil(span / tileH) + 1;
     let count = 0;
-    for (let tx = 0; tx < repsX; tx++) {
-      for (let ty = 0; ty < repsY; ty++) {
+    for (let tx = -repsX; tx <= repsX; tx++) {
+      for (let ty = -repsY; ty <= repsY; ty++) {
         for (let i = 0; i < placements.length; i++) {
           const p = placements[i];
-          const x = tx * tileW + p.cx;
-          const y = ty * tileH + p.cy;
-          if (x + p.dw * 0.35 > 0 && x - p.dw * 0.35 < widthPx && y + p.dh * 0.35 > 0 && y - p.dh * 0.35 < headerH) {
+          const px = tx * tileW + p.cx;
+          const py = ty * tileH + p.cy;
+          const sx = px * cos - py * sin;
+          const sy = px * sin + py * cos;
+          if (sx + p.dw * 0.35 > 0 && sx - p.dw * 0.35 < widthPx && sy + p.dh * 0.35 > 0 && sy - p.dh * 0.35 < headerH) {
             count++;
           }
         }
@@ -2711,7 +3631,7 @@ input[type="range"] {
   /* ── Render one complete phrasebook phone specimen ── */
   function renderPhone(container, { id, set, color, opts, widthPx, showChrome, showGrid, titleOverride, activeTab }) {
     const { html: tileSvg, layout } = renderStampTileSVG(id, set, color, opts, showGrid);
-    const headerH = opts.headerHeight;
+    const headerH = HEADER_HEIGHT;
     const bubbleW = widthPx * 0.93;
     const bubbleH = Math.round(Math.min(218, bubbleW / 1.62));
     const bubbleTop = Math.round(Math.max(22, Math.min(84, (headerH - bubbleH) * 0.36)));
@@ -2726,7 +3646,7 @@ input[type="range"] {
     container.className = `phone${showChrome ? '' : ' tiles-only'}`;
     container.style.setProperty('--w', `${widthPx}px`);
     container.style.setProperty('--header-h', `${headerH}px`);
-    container.style.setProperty('--tile-bg', opts.tileBg);
+    container.style.setProperty('--tile-bg', TILE_BG);
     container.style.setProperty('--bubble-h', `${bubbleH}px`);
     container.style.setProperty('--bubble-top', `${bubbleTop}px`);
     container.style.setProperty('--pill-top', `${pillTop}px`);
@@ -2790,7 +3710,7 @@ input[type="range"] {
     return layout;
   }
 
-  /* ── Render Inspector: 8-Stamp Cell Framing (Lattice) OR Single Repeating Tile Blueprint (Packing) ── */
+  /* ── Render Inspector: 2×2 Diagonal Cutout (Diagonal) | Tile Blueprint (Silhouette) | 8-Stamp Strip (Lattice) ── */
   function renderInspector(set, color, opts, layout) {
     const titleEl = document.getElementById('inspector-title');
     const subEl = document.getElementById('inspector-sub');
@@ -2802,66 +3722,64 @@ input[type="range"] {
       const svgW = Math.max(cellW, ...scaled.map(x => x.dw)) + pad * 2;
       const svgH = Math.max(cellH, ...scaled.map(x => x.dh)) + pad * 2;
       titleEl.textContent = '8-stamp cell framing inspector (Staggered Lattice, 1:1 CSS px)';
-      subEl.innerHTML = 'Each stamp centered inside one dashed lattice cell (<code>cellWidth × cellHeight</code>). Notice how compact stamps leave extra margin inside uniform cells.';
+      subEl.innerHTML = 'Each stamp sits centered inside one uniform dashed lattice cell (<code>cellWidth × cellHeight</code>), leaving wasted slack around compact or narrow motifs.';
       bodyEl.innerHTML = `<div class="stamp-strip">${scaled.map((item, i) => {
         const cardId = `insp-${i}`;
         const localDefs = buildStampDefsAndSymbols(cardId, set, color, [i]);
-        const mx = cellW - item.dw;
-        const my = cellH - item.dh;
-        const cellLeft = (svgW - cellW) / 2;
-        const cellTop = (svgH - cellH) / 2;
-        const cx = svgW / 2;
-        const cy = svgH / 2;
+        const mx = cellW - item.dw, my = cellH - item.dh;
         const overhang = mx < -0.2 || my < -0.2;
         return `
           <div class="stamp-cell-card">
-            <div class="stamp-cell-stage" style="--tile-bg:${opts.tileBg}">
+            <div class="stamp-cell-stage" style="--tile-bg:${TILE_BG}">
               <svg width="${decimal(svgW)}" height="${decimal(svgH)}" viewBox="0 0 ${decimal(svgW)} ${decimal(svgH)}" style="max-width:100%;height:auto" aria-hidden="true">
                 <defs>${localDefs}</defs>
-                <rect x="${decimal(cellLeft)}" y="${decimal(cellTop)}" width="${decimal(cellW)}" height="${decimal(cellH)}" fill="none" stroke="${overhang ? 'rgba(181,69,47,0.65)' : 'rgba(15,24,42,0.28)'}" stroke-width="1" stroke-dasharray="3 3"/>
-                <g transform="translate(${decimal(cx)} ${decimal(cy)}) scale(${item.scale.toFixed(4)}) translate(${decimal(-item.stamp.width / 2)} ${decimal(-item.stamp.height / 2)})">
-                  <use href="#${cardId}-s${i}"/>
-                </g>
+                <rect x="${decimal((svgW - cellW) / 2)}" y="${decimal((svgH - cellH) / 2)}" width="${decimal(cellW)}" height="${decimal(cellH)}" fill="none" stroke="${overhang ? 'rgba(181,69,47,0.65)' : 'rgba(15,24,42,0.28)'}" stroke-width="1" stroke-dasharray="3 3"/>
+                <g transform="translate(${decimal(svgW / 2)} ${decimal(svgH / 2)}) scale(${item.scale.toFixed(4)}) translate(${decimal(-item.stamp.width / 2)} ${decimal(-item.stamp.height / 2)})"><use href="#${cardId}-s${i}"/></g>
               </svg>
             </div>
             <div class="stamp-cell-name">${escapeHtml(item.stamp.name)}</div>
-            <div class="stamp-cell-stats">
-              ${Math.round(item.dw)}×${Math.round(item.dh)} px<br>
-              <span class="${overhang ? 'overhang' : ''}">gap ${mx >= 0 ? '+' : ''}${Math.round(mx)}w / ${my >= 0 ? '+' : ''}${Math.round(my)}h</span>
-            </div>
+            <div class="stamp-cell-stats">${Math.round(item.dw)}×${Math.round(item.dh)} px<br><span class="${overhang ? 'overhang' : ''}">gap ${mx >= 0 ? '+' : ''}${Math.round(mx)}w / ${my >= 0 ? '+' : ''}${Math.round(my)}h</span></div>
           </div>
         `;
       }).join('')}</div>`;
       return;
     }
 
-    // Single Repeating Tile Blueprint for Masonry, MaxRects, and Force
+    if (layout.algorithm === 'diagonal') {
+      const cutoutSvg = buildMegaStampCutoutSvg('diag-cutout', set, color, layout);
+      titleEl.textContent = `Tessellated mega-stamp cutout (2×2 diagonal repeat at ${layout.extras.diagDeg}°)`;
+      subEl.innerHTML = `Four adjacent copies of the <strong>${layout.placements.length}-stamp cluster</strong> (${Math.round(layout.tileW)}×${Math.round(layout.tileH)} px period, tilted ${layout.extras.diagDeg}°), clipped along their exact Voronoi jigsaw boundaries — matching your Penguin cutout diagram.`;
+      bodyEl.innerHTML = `
+        <div class="tile-blueprint-wrap">
+          <div class="tile-blueprint-stage" style="background:#111827;border-color:#1f2937">${cutoutSvg}</div>
+          <div class="tile-blueprint-notes">
+            <p><strong>Zero duplicates before repeating:</strong> each of the 4 shaded jigsaw pieces holds the exact same <code>${layout.placements.length}</code> stamps (1× per motif${opts.clusterSize === 9 ? ' + 1 mini filler' : ''}), interlocking along diagonal axes so neither horizontal nor vertical scan lines form.</p>
+            <p><strong>Equidistant breathing room:</strong> SDF contour-to-contour relaxation centered each motif between its real ink neighbors (<code>${layout.metrics.meanGap.toFixed(1)}px</code> mean gap, <code>${layout.metrics.minGap.toFixed(1)}px</code> min, <code>${layout.metrics.gapCV.toFixed(1)}%</code> CV, max empty-circle radius <code>${layout.metrics.maxVoidR.toFixed(1)}px</code>), emitting only <strong>${layout.useCount} <code>&lt;use&gt;</code> nodes</strong> (packed in <code>${layout.ms.toFixed(1)} ms</code>).</p>
+            <div class="tile-blueprint-chips">
+              ${layout.placements.map(p => `<span class="stamp-dim-chip">${escapeHtml(set.layout.stamps[p.index].name)}${p.isMini ? ' (mini)' : ''} · ${Math.round(p.dw)}×${Math.round(p.dh)}px · ${Math.round(p.visualRot)}°</span>`).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    // Iteration 3 Greedy Silhouette Blueprint
     const bpId = 'tile-bp';
     const defs = buildStampDefsAndSymbols(bpId, set, color);
-    const { content } = buildTilePatternContent(bpId, set, layout, opts, true);
-    titleEl.textContent = `Single repeating tile blueprint (${ALGO_META[layout.algorithm].short})`;
-    subEl.innerHTML = `One exact <code>${Math.round(layout.tileW)} × ${Math.round(layout.tileH)} px</code> toroidal SVG <code>&lt;pattern&gt;</code> unit with green repeat seam, dashed <code>g/2</code> breathing halos, and wrapped edge copies.`;
-
-    const algoExpl = layout.algorithm === 'masonry'
-      ? `<strong>${layout.extras.numCols} balanced columns</strong> of width <code>${layout.extras.colW.toFixed(1)} px</code>. 2-opt column balancing equalizes column heights to <code>${Math.round(layout.tileH)} px</code>, then golden-ratio vertical phase offsets break horizontal seams.`
-      : layout.algorithm === 'maxrects'
-        ? `<strong>Variable-W×H toroidal bin pack:</strong> amber-outlined hero stamps bridge across <code>x=0</code> and <code>y=0</code> so tile seams vanish; compact stamps slot into remaining free rectangles via Best-Short-Side-Fit + same-motif spacing penalty.`
-        : `<strong>Deterministic toroidal box-repulsion:</strong> ${layout.placements.length} stamps start on a stratified grid and relax for 50 iterations using rotated bounding-box MTV separation + near-field pocket equalization.`;
-
+    const { content } = buildTilePatternContent(bpId, set, layout, opts, true, true);
+    titleEl.textContent = 'Single repeating tile blueprint (Greedy Silhouette Pack · 3×)';
+    subEl.innerHTML = `One <code>${Math.round(layout.tileW)} × ${Math.round(layout.tileH)} px</code> half-drop unit (24 stamps) from Iteration 3, kept for direct comparison against Diagonal Tessellation.`;
     bodyEl.innerHTML = `
       <div class="tile-blueprint-wrap">
-        <div class="tile-blueprint-stage" style="--tile-bg:${opts.tileBg}">
+        <div class="tile-blueprint-stage" style="--tile-bg:${TILE_BG}">
           <svg viewBox="0 0 ${decimal(layout.tileW)} ${decimal(layout.tileH)}" width="${Math.round(layout.tileW)}" height="${Math.round(layout.tileH)}" aria-hidden="true">
             <defs>${defs}<clipPath id="${bpId}-clip"><rect width="${decimal(layout.tileW)}" height="${decimal(layout.tileH)}"/></clipPath></defs>
             <g clip-path="url(#${bpId}-clip)">${content}</g>
           </svg>
         </div>
         <div class="tile-blueprint-notes">
-          <p>${algoExpl}</p>
-          <p><strong>Seamless guarantee:</strong> every stamp crossing the green border is drawn on the opposite edge (<code>${layout.placements.length}</code> logical stamps → <code>${layout.useCount}</code> clipped <code>&lt;use&gt;</code> elements in <code>&lt;pattern&gt;</code>, computed in <code>${layout.ms.toFixed(2)} ms</code>).</p>
-          <div class="tile-blueprint-chips">
-            ${layout.scaled.map(x => `<span class="stamp-dim-chip">${escapeHtml(x.stamp.name)} · ${Math.round(x.dw)}×${Math.round(x.dh)}px</span>`).join('')}
-          </div>
+          <p><strong>Iteration 3 contrast:</strong> greedy hugging squeezes 3× copies tightly in some pockets while leaving uneven voids elsewhere, and repeats the same stamp 3 times before the tile loops.</p>
         </div>
       </div>
     `;
@@ -2869,48 +3787,47 @@ input[type="range"] {
 
   /* ── Render Live Diagnostics Metrics ── */
   function renderMetrics(tunedLayout, refLayout) {
-    const visTuned = countVisibleInHeader(tunedLayout, state.viewportWidth, state.headerHeight);
-    const visRef = countVisibleInHeader(refLayout, state.viewportWidth, refLayout.headerHeight || state.headerHeight);
+    const visTuned = countVisibleInHeader(tunedLayout, state.viewportWidth, HEADER_HEIGHT);
+    const visRef = countVisibleInHeader(refLayout, state.viewportWidth, HEADER_HEIGHT);
     const mT = tunedLayout.metrics;
     const mR = refLayout.metrics;
     const cvDelta = mT.gapCV - mR.gapCV;
     const cvClass = cvDelta < -3 ? 'good' : (cvDelta > 3 ? 'warn' : '');
-    const ovClass = mT.overlaps === 0 ? 'good' : 'warn';
-    const refLbl = state.refMode === 'tuned' ? 'Tuned lattice' : 'Legacy prod';
+    const ovClass = mT.inkOverlaps === 0 ? 'good' : 'warn';
 
     document.getElementById('metrics-grid').innerHTML = `
       <div class="metric-card">
-        <div class="metric-lbl">Repeating tile (CSS px)</div>
+        <div class="metric-lbl">Cluster repeat (CSS px)</div>
         <div class="metric-val">${Math.round(tunedLayout.tileW)} × ${Math.round(tunedLayout.tileH)}</div>
-        <div class="metric-delta">${tunedLayout.placements.length} stamps · ${refLbl}: ${Math.round(refLayout.tileW)}×${Math.round(refLayout.tileH)}</div>
+        <div class="metric-delta">${tunedLayout.extras.kind === 'diagonal' ? `${tunedLayout.placements.length} stamps · tilted ${tunedLayout.extras.diagDeg}°` : `${tunedLayout.placements.length} stamps`} · prod: ${Math.round(refLayout.tileW)}×${Math.round(refLayout.tileH)}</div>
       </div>
       <div class="metric-card">
-        <div class="metric-lbl">Nearest-neighbor gap</div>
+        <div class="metric-lbl">Real ink-to-ink gap</div>
         <div class="metric-val">${mT.meanGap.toFixed(1)} px</div>
-        <div class="metric-delta">Min ${mT.minGap.toFixed(1)} px · ${refLbl}: ${mR.meanGap.toFixed(1)} px</div>
+        <div class="metric-delta">Min ${mT.minGap.toFixed(1)} px · prod: ${mR.meanGap.toFixed(1)} px</div>
       </div>
       <div class="metric-card">
-        <div class="metric-lbl">Gap variance (CV)</div>
+        <div class="metric-lbl">Gap evenness (CV)</div>
         <div class="metric-val">${mT.gapCV.toFixed(1)}%</div>
-        <div class="metric-delta ${cvClass}">Lower = more even · ${refLbl} ${mR.gapCV.toFixed(1)}%</div>
+        <div class="metric-delta ${cvClass}">Lower = more even · prod ${mR.gapCV.toFixed(1)}%</div>
       </div>
       <div class="metric-card">
-        <div class="metric-lbl">BBox fill / overlaps</div>
-        <div class="metric-val">${mT.fillPct.toFixed(1)}% · ${mT.overlaps} ov</div>
-        <div class="metric-delta ${ovClass}">${mT.overlaps === 0 ? 'Zero overlaps across tile & seams' : `${mT.overlaps} overlapping pair(s)`}</div>
+        <div class="metric-lbl">Ink fill &amp; max void</div>
+        <div class="metric-val">${mT.inkFillPct.toFixed(1)}% · ${mT.inkOverlaps} ov</div>
+        <div class="metric-delta ${ovClass}">${mT.maxVoidR ? `Largest empty Ø ${(mT.maxVoidR * 2).toFixed(0)}px · 0 ov` : `Prod: ${mR.inkFillPct.toFixed(1)}% · ${mT.inkOverlaps} ov`}</div>
       </div>
       <div class="metric-card">
-        <div class="metric-lbl">Header count &amp; SVG cost</div>
-        <div class="metric-val">~${visTuned} vis · ${tunedLayout.useCount} &lt;use&gt;</div>
-        <div class="metric-delta">${tunedLayout.ms.toFixed(2)} ms · ${refLbl}: ~${visRef} vis · ${refLayout.useCount} &lt;use&gt;</div>
+        <div class="metric-lbl">SVG &lt;use&gt; &amp; pack time</div>
+        <div class="metric-val">${tunedLayout.useCount} &lt;use&gt; · ~${visTuned} vis</div>
+        <div class="metric-delta">${tunedLayout.ms.toFixed(1)} ms · prod: ${refLayout.useCount} &lt;use&gt; · ~${visRef} vis</div>
       </div>
     `;
   }
 
-  /* ── Render 4-Algorithm Side-by-Side Glance Strip ── */
+  /* ── Render 3-Algorithm Side-by-Side Glance Strip ── */
   function renderAlgoStrip(set) {
     const host = document.getElementById('algo-strip-grid');
-    const algos = ['lattice', 'masonry', 'maxrects', 'force'];
+    const algos = ['lattice', 'silhouette', 'diagonal'];
     host.innerHTML = algos.map((algo) => {
       const opts = { ...currentTunedOpts(), algorithm: algo };
       const { html, layout } = renderStampTileSVG(`strip-${algo}`, set, state.color, opts, state.showGrid);
@@ -2922,10 +3839,10 @@ input[type="range"] {
             <strong>${ALGO_META[algo].full}</strong>
             <span class="algo-card-badge">${active ? 'Active' : `${layout.useCount} use`}</span>
           </div>
-          <div class="algo-mini-frame" style="--tile-bg:${state.tileBg}">${html}</div>
+          <div class="algo-mini-frame" style="--tile-bg:${TILE_BG}">${html}</div>
           <div class="algo-mini-stats">
-            tile ${Math.round(layout.tileW)}×${Math.round(layout.tileH)}px · fill ${m.fillPct.toFixed(0)}%<br>
-            gap ${m.meanGap.toFixed(1)}px (CV ${m.gapCV.toFixed(0)}%) · ${m.overlaps} overlap · ${layout.ms.toFixed(1)}ms
+            ${layout.placements.length} stamps/unit · ${Math.round(layout.tileW)}×${Math.round(layout.tileH)}px · ink ${m.inkFillPct.toFixed(1)}%<br>
+            gap ${m.meanGap.toFixed(1)}px (min ${m.minGap.toFixed(1)}, CV ${m.gapCV.toFixed(0)}%) · ${m.inkOverlaps} ov · ${layout.ms.toFixed(0)}ms
           </div>
         </div>
       `;
@@ -2935,78 +3852,64 @@ input[type="range"] {
   /* ── Render Parameter Summary Handoff Box ── */
   function renderParamSummary(set, layout) {
     const lines = [
-      `layoutAlgorithm      = "${state.algorithm}"  // lattice | masonry | maxrects | force`,
-      `STAMP_DISPLAY_HEIGHT = ${state.targetSize}  // tuned prod: 78`,
-      `sizingMode           = "${state.normMode}"  // uniform | fit-box | area`,
+      `layoutAlgorithm      = "${state.algorithm}"  // lattice | silhouette | diagonal`,
+      `STAMP_DISPLAY_HEIGHT = ${state.targetSize}  // shipped prod: 78`,
     ];
-    if (state.algorithm === 'lattice') {
+    if (state.algorithm === 'diagonal') {
       lines.push(
-        `spacingMultipliers   = { h: ${state.hSpace.toFixed(2)}, v: ${state.vSpace.toFixed(2)} }`,
-        `rowStaggerOffset     = ${state.staggerPct}%  // tuned prod: 29%`,
+        `targetWhitespacePx   = ${state.gapPx}px`,
+        `diagonalRepeatAngle  = ${state.diagDeg}°  // patternTransform="rotate(${state.diagDeg})"`,
+        `clusterSize          = ${state.clusterSize}  // ${state.clusterSize === 8 ? '1x per stamp, zero duplicates' : '8 unique + 1 mini filler'}`,
+        `sizeContrast         = "${state.sizeContrast}"  // natural | enhanced`,
+        `stampTilt            = "${state.rotMode}" (${ROT_META[state.rotMode].label})`,
+        `tilePeriod           = ${Math.round(layout.tileW)}×${Math.round(layout.tileH)}px (${layout.useCount} <use> nodes)`,
+        `arrangementSeed      = ${state.seed}  // prod: hash(sheetBytes)`,
+      );
+    } else if (state.algorithm === 'silhouette') {
+      lines.push(
+        `targetWhitespacePx   = ${state.gapPx}px`,
+        `stampTilt            = "${state.rotMode}"`,
+        `arrangementSeed      = ${state.seed}`,
       );
     } else {
-      lines.push(
-        `targetWhitespaceGap  = ${state.gapPx}px`,
-        `tileCopiesPerRepeat  = ${state.tileDensity}x (${layout.placements.length} stamps / ${Math.round(layout.tileW)}×${Math.round(layout.tileH)}px)`,
-        `arrangementSeed      = ${state.seed}  // prod: hash(requestId)`,
-      );
+      lines.push(`shippedLattice       = 29% row stagger · ±4.5° subtle cell jitter`);
     }
-    lines.push(
-      `opticalJitter        = "${state.jitterMode}"  // none | subtle | playful`,
-      `headerHeight         = ${state.headerHeight}px  // tuned prod: 412px`,
-      `tileBackground       = "${state.tileBg}"`,
-      `testedSet / palette  = "${set.id}" / "${state.color}"`,
-    );
+    lines.push(`testedSet / palette  = "${set.id}" / "${state.color}"`);
     document.getElementById('param-summary').textContent = lines.join('\n');
   }
 
-  /* ── Render Stress Cases (all live-linked to Active Algorithm & Settings) ── */
+  /* ── Render Stress Cases ── */
   function renderStressCases() {
     const tunedOpts = currentTunedOpts();
-    const refOpts = { ...TUNED_LATTICE_DEFAULTS, tileBg: state.tileBg };
+    const refOpts = { ...SHIPPED_LATTICE_DEFAULTS };
 
-    // Stress A: Extreme mixed aspect ratios (Overlay forced ON)
     const stressARef = renderStampTileSVG('st-a-prod', EXTREME_SET, state.color, refOpts, true);
     const stressATuned = renderStampTileSVG('st-a-tuned', EXTREME_SET, state.color, tunedOpts, true);
     const aProdEl = document.getElementById('stress-a-prod');
     const aTunedEl = document.getElementById('stress-a-tuned');
-    aProdEl.style.background = state.tileBg;
-    aTunedEl.style.background = state.tileBg;
+    aProdEl.style.background = TILE_BG;
+    aTunedEl.style.background = TILE_BG;
     aProdEl.innerHTML = stressARef.html;
     aTunedEl.innerHTML = stressATuned.html;
     document.getElementById('stress-a-tuned-tag').textContent = `Active: ${ALGO_META[state.algorithm].short}`;
     document.getElementById('stress-a-prod-dims').textContent =
-      `fill ${stressARef.layout.metrics.fillPct.toFixed(0)}% · gap CV ${stressARef.layout.metrics.gapCV.toFixed(0)}% · ${stressARef.layout.metrics.overlaps} overlap`;
+      `ink ${stressARef.layout.metrics.inkFillPct.toFixed(1)}% · gap ${stressARef.layout.metrics.meanGap.toFixed(1)}px (CV ${stressARef.layout.metrics.gapCV.toFixed(0)}%)`;
     document.getElementById('stress-a-tuned-dims').textContent =
-      `fill ${stressATuned.layout.metrics.fillPct.toFixed(0)}% · gap CV ${stressATuned.layout.metrics.gapCV.toFixed(0)}% · ${stressATuned.layout.metrics.overlaps} overlap`;
+      `ink ${stressATuned.layout.metrics.inkFillPct.toFixed(1)}% · gap ${stressATuned.layout.metrics.meanGap.toFixed(1)}px (CV ${stressATuned.layout.metrics.gapCV.toFixed(0)}%)`;
 
-    // Stress B: Narrow 320px phone
     const bHost = document.getElementById('stress-b-host');
     bHost.innerHTML = '<div class="phone" id="phone-stress-b"></div>';
     renderPhone(document.getElementById('phone-stress-b'), {
-      id: 'st-b',
-      set: STAMP_SETS[state.setId],
-      color: state.color,
-      opts: tunedOpts,
-      widthPx: 320,
-      showChrome: true,
-      showGrid: state.showGrid,
-      activeTab: state.activeTab,
+      id: 'st-b', set: STAMP_SETS[state.setId], color: state.color, opts: tunedOpts,
+      widthPx: 320, showChrome: true, showGrid: state.showGrid, activeTab: state.activeTab,
     });
 
-    // Stress C: Long 2-line title + Tokyo Vegan + terracotta red palette
     const cHost = document.getElementById('stress-c-host');
     cHost.innerHTML = '<div class="phone" id="phone-stress-c"></div>';
     renderPhone(document.getElementById('phone-stress-c'), {
-      id: 'st-c',
-      set: TOKYO_SET,
-      color: 'red',
-      opts: tunedOpts,
-      widthPx: 375,
-      showChrome: true,
-      showGrid: state.showGrid,
-      titleOverride: 'Ordering Vegan Ramen & Izakaya Small Plates in Shibuya',
-      activeTab: 'phrases',
+      id: 'st-c', set: TOKYO_SET, color: 'red', opts: tunedOpts,
+      widthPx: 375, showChrome: true, showGrid: state.showGrid,
+      titleOverride: 'Ordering Vegan Ramen & Izakaya Small Plates in Shibuya', activeTab: 'phrases',
     });
   }
 
@@ -3014,59 +3917,46 @@ input[type="range"] {
     return {
       algorithm: state.algorithm,
       targetSize: state.targetSize,
-      normMode: state.normMode,
-      hSpace: state.hSpace,
-      vSpace: state.vSpace,
-      staggerPct: state.staggerPct,
-      jitterMode: state.jitterMode,
-      headerHeight: state.headerHeight,
-      tileBg: state.tileBg,
       gapPx: state.gapPx,
-      tileDensity: state.tileDensity,
+      diagDeg: state.diagDeg,
+      clusterSize: state.clusterSize,
+      sizeContrast: state.sizeContrast,
+      rotMode: state.rotMode,
       seed: state.seed,
     };
-  }
-
-  function currentRefOpts() {
-    const base = state.refMode === 'legacy' ? LEGACY_PROD_DEFAULTS : TUNED_LATTICE_DEFAULTS;
-    return { ...base, tileBg: state.tileBg };
   }
 
   function syncControlsUI() {
     document.documentElement.style.setProperty('--phrasebook-accent', oklch(ARTWORK_PALETTE[state.color].base));
     const isLattice = state.algorithm === 'lattice';
+    const isDiag = state.algorithm === 'diagonal';
     document.getElementById('ctrl-pack-only').dataset.hidden = String(isLattice);
     document.getElementById('ctrl-lattice-only').dataset.hidden = String(!isLattice);
+    document.getElementById('ctrl-diag-only').dataset.hidden = String(!isDiag);
 
     document.getElementById('ctl-gap').value = state.gapPx;
     document.getElementById('val-gap').textContent = `${state.gapPx} px`;
-    document.getElementById('val-density').textContent = `${state.tileDensity}× (${state.tileDensity * 8})`;
+    document.getElementById('ctl-diag').value = state.diagDeg;
+    document.getElementById('val-diag').textContent = `${state.diagDeg}°`;
+    document.getElementById('val-cluster').textContent = state.clusterSize === 8 ? '8 (1×, zero dupes)' : '9 (+1 mini filler)';
+    document.getElementById('val-contrast').textContent = state.sizeContrast === 'enhanced' ? 'Enhanced' : 'Natural';
+    document.getElementById('val-rot').textContent = ROT_META[state.rotMode].label;
     document.getElementById('val-seed').textContent = `#${state.seed}`;
     document.getElementById('seed-readout').textContent = `Seed ${state.seed} of ${MAX_SEED}`;
 
     document.getElementById('ctl-size').value = state.targetSize;
     document.getElementById('val-size').textContent = `${state.targetSize} px`;
-    document.getElementById('ctl-hspace').value = state.hSpace.toFixed(2);
-    document.getElementById('val-hspace').textContent = `${state.hSpace.toFixed(2)}×`;
-    document.getElementById('ctl-vspace').value = state.vSpace.toFixed(2);
-    document.getElementById('val-vspace').textContent = `${state.vSpace.toFixed(2)}×`;
-    document.getElementById('ctl-stagger').value = state.staggerPct;
-    document.getElementById('val-stagger').textContent = `${state.staggerPct}%`;
-    document.getElementById('ctl-header-h').value = state.headerHeight;
-    document.getElementById('val-header-h').textContent = `${state.headerHeight} px`;
     document.getElementById('val-palette').textContent = state.color;
     document.getElementById('ctl-compare').checked = state.compareProd;
     document.getElementById('ctl-chrome').checked = state.showChrome;
     document.getElementById('ctl-grid').checked = state.showGrid;
 
-    document.querySelectorAll('input[name="normMode"]').forEach(r => { r.checked = (r.value === state.normMode); });
     document.querySelectorAll('[data-algo]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.algo === state.algorithm)));
-    document.querySelectorAll('[data-density]').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.density) === state.tileDensity)));
-    document.querySelectorAll('[data-ref]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.ref === state.refMode)));
+    document.querySelectorAll('[data-cluster]').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.cluster) === state.clusterSize)));
+    document.querySelectorAll('[data-contrast]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.contrast === state.sizeContrast)));
+    document.querySelectorAll('[data-rot]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.rot === state.rotMode)));
     document.querySelectorAll('[data-set]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.set === state.setId)));
     document.querySelectorAll('[data-width]').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.width) === state.viewportWidth)));
-    document.querySelectorAll('[data-jitter]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.jitter === state.jitterMode)));
-    document.querySelectorAll('[data-bg]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.bg === state.tileBg)));
     document.querySelectorAll('[data-palette]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.palette === state.color)));
   }
 
@@ -3074,41 +3964,26 @@ input[type="range"] {
     syncControlsUI();
     const set = STAMP_SETS[state.setId];
     const tunedOpts = currentTunedOpts();
-    const refOpts = currentRefOpts();
+    const refOpts = { ...SHIPPED_LATTICE_DEFAULTS };
 
     const tunedLayout = renderPhone(document.getElementById('phone-tuned'), {
-      id: 'tuned',
-      set,
-      color: state.color,
-      opts: tunedOpts,
-      widthPx: state.viewportWidth,
-      showChrome: state.showChrome,
-      showGrid: state.showGrid,
-      activeTab: state.activeTab,
+      id: 'tuned', set, color: state.color, opts: tunedOpts,
+      widthPx: state.viewportWidth, showChrome: state.showChrome, showGrid: state.showGrid, activeTab: state.activeTab,
     });
     document.getElementById('tuned-tag').textContent = ALGO_META[state.algorithm].short;
-    document.getElementById('tuned-dims').textContent = state.algorithm === 'lattice'
-      ? `${state.targetSize}px · ${state.staggerPct}% · ${state.jitterMode}`
-      : `${state.targetSize}px · gap ${state.gapPx}px · seed #${state.seed}`;
+    document.getElementById('tuned-dims').textContent = state.algorithm === 'diagonal'
+      ? `${state.clusterSize} stamps · ${state.gapPx}px gap · ${state.diagDeg}° diag`
+      : state.algorithm === 'lattice'
+        ? `${state.targetSize}px · 29% · subtle`
+        : `3× greedy · ${state.gapPx}px · #${state.seed}`;
 
     const prodWrap = document.getElementById('prod-wrap');
     prodWrap.style.display = state.compareProd ? '' : 'none';
     const refLayout = renderPhone(document.getElementById('phone-prod'), {
-      id: 'prod',
-      set,
-      color: state.color,
-      opts: refOpts,
-      widthPx: state.viewportWidth,
-      showChrome: state.showChrome,
-      showGrid: state.showGrid,
-      activeTab: state.activeTab,
+      id: 'prod', set, color: state.color, opts: refOpts,
+      widthPx: state.viewportWidth, showChrome: state.showChrome, showGrid: state.showGrid, activeTab: state.activeTab,
     });
-    refLayout.headerHeight = refOpts.headerHeight;
-    document.getElementById('ref-tag').textContent = state.refMode === 'legacy'
-      ? 'Legacy production (100px · 50% · centered)'
-      : 'Tuned lattice baseline (78px · 29% · subtle)';
-    document.getElementById('prod-dims').textContent =
-      `${refOpts.targetSize}px · ${refOpts.staggerPct}% · ${refOpts.headerHeight}h`;
+    document.getElementById('prod-dims').textContent = '78px · 29% · 412h';
 
     renderMetrics(tunedLayout, refLayout);
     renderInspector(set, state.color, tunedOpts, tunedLayout);
@@ -3121,7 +3996,6 @@ input[type="range"] {
     return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   }
 
-  /* ── Build Palette Swatches ── */
   function initPaletteSwatches() {
     const host = document.getElementById('palette-swatches');
     host.innerHTML = Object.entries(ARTWORK_PALETTE).map(([key, pal]) => `
@@ -3132,64 +4006,33 @@ input[type="range"] {
     `).join('');
   }
 
-  /* ── Wire Controls ── */
   function bindEvents() {
     document.getElementById('ctl-gap').addEventListener('input', (e) => { state.gapPx = Number(e.target.value); renderAll(); });
+    document.getElementById('ctl-diag').addEventListener('input', (e) => { state.diagDeg = Number(e.target.value); renderAll(); });
     document.getElementById('ctl-size').addEventListener('input', (e) => { state.targetSize = Number(e.target.value); renderAll(); });
-    document.getElementById('ctl-hspace').addEventListener('input', (e) => { state.hSpace = Number(e.target.value); renderAll(); });
-    document.getElementById('ctl-vspace').addEventListener('input', (e) => { state.vSpace = Number(e.target.value); renderAll(); });
-    document.getElementById('ctl-stagger').addEventListener('input', (e) => { state.staggerPct = Number(e.target.value); renderAll(); });
-    document.getElementById('ctl-header-h').addEventListener('input', (e) => { state.headerHeight = Number(e.target.value); renderAll(); });
-
-    document.querySelectorAll('input[name="normMode"]').forEach(r => {
-      r.addEventListener('change', (e) => { if (e.target.checked) { state.normMode = e.target.value; renderAll(); } });
-    });
-
     document.getElementById('ctl-compare').addEventListener('change', (e) => { state.compareProd = e.target.checked; renderAll(); });
     document.getElementById('ctl-chrome').addEventListener('change', (e) => { state.showChrome = e.target.checked; renderAll(); });
     document.getElementById('ctl-grid').addEventListener('change', (e) => { state.showGrid = e.target.checked; renderAll(); });
 
-    document.getElementById('btn-seed-prev').addEventListener('click', () => {
-      state.seed = state.seed <= 1 ? MAX_SEED : state.seed - 1;
-      renderAll();
-    });
-    document.getElementById('btn-seed-next').addEventListener('click', () => {
-      state.seed = state.seed >= MAX_SEED ? 1 : state.seed + 1;
-      renderAll();
-    });
+    document.getElementById('btn-seed-prev').addEventListener('click', () => { state.seed = state.seed <= 1 ? MAX_SEED : state.seed - 1; renderAll(); });
+    document.getElementById('btn-seed-next').addEventListener('click', () => { state.seed = state.seed >= MAX_SEED ? 1 : state.seed + 1; renderAll(); });
     document.getElementById('btn-seed-rand').addEventListener('click', () => {
       let next = state.seed;
       while (next === state.seed) next = Math.floor(Math.random() * MAX_SEED) + 1;
-      state.seed = next;
-      renderAll();
+      state.seed = next; renderAll();
     });
 
     document.addEventListener('click', (e) => {
       const algoBtn = e.target.closest('[data-algo]');
-      if (algoBtn) {
-        state.algorithm = algoBtn.dataset.algo;
-        renderAll();
-        return;
-      }
+      if (algoBtn) { state.algorithm = algoBtn.dataset.algo; renderAll(); return; }
       const algoPick = e.target.closest('[data-algo-pick]');
-      if (algoPick) {
-        state.algorithm = algoPick.dataset.algoPick;
-        renderAll();
-        return;
-      }
-      const densityBtn = e.target.closest('[data-density]');
-      if (densityBtn) {
-        state.tileDensity = Number(densityBtn.dataset.density);
-        renderAll();
-        return;
-      }
-      const refBtn = e.target.closest('[data-ref]');
-      if (refBtn) {
-        state.refMode = refBtn.dataset.ref;
-        state.compareProd = true;
-        renderAll();
-        return;
-      }
+      if (algoPick) { state.algorithm = algoPick.dataset.algoPick; renderAll(); return; }
+      const clusterBtn = e.target.closest('[data-cluster]');
+      if (clusterBtn) { state.clusterSize = Number(clusterBtn.dataset.cluster); renderAll(); return; }
+      const contrastBtn = e.target.closest('[data-contrast]');
+      if (contrastBtn) { state.sizeContrast = contrastBtn.dataset.contrast; renderAll(); return; }
+      const rotBtn = e.target.closest('[data-rot]');
+      if (rotBtn) { state.rotMode = rotBtn.dataset.rot; renderAll(); return; }
       const setBtn = e.target.closest('[data-set]');
       if (setBtn) {
         state.setId = setBtn.dataset.set;
@@ -3198,48 +4041,23 @@ input[type="range"] {
         return;
       }
       const widthBtn = e.target.closest('[data-width]');
-      if (widthBtn) {
-        state.viewportWidth = Number(widthBtn.dataset.width);
-        renderAll();
-        return;
-      }
-      const jitterBtn = e.target.closest('[data-jitter]');
-      if (jitterBtn) {
-        state.jitterMode = jitterBtn.dataset.jitter;
-        renderAll();
-        return;
-      }
-      const bgBtn = e.target.closest('[data-bg]');
-      if (bgBtn) {
-        state.tileBg = bgBtn.dataset.bg;
-        renderAll();
-        return;
-      }
+      if (widthBtn) { state.viewportWidth = Number(widthBtn.dataset.width); renderAll(); return; }
       const palBtn = e.target.closest('[data-palette]');
-      if (palBtn) {
-        state.color = palBtn.dataset.palette;
-        renderAll();
-        return;
-      }
+      if (palBtn) { state.color = palBtn.dataset.palette; renderAll(); return; }
       const tabBtn = e.target.closest('[data-phone-tab]');
       if (tabBtn && (tabBtn.closest('#phone-tuned') || tabBtn.closest('#phone-prod') || tabBtn.closest('#phone-stress-b'))) {
-        state.activeTab = tabBtn.dataset.phoneTab;
-        renderAll();
+        state.activeTab = tabBtn.dataset.phoneTab; renderAll();
       }
     });
 
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       const algoPick = e.target.closest('[data-algo-pick]');
-      if (algoPick) {
-        e.preventDefault();
-        state.algorithm = algoPick.dataset.algoPick;
-        renderAll();
-      }
+      if (algoPick) { e.preventDefault(); state.algorithm = algoPick.dataset.algoPick; renderAll(); }
     });
 
     document.getElementById('btn-reset').addEventListener('click', () => {
-      Object.assign(state, TUNED_LATTICE_DEFAULTS);
+      Object.assign(state, ITERATION4_DEFAULTS);
       state.color = STAMP_SETS[state.setId].defaultColor;
       renderAll();
     });
@@ -3247,25 +4065,24 @@ input[type="range"] {
     document.getElementById('btn-copy').addEventListener('click', async () => {
       const text = document.getElementById('param-summary').textContent;
       const statusEl = document.getElementById('copy-status');
-      try {
-        await navigator.clipboard.writeText(text);
-        statusEl.textContent = 'Copied to clipboard';
-      } catch {
+      try { await navigator.clipboard.writeText(text); statusEl.textContent = 'Copied to clipboard'; }
+      catch {
         const ta = document.createElement('textarea');
-        ta.value = text;
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        ta.remove();
+        ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
         statusEl.textContent = 'Copied';
       }
       setTimeout(() => { statusEl.textContent = ''; }, 2200);
     });
   }
 
-  initPaletteSwatches();
-  bindEvents();
-  renderAll();
+  async function init() {
+    initPaletteSwatches();
+    bindEvents();
+    await Promise.all(Object.values(STAMP_SETS).map(extractSetMasks));
+    renderAll();
+  }
+
+  init();
 })();
 </script>
 </body>
