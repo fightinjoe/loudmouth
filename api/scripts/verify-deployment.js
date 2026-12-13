@@ -10,7 +10,7 @@ const { execFileSync } = require('node:child_process');
 const path = require('node:path');
 const { configuration, checkProjectEnvironment, describeProject } = require('./deployment-config');
 
-const ROUTES = ['/context', '/phrasebook', '/phrasebook-title', '/phrase-breakdown', '/phrasebook-image'];
+const ROUTES = ['/context', '/topics', '/phrasebook', '/phrasebook-title', '/phrase-breakdown', '/phrasebook-image'];
 const UNAPPROVED_ORIGIN = 'https://unapproved-origin.invalid';
 const FORGED_USERINFO = Buffer.from(JSON.stringify({ sub: 'verify-deployment-forged' })).toString('base64url');
 

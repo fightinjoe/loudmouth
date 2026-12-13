@@ -3,7 +3,7 @@ kind: guide
 status: current
 summary: "API and web deployment: production and staging state, operator settings, the release script and procedure, verification and rollback."
 sources: [api/deploy.sh, api/.env.deploy.example, api/scripts/deploy-env.sh, api/scripts/deployment-config.js, api/scripts/release.js, api/scripts/verify-deployment.js, web/app/vite.config.js, web/app/firebase.json]
-verified: 2026-12-11
+verified: 2026-12-13
 ---
 
 # API and web deployment
@@ -77,7 +77,7 @@ When a step after the pause fails, the script stops, leaves admission paused if 
 - the service and gateway exist, the newest Cloud Run revision is ready and serves all traffic, and the gateway serves the newest config;
 - with `--commit`, the revision's `RELEASE_COMMIT` is that commit;
 - the admission ledger is readable; the output says whether admission is enabled or paused;
-- on all five routes through the gateway, a preflight from each `CORS_ALLOWED_ORIGINS` origin returns 204 allowing that origin, which also shows the revision accepted its protection configuration; a preflight from an unapproved origin returns 403; and a POST without a session returns 401;
+- on all six routes through the gateway, a preflight from each `CORS_ALLOWED_ORIGINS` origin returns 204 allowing that origin, which also shows the revision accepted its protection configuration; a preflight from an unapproved origin returns 403; and a POST without a session returns 401;
 - a POST straight to the Cloud Run URL with a forged gateway identity header is refused by invoker IAM.
 
 It prints the gateway URL, revision, config ID and commit. `--describe` prints the live state as JSON without judging it. It does not replace the [inventory](environment-setup.md#inventory-and-prerequisites) audits or the authenticated acceptance in a [release](#releasing).

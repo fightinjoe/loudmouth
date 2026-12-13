@@ -64,6 +64,7 @@ const DRILL_EVIDENCE = 'staging acceptance drill reservation, created without pr
 const SEED = 'Ordering coffee at a cafe in Madrid';
 const REQUESTS = Object.freeze({
   '/context': { seed: SEED, language: 'es', ability: 'basics' },
+  '/topics': { seed: SEED, language: 'es', ability: 'basics', answers: { 'Where are you going?': 'A small neighborhood cafe' }, draftTopics: [{ label: 'Ordering a coffee at the counter', checked: true }] },
   '/phrasebook-title': { seed: SEED },
   '/phrasebook': { seed: SEED, language: 'es', ability: 'basics', answers: {}, checklist: ['Ordering a coffee at the counter'] },
   '/phrase-breakdown': { schemaVersion: 2, source: { snapshot: { lang: 'es', text: 'Un café con leche, por favor.', translation: 'A coffee with milk, please.' } } },
@@ -82,8 +83,8 @@ const REQUESTS = Object.freeze({
 // /phrasebook is one Spanish topic; /phrasebook-image is one stamp sheet, measured on 2026-12-08
 // (docs/evals/results/2026-12-08-stamp-sheet-models.md). Provider calls are the normal path: one topic is
 // generation plus translation.
-const MEASURED_COST_USD = { '/context': 0.0018, '/phrasebook-title': 0.0001, '/phrasebook': 0.0032, '/phrase-breakdown': 0.0042, '/phrasebook-image': 0.0337 };
-const PROVIDER_CALLS = { '/context': 1, '/phrasebook-title': 1, '/phrasebook': 2, '/phrase-breakdown': 1, '/phrasebook-image': 1 };
+const MEASURED_COST_USD = { '/context': 0.0018, '/topics': 0.0005, '/phrasebook-title': 0.0001, '/phrasebook': 0.0032, '/phrase-breakdown': 0.0042, '/phrasebook-image': 0.0337 };
+const PROVIDER_CALLS = { '/context': 1, '/topics': 1, '/phrasebook-title': 1, '/phrasebook': 2, '/phrase-breakdown': 1, '/phrasebook-image': 1 };
 // One character per supported language, and a control character that JSON writes as a 6-byte escape.
 const LANGUAGE_CHARACTERS = { es: 'ñ', cs: 'ř', uk: 'ж', ja: '語', zh: '中' };
 // Refusals that end a request before provider work; each must carry Retry-After.
@@ -102,6 +103,7 @@ function largestValid(route, char, language = 'ja') {
   return {
     '/phrasebook-title': { seed: text(200) },
     '/context': { seed: text(200), language, ability: 'conversational' },
+    '/topics': { seed: text(200), language, ability: 'conversational', answers, draftTopics: Array.from({ length: 6 }, () => ({ label: text(120), checked: true })) },
     '/phrasebook': { seed: text(200), language, ability: 'conversational', answers, checklist: Array.from({ length: 6 }, () => text(120)) },
     '/phrasebook-image': { stamps: Array.from({ length: 8 }, (_, i) => ({ subject: text(120), size: 'medium', ...(i < 2 ? { accent: text(60) } : {}) })) },
   }[route];
@@ -111,7 +113,7 @@ function largestBodies() {
   for (const route of ['/phrasebook-title', '/phrasebook-image']) {
     for (const char of ['語', '\u0001']) bodies.push({ route, label: char === '\u0001' ? 'escaped' : 'CJK', body: largestValid(route, char) });
   }
-  for (const route of ['/context', '/phrasebook']) {
+  for (const route of ['/context', '/topics', '/phrasebook']) {
     for (const [language, char] of Object.entries(LANGUAGE_CHARACTERS)) bodies.push({ route, label: language, body: largestValid(route, char, language) });
     bodies.push({ route, label: 'escaped', body: largestValid(route, '\u0001') });
   }

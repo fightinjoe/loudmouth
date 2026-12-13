@@ -17,7 +17,7 @@ const CLOUD_RUN = 'https://translation-api-test.a.run.app';
 const ORIGIN = 'https://demo-acceptance-staging.web.app';
 const APP_ID = '1:123456:web:approved';
 const WRONG_APP_ID = '1:123456:web:wrongapp';
-const ROUTE_WEIGHTS = { '/context': 10, '/phrasebook-title': 2, '/phrasebook': 10, '/phrase-breakdown': 5, '/phrasebook-image': 8 };
+const ROUTE_WEIGHTS = { '/context': 10, '/topics': 3, '/phrasebook-title': 2, '/phrasebook': 10, '/phrase-breakdown': 5, '/phrasebook-image': 8 };
 
 test('the fixed requests and the largest bodies are field-valid and fit their route limits', () => {
   for (const [route, body] of Object.entries(acceptance.REQUESTS)) {
@@ -25,7 +25,7 @@ test('the fixed requests and the largest bodies are field-valid and fit their ro
     assert.ok(Buffer.byteLength(JSON.stringify(body)) <= BODY_LIMITS[route], route);
   }
   const bodies = acceptance.largestBodies();
-  assert.equal(bodies.length, 16);
+  assert.equal(bodies.length, 22);
   for (const { route, label, body } of bodies) {
     assert.equal(parseRouteInput(route, body).error, undefined, `${route} ${label}`);
     assert.ok(Buffer.byteLength(JSON.stringify(body)) <= BODY_LIMITS[route], `${route} ${label}`);
@@ -34,14 +34,14 @@ test('the fixed requests and the largest bodies are field-valid and fit their ro
 
 test('the plan counts every paid request of a run and of the window', () => {
   const run = acceptance.plan(acceptance.PHASES);
-  // Routes 5, kill switch 1, two bursts of 4, quota 150, the stale drill's admission 1, disconnect 1.
-  assert.equal(run.totals.requests, 166);
-  assert.equal(run.totals.providerCalls, 168);
+  // Routes 6, kill switch 1, two bursts of 4, quota 150, the stale drill's admission 1, disconnect 1.
+  assert.equal(run.totals.requests, 167);
+  assert.equal(run.totals.providerCalls, 169);
   assert.ok(run.totals.expectedUsd > 0.06 && run.totals.expectedUsd < 0.065, String(run.totals.expectedUsd));
   const titleReserve = buildWorkPlan('/phrasebook-title', acceptance.REQUESTS['/phrasebook-title'], { pricing: { valid: true, pricingVersion: 'test' } }).reserveMicros / 1e6;
   assert.ok(run.totals.reserveUsd > 158 * titleReserve && run.totals.reserveUsd < 15, String(run.totals.reserveUsd));
   const window = acceptance.plan([...acceptance.PHASES, ...acceptance.WINDOW_PHASES], { hours: 7 });
-  assert.equal(window.totals.requests, 166 + 7 + 3);
+  assert.equal(window.totals.requests, 167 + 7 + 3);
   assert.deepEqual(acceptance.plan(['preflight', 'rejections', 'bodies', 'hostile', 'late-commit', 'logs']).totals.requests, 0);
   assert.deepEqual(acceptance.paidRequests(['stale', 'disconnect']).map(row => [row.route, row.requests]), [['/phrasebook-title', 1], ['/phrasebook', 1]]);
 });
@@ -289,8 +289,8 @@ test('against a protected staging every phase that needs no ledger or logs passe
   assert.deepEqual(all.filter(check => check.ok !== true).map(check => `${check.phase}: ${check.name} (${check.detail})`), []);
   assert.ok(all.length > 60, String(all.length));
   assert.ok(all.some(check => /from demo-acceptance-production is refused/.test(check.name)));
-  // Paid work: 5 routes, 1 after resume, up to 4 per burst, then the 150 quota requests.
-  assert.ok(recorder.state.paid.length >= 158 && recorder.state.paid.length <= 164, String(recorder.state.paid.length));
+  // Paid work: 6 routes, 1 after resume, up to 4 per burst, then the 150 quota requests.
+  assert.ok(recorder.state.paid.length >= 159 && recorder.state.paid.length <= 165, String(recorder.state.paid.length));
   assert.equal(recorder.state.paid.filter(entry => entry.phase === 'quota').length, 150);
   assert.deepEqual(recorder.state.paid.filter(entry => ['rejections', 'bodies', 'hostile'].includes(entry.phase)), []);
   assert.equal(JSON.stringify(recorder.state).includes('id-staging-'), false);
