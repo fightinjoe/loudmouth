@@ -10,7 +10,7 @@ const SWEEP_LIMIT = 1;
 const RETENTION_MS = 35 * DAY_MS;
 // Operator status lists at most this many open reservations.
 const STATUS_LIST_LIMIT = 50;
-const ROUTES = new Set(['/context', '/phrasebook-title', '/phrasebook', '/phrase-breakdown', '/phrasebook-image']);
+const ROUTES = new Set(['/context', '/topics', '/phrasebook-title', '/phrasebook', '/phrase-breakdown', '/phrasebook-image']);
 const LIMIT_KEYS = ['dailyLimitMicros', 'monthlyLimitMicros', 'globalConcurrency', 'callerConcurrency', 'callerDailyWeight'];
 // The alpha limits (owner, 2026-12-10). `init` writes them to a new control document; `applyLimits`
 // (`protection-admin.js apply-limits`) writes them to an existing one.

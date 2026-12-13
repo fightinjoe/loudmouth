@@ -470,3 +470,13 @@ test('an accepted admission logs the daily and monthly ceiling use including its
   assert.equal(rejected.code, 'GLOBAL_BUDGET');
   assert.equal('dailyUtilization' in rejected, false);
 });
+
+test('the ledger admits every route that has a body limit, including /topics', async () => {
+  const { BODY_LIMITS } = require('../protection/body');
+  const { ledger } = await setup();
+  for (const route of Object.keys(BODY_LIMITS)) {
+    const reservation = await ledger.reserve(request(`caller-${route}`, { path: route }));
+    assert.equal(reservation.route, route);
+    await ledger.settle({ reservationId: reservation.reservationId, attempts: complete(0), now: NOW + 10 });
+  }
+});
