@@ -11,10 +11,13 @@ const RETENTION_MS = 35 * DAY_MS;
 // Operator status lists at most this many open reservations.
 const STATUS_LIST_LIMIT = 50;
 const ROUTES = new Set(['/context', '/phrasebook-title', '/phrasebook', '/phrase-breakdown', '/phrasebook-image']);
+const LIMIT_KEYS = ['dailyLimitMicros', 'monthlyLimitMicros', 'globalConcurrency', 'callerConcurrency', 'callerDailyWeight'];
+// The alpha limits (owner, 2026-12-10). `init` writes them to a new control document; `applyLimits`
+// (`protection-admin.js apply-limits`) writes them to an existing one.
 const DEFAULT_CONTROL = Object.freeze({
   enabled: false,
   dailyLimitMicros: 10_000_000,
-  monthlyLimitMicros: 200_000_000,
+  monthlyLimitMicros: 50_000_000,
   globalConcurrency: 4,
   callerConcurrency: 4,
   callerDailyWeight: 300,
@@ -97,7 +100,7 @@ function windows(now) {
 
 function validControl(control) {
   return control && typeof control.enabled === 'boolean'
-    && ['dailyLimitMicros', 'monthlyLimitMicros', 'globalConcurrency', 'callerConcurrency', 'callerDailyWeight'].every(key => positive(control[key]))
+    && LIMIT_KEYS.every(key => positive(control[key]))
     && control.globalConcurrency <= 4 && control.callerConcurrency <= 4
     && idsValid(control.activeReservationIds) && leasesValid(control.activeLeases)
     && typeof control.pricingVersion === 'string' && control.pricingVersion.length > 0;
@@ -271,7 +274,11 @@ function createLedger({ db, projectId, pricing = () => ({ valid: false }), clock
           activeLeases: { ...controlLeases, [reservationId]: leaseExpiresAt } });
         return { ...workPlan, ...record, reservationId };
       });
-      emit({ event: 'ledger_outcome', route: path, outcome: 'accepted', reservationId, reservedMicros: workPlan.reserveMicros, ...usage, at: clock(), durationMs: Math.max(0, clock() - startedAt) });
+      // Days until the pricing verification expires and every request is refused (PRICING_VERIFIED_AT plus
+      // 30 days, src/protection/policy.js), rounded down to a tenth, for the pricing-expiry alert.
+      const pricing = Number.isFinite(workPlan.pricingExpiresAt)
+        ? { pricingDaysLeft: Math.floor((workPlan.pricingExpiresAt - startedAt) / DAY_MS * 10) / 10 } : {};
+      emit({ event: 'ledger_outcome', route: path, outcome: 'accepted', reservationId, reservedMicros: workPlan.reserveMicros, ...usage, ...pricing, at: clock(), durationMs: Math.max(0, clock() - startedAt) });
       await sweep(expired, startedAt);
       return reservation;
     } catch (error) {
@@ -532,6 +539,22 @@ function createLedger({ db, projectId, pricing = () => ({ valid: false }), clock
     });
   }
 
+  // Writes the code's limits (DEFAULT_CONTROL) to the existing control document. Counters, reservations,
+  // pricing and the overshoot flag are kept. Admission must be paused, so new limits take effect only
+  // when the operator resumes.
+  async function applyLimits({ now } = {}) {
+    const at = timestamp(now);
+    return transaction(async tx => {
+      const snapshot = await tx.get(controlRef);
+      if (!snapshot.exists) throw new ProtectionError('GENERATION_PAUSED', 503);
+      const control = snapshot.data();
+      if (control.enabled !== false) throw new ProtectionError('ADMISSION_NOT_PAUSED', 409);
+      const update = { ...Object.fromEntries(LIMIT_KEYS.map(key => [key, DEFAULT_CONTROL[key]])), limitsAppliedAt: at };
+      tx.update(controlRef, update);
+      return { ...control, ...update };
+    });
+  }
+
   async function pause({ now } = {}) {
     const at = timestamp(now);
     return transaction(async tx => {
@@ -638,7 +661,7 @@ function createLedger({ db, projectId, pricing = () => ({ valid: false }), clock
     }
   }
 
-  return { reserve, settle, init, pause, resume, status, reconcile, clearOvershoot };
+  return { reserve, settle, init, applyLimits, pause, resume, status, reconcile, clearOvershoot };
 }
 
 module.exports = { createLedger, ProtectionError, DEFAULT_CONTROL, LEASE_MS, evidenceAccepted };

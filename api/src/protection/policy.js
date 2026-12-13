@@ -115,7 +115,8 @@ function buildWorkPlan(path, parsedRequest, {
     // One stamp sheet is billed almost the same every time (one image's output tokens and a short prompt),
     // so the verified reserve is its bound: an image attempt whose bill is unknown is charged it.
     return { weight: 8, reserveMicros: imageReserveMicros, maxAttempts: 1, deadlineMs: 120000,
-      pricingVersion: pricing.pricingVersion, backendLimits: {}, image: true, imageBoundMicros: imageReserveMicros };
+      pricingVersion: pricing.pricingVersion, pricingExpiresAt: pricing.expiresAt, backendLimits: {}, image: true,
+      imageBoundMicros: imageReserveMicros };
   }
   if (!parsedRequest || typeof parsedRequest !== 'object') throw unavailable();
   const backend = getBackendName();
@@ -176,7 +177,9 @@ function buildWorkPlan(path, parsedRequest, {
   const maxAttempts = Object.values(backendLimits).reduce((sum, limit) => sum + limit.maxAttempts, 0);
   const reserveMicros = Math.ceil(estimateMicros * 1.25);
   if (!Number.isSafeInteger(reserveMicros) || reserveMicros <= 0) throw unavailable();
-  return { weight, reserveMicros, maxAttempts, deadlineMs, pricingVersion: pricing.pricingVersion, backendLimits };
+  // pricingExpiresAt feeds the pricing-expiry warning in the accepted ledger log (src/protection/ledger.js).
+  return { weight, reserveMicros, maxAttempts, deadlineMs, pricingVersion: pricing.pricingVersion,
+    pricingExpiresAt: pricing.expiresAt, backendLimits };
 }
 
 module.exports = { parseRouteInput, buildWorkPlan, getPricingStatus, TRANSLATION_SOURCE_BYTES, ENGLISH_BYTES_PER_TOKEN };

@@ -3,9 +3,14 @@
 // Releases the checked-out commit, staging before production (docs/api/deployment.md#releasing).
 // Run from a clean checkout, in a terminal: deployment asks the operator to type the environment.
 //
-//   release.js staging|production [--signal CHANNEL]  build the web, pause, deploy, verify, resume, publish the web
+//   release.js staging|production [--auto-accept] [--signal CHANNEL]
+//                                                      build the web, pause, deploy, verify, resume, publish the web
 //   release.js accept staging|production --notes TEXT  record that the browser acceptance passed
 //   release.js status                                  print this commit's release state as JSON
+//
+// --auto-accept (the Antsy Aphid alpha, owner 2026-12-10) records acceptance without the owner's browser
+// check: in staging when the smoke test (SMOKE_PHASES of staging-acceptance.js) passes against the new
+// deployment, in production when the deployment verified and its web is live.
 //
 // State lives in api/tmp/releases/<commit>.json. With --signal, the script runs
 // `tmux wait-for -S CHANNEL` when it exits, however it exits, so an agent can wait for it.
@@ -59,6 +64,21 @@ function acceptanceProblems(state, environment) {
   if (!record?.verifiedAt) return [`${environment} has not been deployed and verified at this commit`];
   if (!record.webLiveAt) return [`the ${environment} web has not been confirmed live at this commit`];
   return [];
+}
+
+// Automatic acceptance: staging needs the smoke test's exit status 0; production needs only what the
+// release already checked (acceptanceProblems). Returns the fields to record, or the problems.
+const SMOKE_PHASES = ['preflight', 'routes'];
+function autoAcceptance(state, environment, { smokeStatus = null, at = new Date().toISOString() } = {}) {
+  const problems = acceptanceProblems(state, environment);
+  if (environment === 'staging' && smokeStatus !== 0) {
+    problems.push(`the staging smoke test (staging-acceptance.js run --phase ${SMOKE_PHASES.join(',')}) ${smokeStatus === null ? 'did not run' : `failed with exit status ${smokeStatus}`}`);
+  }
+  if (problems.length) return { problems };
+  const evidence = environment === 'staging'
+    ? `staging-acceptance.js run --phase ${SMOKE_PHASES.join(',')} passed; results in api/tmp/acceptance`
+    : 'verify-deployment.js passed and the web serves this commit';
+  return { problems: [], acceptedAt: at, acceptance: `Auto-accepted (Antsy Aphid alpha, no browser check): ${evidence}.`, autoAccepted: true };
 }
 
 function rollbackCommands(environment, record) {
@@ -185,11 +205,13 @@ async function main(argv) {
     saveState(state);
     return console.log(`Recorded ${environment} acceptance for ${head.slice(0, 12)}.`);
   }
-  if (!ENVIRONMENTS.includes(command) || !(rest.length === 0 || (rest.length === 2 && rest[0] === '--signal' && /^[\w.-]+$/.test(rest[1])))) {
-    throw new ReleaseError('Usage: release.js staging|production [--signal CHANNEL] | accept staging|production --notes TEXT | status');
+  const autoAccept = rest[0] === '--auto-accept';
+  const options = autoAccept ? rest.slice(1) : rest;
+  if (!ENVIRONMENTS.includes(command) || !(options.length === 0 || (options.length === 2 && options[0] === '--signal' && /^[\w.-]+$/.test(options[1])))) {
+    throw new ReleaseError('Usage: release.js staging|production [--auto-accept] [--signal CHANNEL] | accept staging|production --notes TEXT | status');
   }
   const environment = command;
-  const signal = rest[1];
+  const signal = options[1];
   let current = 'Start', finished = false;
   const finish = (ok, message) => {
     if (finished) return;
@@ -201,7 +223,24 @@ async function main(argv) {
   process.once('SIGINT', () => { finish(false, 'Interrupted'); process.exit(130); });
   process.once('exit', () => finish(false, 'Exited before finishing'));
   try {
-    await release(environment, state, name => { current = name; saveState(state); console.log(`\n==> [${environment}] ${name}`); });
+    const step = name => { current = name; saveState(state); console.log(`\n==> [${environment}] ${name}`); };
+    await release(environment, state, step);
+    if (autoAccept) {
+      let smokeStatus = null;
+      if (environment === 'staging') {
+        step('Smoke test');
+        smokeStatus = inEnvironment('staging', ['node', 'scripts/staging-acceptance.js', 'run', '--phase', SMOKE_PHASES.join(','), '--yes'], { check: false });
+      }
+      step('Accept');
+      const accepted = autoAcceptance(state, environment, { smokeStatus });
+      if (accepted.problems.length) throw new ReleaseError(`${environment} is live, but not accepted: ${accepted.problems.join('; ')}. Fix and release again, or check by hand and run release.js accept ${environment} --notes …`);
+      const { problems, ...fields } = accepted;
+      Object.assign(state.environments[environment], fields);
+      console.log(`Recorded ${environment} acceptance for ${head.slice(0, 12)}: ${fields.acceptance}`);
+      const next = environment === 'staging' ? 'Next: release.js production --auto-accept.' : 'Next: the release record.';
+      console.log(`\n${environment} is live and accepted at ${head.slice(0, 12)}. ${next}`);
+      return finish(true, next);
+    }
     const next = environment === 'staging'
       ? `Next: acceptance on ${state.environments.staging.webUrl}, then release.js accept staging --notes …, then release.js production.`
       : `Next: acceptance on ${state.environments.production.webUrl}, then release.js accept production --notes …, and the release record.`;
@@ -221,4 +260,4 @@ if (require.main === module) {
   main(process.argv.slice(2)).catch(error => { console.error(error.message); process.exitCode = 1; });
 }
 
-module.exports = { productionGate, acceptanceProblems, rollbackCommands };
+module.exports = { productionGate, acceptanceProblems, autoAcceptance, rollbackCommands, SMOKE_PHASES };

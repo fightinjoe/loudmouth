@@ -13,6 +13,11 @@ test('clear-overshoot requires exactly one evidence argument', () => {
   assert.throws(() => parseArguments(['clear-overshoot', '--terminal-evidence', 'text']), /Unsupported/);
 });
 
+test('apply-limits takes no arguments', () => {
+  assert.deepEqual(parseArguments(['apply-limits']), { command: 'apply-limits', options: {} });
+  assert.throws(() => parseArguments(['apply-limits', '--monthly', '50']), /Unsupported/);
+});
+
 test('reconcile and status keep their arguments', () => {
   assert.deepEqual(parseArguments(['reconcile', '--reservation', 'id-1', '--terminal-evidence', 'Provider log shows the end.']).options,
     { '--reservation': 'id-1', '--terminal-evidence': 'Provider log shows the end.' });

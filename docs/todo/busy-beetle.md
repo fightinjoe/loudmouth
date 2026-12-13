@@ -12,7 +12,7 @@ The launch after Antsy Aphid, which ships the web app to the owner's trusted tes
 
 | Section | Open | In progress | Blocked | Done |
 |---|---|---|---|---|
-| Client › Web | 2 | 0 | 0 | 0 |
+| Client › Web | 4 | 0 | 0 | 0 |
 | Client › iOS | 10 | 7 | 0 | 2 |
 | API + Server | 4 | 0 | 0 | 0 |
 | API + Server › Hardening | 3 | 0 | 0 | 0 |
@@ -20,7 +20,7 @@ The launch after Antsy Aphid, which ships the web app to the owner's trusted tes
 | Product + legal › Business model and positioning | 6 | 0 | 0 | 8 |
 | Product + legal › Store listings | 3 | 0 | 0 | 0 |
 | Product + legal › Sensitive contexts | 1 | 0 | 0 | 0 |
-| **Total** | **32** | **7** | **0** | **10** |
+| **Total** | **34** | **7** | **0** | **10** |
 
 ## Client
 
@@ -28,6 +28,8 @@ The launch after Antsy Aphid, which ships the web app to the owner's trusted tes
 
 | Date | Status | Description | Details |
 |---|---|---|---|
+| 2026-12-10 | open | Adopt a compatibility freeze for the beta: capture the library fixture at its first build and keep the library compatibility test passing | [details](busy-beetle/library-guarantees.md) |
+| 2026-12-10 | open | Check library eviction on iOS Safari and Safari-to-Home-Screen storage isolation on a device, and state the durability guarantees | [details](busy-beetle/library-guarantees.md) |
 | 2026-12-10 | open | Create 192x192 and 512x512 PNG app icons and apple-touch-icon for PWA installability and iOS Home Screen | [details](busy-beetle/pwa-png-icons.md) |
 | 2026-12-06 | open | Remove JSON export and import from the web app: the phrasebook Export JSON action, card-batch import and full-library backup and restore | [details](busy-beetle/remove-json-export-import.md) |
 

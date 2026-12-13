@@ -76,6 +76,11 @@ test('policy reuses parsers, admits every call the retry policy allows, reserves
   assert.ok(parseRouteInput('/phrasebook-image', {}).error);
   assert.throws(() => buildWorkPlan('/phrasebook-image', imageRequest), { code: 'ADMISSION_UNAVAILABLE' });
   assert.equal(buildWorkPlan('/phrasebook-image', imageRequest, { imageReserveMicros: 42500 }).imageBoundMicros, 42500);
+  // Every plan carries the pricing expiry, which the accepted ledger log turns into days left.
+  const { expiresAt } = getPricingStatus();
+  assert.ok(Number.isFinite(expiresAt));
+  assert.equal(buildWorkPlan('/phrasebook-image', imageRequest, { imageReserveMicros: 42500 }).pricingExpiresAt, expiresAt);
+  assert.equal(work.pricingExpiresAt, expiresAt);
   const context = buildWorkPlan('/context', { seed: 'Dinner', language: 'ja' });
   assert.equal(context.weight, 10);
   const contextBytes = measureInput(buildContextPrompt({ seed: 'Dinner', language: 'ja' }));

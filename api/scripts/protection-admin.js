@@ -9,8 +9,8 @@ const apiRequire = createRequire(path.join(__dirname, '../src/package.json'));
 
 function parseArguments(argv) {
   const [command, ...rest] = argv;
-  if (!['init', 'pause', 'resume', 'status', 'reconcile', 'clear-overshoot'].includes(command)) {
-    throw new Error('Use init, pause, resume, status, reconcile --reservation ID --terminal-evidence TEXT [--known-cost-micros N], or clear-overshoot --evidence TEXT.');
+  if (!['init', 'apply-limits', 'pause', 'resume', 'status', 'reconcile', 'clear-overshoot'].includes(command)) {
+    throw new Error('Use init, apply-limits, pause, resume, status, reconcile --reservation ID --terminal-evidence TEXT [--known-cost-micros N], or clear-overshoot --evidence TEXT.');
   }
   const options = {};
   for (let i = 0; i < rest.length; i += 1) {
@@ -67,7 +67,7 @@ async function main(argv = process.argv.slice(2), environment = process.env) {
       const control = await ledger.clearOvershoot({ evidence: options['--evidence'] });
       result = { enabled: control.enabled, overshoot: control.overshoot, overshootClearedAt: control.overshootClearedAt };
     } else {
-      const control = await ledger[command]();
+      const control = await (command === 'apply-limits' ? ledger.applyLimits() : ledger[command]());
       result = { enabled: control.enabled, dailyLimitMicros: control.dailyLimitMicros,
         monthlyLimitMicros: control.monthlyLimitMicros, globalConcurrency: control.globalConcurrency,
         callerConcurrency: control.callerConcurrency, callerDailyWeight: control.callerDailyWeight,

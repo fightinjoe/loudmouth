@@ -3,7 +3,7 @@ kind: guide
 status: current
 summary: "The big picture in plain words: the pieces a generation request passes through, every limit and where it applies, who bills for what, staging against production, what a release and staging acceptance involve, and a glossary."
 sources: [api/src/index.js, api/src/protection/body.js, api/src/protection/ledger.js, api/src/protection/policy.js, api/src/pricing.js, api/deploy.sh, api/config/api-gateway.yaml, api/scripts/staging-acceptance.js]
-verified: 2026-12-10
+verified: 2026-12-11
 ---
 
 # Limits, costs and environments: the big picture
@@ -69,7 +69,7 @@ Limits come in layers. The outer ones stop strangers; the inner ones stop a sign
 | Spending caps at the providers | OpenRouter and Google Cloud accounts | The last line, if everything above failed | OpenRouter: a prepaid credit balance shared by every key on the account, and a weekly limit on the staging key; Google Cloud: none yet ([monitoring todo](../todo/antsy-aphid/monitoring.md)) |
 | Admission alerts and the invoice alert | Cloud Monitoring and Cloud Billing | Spend nobody noticed. They notify only; they stop nothing | [Monitoring](environment-setup.md#monitoring-alerts-and-invoice-budget) |
 
-The ceilings, concurrency and allowances are stored per environment in the ledger's **control document**, starting from `DEFAULT_CONTROL`. `protection-admin.js status` shows an environment's live values ([control and recovery](admission-control.md#control-and-recovery)). The current pilot values and the assumptions behind them are in [reserve and limit assumptions](../todo/antsy-aphid/api-protection.md#reserve-and-limit-assumptions).
+The ceilings, concurrency and allowances are stored per environment in the ledger's **control document**, starting from `DEFAULT_CONTROL`; after a change to it, `protection-admin.js apply-limits` copies the new values to each environment. `protection-admin.js status` shows an environment's live values ([control and recovery](admission-control.md#control-and-recovery)). The current alpha values and the assumptions behind them are in [reserve and limit assumptions](../todo/antsy-aphid/api-protection.md#reserve-and-limit-assumptions).
 
 Two different "concurrency" settings are easy to mix up:
 
@@ -109,7 +109,7 @@ Current state of each environment is owned by [API deployment](deployment.md#pro
   2. **The browser check**: the owner creates a phrasebook and opens a phrase breakdown on the staging web app.
   3. **The acceptance window** before the launch: 6 to 8 hours with protection on, spanning 00:00 UTC so the daily reset and token refresh are exercised ([pre-release evidence](../todo/antsy-aphid/api-protection.md#pre-release-evidence)).
 
-  `release.js accept staging` records that it passed. A failure stops the release; it never justifies turning protection off.
+  `release.js accept staging` records that it passed. A failure stops the release; it never justifies turning protection off. During the Antsy Aphid alpha, `release.js --auto-accept` replaces parts 2 and 3: a short smoke test of every route accepts staging, production accepts itself once verified, and the full scripted run is repeated only after an API change ([automatic acceptance](deployment.md#releasing)).
 
 ## Glossary
 

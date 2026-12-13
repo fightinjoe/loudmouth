@@ -2,7 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { configuration, checkProjectEnvironment, webConfiguration } = require('../../scripts/deployment-config');
 const { httpChecks, stateChecks, ROUTES } = require('../../scripts/verify-deployment');
-const { productionGate, acceptanceProblems } = require('../../scripts/release');
+const { productionGate, acceptanceProblems, autoAcceptance, SMOKE_PHASES } = require('../../scripts/release');
 
 const GATEWAY = 'https://translation-api-gateway-test.uc.gateway.dev';
 const CLOUD_RUN = 'https://translation-api-test.a.run.app';
@@ -111,6 +111,26 @@ test('acceptance can be recorded only for a verified deployment whose web is liv
   assert.deepEqual(acceptanceProblems({ environments: { staging: staged } }, 'staging'), []);
   assert.match(acceptanceProblems({ environments: {} }, 'staging').join(), /not been deployed/);
   assert.match(acceptanceProblems({ environments: { staging: { verifiedAt: staged.verifiedAt } } }, 'staging').join(), /web has not been confirmed live/);
+});
+
+test('auto-accept records staging only after the smoke test passes, and production after its own checks', () => {
+  const live = { verifiedAt: staged.verifiedAt, webLiveAt: staged.webLiveAt };
+  const at = '2026-12-11T10:00:00.000Z';
+  assert.deepEqual(SMOKE_PHASES, ['preflight', 'routes']);
+  const accepted = autoAcceptance({ environments: { staging: live } }, 'staging', { smokeStatus: 0, at });
+  assert.deepEqual(accepted.problems, []);
+  assert.equal(accepted.acceptedAt, at);
+  assert.equal(accepted.autoAccepted, true);
+  assert.match(accepted.acceptance, /^Auto-accepted \(Antsy Aphid alpha, no browser check\): staging-acceptance\.js run --phase preflight,routes passed/);
+  // The recorded acceptance opens the production gate like a manual one.
+  assert.deepEqual(productionGate({ environments: { staging: { ...live, acceptedAt: accepted.acceptedAt } } }, { head: HEAD, stagingWebCommit: HEAD }), []);
+  assert.match(autoAcceptance({ environments: { staging: live } }, 'staging', { smokeStatus: 1 }).problems.join(), /smoke test .* failed with exit status 1/);
+  assert.match(autoAcceptance({ environments: { staging: live } }, 'staging').problems.join(), /smoke test .* did not run/);
+  assert.match(autoAcceptance({ environments: { staging: { verifiedAt: live.verifiedAt } } }, 'staging', { smokeStatus: 0 }).problems.join(), /web has not been confirmed live/);
+  const production = autoAcceptance({ environments: { production: live } }, 'production', { at });
+  assert.deepEqual(production.problems, []);
+  assert.match(production.acceptance, /verify-deployment\.js passed and the web serves this commit/);
+  assert.match(autoAcceptance({ environments: {} }, 'production').problems.join(), /not been deployed/);
 });
 
 test('the web build inputs must belong to the environment being released', () => {

@@ -434,6 +434,17 @@ test('monitoring alerts on every settled expiry, reads budget use from the API l
   }
   const [, filter] = ALERTS.find(([title]) => title === 'Expired reservation settled');
   assert.match(filter, /jsonPayload\.event="reservation_outcome" AND jsonPayload\.outcome="expired"/);
+  // Pricing expiry warns on accepted admissions a week ahead; after expiry the ledger-failure alert fires.
+  const { PRICING_WARNING_DAYS } = require('../../scripts/provision-protection-monitoring');
+  assert.equal(PRICING_WARNING_DAYS, 7);
+  assert.equal(ALERTS.find(([title]) => title === 'Pricing verification expires soon')[1],
+    'jsonPayload.event="ledger_outcome" AND jsonPayload.outcome="accepted" AND jsonPayload.pricingDaysLeft<=7');
+  // Failed admitted work alerts, from the API's own outcome and from gateway 500, 502 and 504, but not the
+  // gateway's 503, which carries the API's capacity, pause and budget refusals.
+  const failed = ALERTS.find(([title]) => title === 'Generation failed')[1];
+  // Logging binds OR tighter than AND: without the parentheses the gateway side would need an API event.
+  assert.equal(failed, '(jsonPayload.event="admission_outcome" AND (jsonPayload.outcome="provider_failed" OR jsonPayload.code="PROVIDER_FAILED"))'
+    + ' OR (resource.type="apigateway.googleapis.com/Gateway" AND httpRequest.status>=500 AND httpRequest.status!=503)');
   // Sweep failures carry the ledger-failure code, so the ledger-failure alert covers them.
   assert.match(ALERTS.find(([title]) => title === 'Ledger failure')[1], /jsonPayload\.code="ADMISSION_UNAVAILABLE"/);
 });

@@ -3,7 +3,7 @@ kind: guide
 status: current
 summary: "Staging acceptance runs, admission ledger administration (`protection-admin.js`), and stuck-reservation recovery."
 sources: [api/scripts/staging-acceptance.js, api/scripts/protection-admin.js, api/src/protection/ledger.js, api/scripts/deploy-env.sh]
-verified: 2026-12-10
+verified: 2026-12-11
 ---
 
 # Admission control and staging acceptance
@@ -41,7 +41,8 @@ The wrong-project check reads the public web API key in `api/.env.production` (`
 
 `node api/scripts/protection-admin.js <command>`, run through `api/scripts/deploy-env.sh <environment>`, uses that file's explicit `GCP_PROJECT_ID` and operator application-default credentials:
 
-- `init` creates the control document, paused, only if it is absent, with the pilot limits in `DEFAULT_CONTROL` (`api/src/protection/ledger.js`). Rerunning never overwrites the control document or counters.
+- `init` creates the control document, paused, only if it is absent, with the alpha limits in `DEFAULT_CONTROL` (`api/src/protection/ledger.js`). Rerunning never overwrites the control document or counters.
+- `apply-limits` writes the limits in `DEFAULT_CONTROL` to an existing control document and records `limitsAppliedAt`. It works only while admission is paused and keeps counters, reservations, pricing and the overshoot flag; the new limits apply from the next `resume`. Run it in each environment after a change to `DEFAULT_CONTROL`.
 - `pause` rejects new work. It does not cancel calls that have already started.
 - `status` reads liability and capacity without changing anything. `activeReservations` counts running requests; `staleReservations` counts listed reservations whose lease ended without a settlement, which hold no slot and settle at the next admission; `uncertainReservations` counts what needs the operator (below): a listed ID with no record, or a record left `uncertain` before 2026-12-03. It also lists up to 50 open reservations, oldest first: ID, route, state, whether the slot is released, reserve, known cost, age, whether the lease expired, whether it was reconciled, and for a settled one whether the charge is an estimate. `missing: true` marks an ID in the control document with no reservation record. It never shows the caller key, and it writes no log.
 - `reconcile --reservation ID --terminal-evidence TEXT [--known-cost-micros N]` is no longer part of normal operation: settlement and the expiry sweep close every reservation. It is refused with `RESERVATION_RUNNING` until the lease ends (`LEASE_MS`, 330 seconds after admission), because until then the request can still run. With a known cost it settles an open reservation at that cost, or replaces an estimated charge (`estimated: true`) in the original day and month, once; a cost above the reserve is an overshoot. Without a cost it settles an open reservation at its full reserve as an estimate. The evidence must have at least 20 characters and 3 different words and must not look like a credential (`evidenceAccepted` in `api/src/protection/ledger.js`). Only its hash is stored, but the text stays in shell history, so it must not contain tokens or user text. An expired lease shows only that the local request ended; it never proves that the provider stopped.

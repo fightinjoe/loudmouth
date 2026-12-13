@@ -2,7 +2,7 @@
 kind: record
 status: current
 summary: "Reduce the risk of browsers evicting the IndexedDB library: persistent storage, no install message and no library export before launch."
-verified: 2026-12-05
+verified: 2026-12-10
 ---
 
 # Protect the browser library from eviction
@@ -11,8 +11,8 @@ Part of [Launch: Antsy Aphid](../antsy-aphid.md).
 
 - **What:** reduce the chance that a learner loses their library to browser storage eviction: request persistent storage, encourage installing the PWA to the home screen, and decide whether to remind learners to export a backup. Accounts and sync stay out of scope unless the [brief](../../brief.md#open-decisions) decision on durability changes.
 - **Why:** owner accepted the suggestion, 2026-11-12. The library lives only in the browser's IndexedDB, with no accounts or sync ([brief](../../brief.md#platform-and-architecture)). [Library storage and lifecycle](../../library-lifecycle.md#namespace-isolation-and-backup) defines a JSON backup, but no screen exports or restores a whole library. WebKit's published policy can delete script-written storage for sites not used for seven days unless they are installed to the home screen (not yet verified for this app).
-- **Compatibility freeze (owner, 2026-11-30):** from 2026-12-13, while the owner runs 1:1 research sessions with trusted testers, the IndexedDB schema and the backup format change only with a forward migration, and API contracts used by that build do not break ([launch plan](../../proposals/antsy-aphid-launch-plan.md#compatibility-freeze)). A test opens a library saved by the 2026-12-13 build in later builds: the [library compatibility test](../../web/library-test-data.md#library-compatibility-test). Its fixture `web/app/src/__tests__/library-compat/fixtures/2026-12-13.json` was captured again on 2026-12-09 at commit `7c2eb63`, after the merge that added stamp-sheet covers, and includes both cover kinds; at the commit released for the sessions, `npm run library-fixture:check` must pass, or the fixture is captured again there. A library made in Safari does not carry over to a Home Screen web app, so the testers are told which to use.
-- **Done when:** the app requests persistent storage and handles a refusal, the chosen install and backup prompts ship, eviction behavior on iOS Safari is checked on a device, the [card schema](../../card-schema.md) states the durability guarantees, and the compatibility test exists and passes.
+- **No data guarantees in the alpha (owner, 2026-12-10):** Antsy Aphid makes no guarantee that testers' phrasebooks stay available and has no compatibility freeze (it was planned from 2026-11-30). The eviction check on iOS Safari, the stated durability guarantees and the compatibility freeze moved to the beta: [library data guarantees](../busy-beetle/library-guarantees.md). The [library compatibility test](../../web/library-test-data.md#library-compatibility-test) stays in `npm test` without a fixture; the 2026-12-13 fixture was removed the same day.
+- **Done when:** the app requests persistent storage and handles a refusal, and the chosen install and backup prompts ship (both done 2026-11-29).
 
 ## Decisions and state
 

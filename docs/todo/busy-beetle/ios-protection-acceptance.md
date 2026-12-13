@@ -10,7 +10,7 @@ verified: 2026-12-01
 Part of [Launch: Busy Beetle](../busy-beetle.md).
 
 - **What:** make the ported iOS app work against the protected API, then accept it on a device: register the staging bundle and Firebase iOS apps, supply the protection build inputs, build with full Xcode, confirm the build inputs and the HatchPhrase display name reach the built app, and verify fresh and persisted anonymous identity, App Attest and token refresh, unsupported-device denial, no debug bypass in a release build, all five migrated route flows, cancellation and error UX, and saved content staying available while verification is unavailable. The display name is set through `INFOPLIST_KEY_CFBundleDisplayName` ([name record](../antsy-aphid/name-trademark.md)).
-- **Why:** Moved from Launch: Antsy Aphid on 2026-11-30: the owner chose a web-only launch for the first trusted testers (see [launch plan](../../proposals/antsy-aphid-launch-plan.md)), so no native client ships then. The protection design still requires native acceptance before any iOS release ([API protection](../antsy-aphid/api-protection.md)).
+- **Why:** Moved from Launch: Antsy Aphid on 2026-11-30: the owner chose a web-only launch for the first trusted testers (see [launch plan](../antsy-aphid/launch-plan.md)), so no native client ships then. The protection design still requires native acceptance before any iOS release ([API protection](../antsy-aphid/api-protection.md)).
 - **Done when:** A physical device and TestFlight build complete every migrated flow with tokens, unsupported devices keep saved reading and review but cannot generate, and [iOS development](../../ios/development.md) and the [iOS architecture](../../ios/architecture.md) describe the result.
 
 ## State

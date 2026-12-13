@@ -28,8 +28,10 @@ const fixtures = Object.entries(import.meta.glob("./library-compat/fixtures/*.js
   import: "default",
 }));
 
-it("has at least one frozen library fixture", () => {
-  expect(fixtures.length).toBeGreaterThan(0);
+// No build is frozen during the alpha (owner, 2026-12-10), so the folder can be empty; the beta
+// captures the first fixture (docs/todo/busy-beetle/library-guarantees.md).
+it("names each frozen library fixture after its build label", () => {
+  for (const [path, fixture] of fixtures) expect(path.endsWith(`/${fixture.build.label}.json`)).toBe(true);
 });
 
 for (const [path, fixture] of fixtures) {

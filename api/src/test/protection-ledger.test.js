@@ -409,6 +409,36 @@ test('an expiry sweep that fails is logged as a ledger failure and does not refu
   assert.equal(db.read(`protectionReservations/${crashed.reservationId}`).status, 'settled');
 });
 
+test('an accepted admission logs the days left on the pricing verification, for the pricing-expiry alert', async () => {
+  const { ledger, logs } = await setup();
+  const accepted = () => logs.filter(entry => entry.event === 'ledger_outcome' && entry.outcome === 'accepted').at(-1);
+  // 7 days and 6 hours left: rounded down to a tenth of a day.
+  await ledger.reserve(request('pricing', { workPlan: { ...plan, pricingExpiresAt: NOW + 7.25 * 86_400_000 } }));
+  assert.equal(accepted().pricingDaysLeft, 7.2);
+  await ledger.reserve(request('pricing-2', { workPlan: { ...plan, pricingExpiresAt: NOW + 3_600_000 } }));
+  assert.equal(accepted().pricingDaysLeft, 0);
+  // A plan without an expiry (the local launcher) logs no field rather than a wrong one.
+  await ledger.reserve(request('pricing-3'));
+  assert.equal('pricingDaysLeft' in accepted(), false);
+});
+
+test('apply-limits writes the code limits to an existing control document only while paused', async () => {
+  const { db, ledger } = await setup();
+  // A control document from before the alpha limits, with spend this month.
+  const before = db.read('protectionControl/current');
+  db.write('protectionControl/current', { ...before, monthlyLimitMicros: 200_000_000, callerDailyWeight: 999 });
+  await assert.rejects(ledger.applyLimits({ now: NOW }), { code: 'ADMISSION_NOT_PAUSED' });
+  await ledger.pause({ now: NOW });
+  const applied = await ledger.applyLimits({ now: NOW + 1 });
+  const control = db.read('protectionControl/current');
+  assert.deepEqual([control.dailyLimitMicros, control.monthlyLimitMicros, control.globalConcurrency, control.callerConcurrency, control.callerDailyWeight],
+    [10_000_000, 50_000_000, 4, 4, 300]);
+  assert.equal(control.limitsAppliedAt, NOW + 1);
+  assert.equal(control.enabled, false);
+  assert.equal(control.pricingVersion, before.pricingVersion);
+  assert.equal(applied.monthlyLimitMicros, 50_000_000);
+});
+
 test('settlement log events carry the reservation ID', async () => {
   const { ledger, logs } = await setup();
   const reservation = await ledger.reserve(request('logged'));
@@ -421,9 +451,9 @@ test('settlement log events carry the reservation ID', async () => {
 
 test('an accepted admission logs the daily and monthly ceiling use including its own reserve', async () => {
   const { db, ledger, logs } = await setup();
-  // Earlier spend this day and month: 4.0 of the 10 dollars a day and 99 of the 200 a month.
+  // Earlier spend this day and month: 4.0 of the 10 dollars a day and 24 of the 50 a month.
   db.write('protectionBudgets/day-2026-11-04', { reservedMicros: 0, settledMicros: 4_000_000 });
-  db.write('protectionBudgets/month-2026-11', { reservedMicros: 0, settledMicros: 99_000_000 });
+  db.write('protectionBudgets/month-2026-11', { reservedMicros: 0, settledMicros: 24_000_000 });
   const big = { ...plan, reserveMicros: 1_000_000 };
   const first = await ledger.reserve(request('budget', { workPlan: big }));
   const accepted = logs.filter(entry => entry.event === 'ledger_outcome' && entry.outcome === 'accepted');

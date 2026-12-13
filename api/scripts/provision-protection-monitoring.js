@@ -9,6 +9,9 @@ const env = process.env;
 // from the API's own logs: spend rises only when the ledger admits a request, and the accepted
 // admission logs the share of each ceiling it brings the day and month to (src/protection/ledger.js).
 const ACCEPTED = 'jsonPayload.event="ledger_outcome" AND jsonPayload.outcome="accepted"';
+// Days before PRICING_VERIFIED_AT expires (30 days after it) at which accepted admissions warn. After
+// expiry every request is refused with ADMISSION_UNAVAILABLE, which only the ledger-failure alert shows.
+const PRICING_WARNING_DAYS = 7;
 const ALERTS = [
   ['Daily admission 50%', `${ACCEPTED} AND jsonPayload.dailyUtilization>=0.5`],
   ['Daily admission 80%', `${ACCEPTED} AND jsonPayload.dailyUtilization>=0.8`],
@@ -17,6 +20,15 @@ const ALERTS = [
   // The ledger never admits past a ceiling, so utilization rarely reads exactly 100%: the first
   // refusal for the daily or monthly ceiling is the 100% signal.
   ['Daily or monthly admission 100%', 'jsonPayload.event="ledger_outcome" AND jsonPayload.code="GLOBAL_BUDGET"'],
+  // Fires only while admissions run. Verify prices again and redeploy (docs/api/environment-setup.md).
+  ['Pricing verification expires soon', `${ACCEPTED} AND jsonPayload.pricingDaysLeft<=${PRICING_WARNING_DAYS}`],
+  // Admitted work that failed: the API answered 5xx after admission (a provider error, timeout, unusable
+  // reply, all providers busy or out of credit) or the deadline passed before the handler ran; or the
+  // gateway answered 500, 502 or 504 (the service crashed, ran out of memory or timed out). 503 from the
+  // gateway is left out: it passes on the API's own capacity, pause and budget refusals.
+  // Logging binds OR tighter than AND, so each side is in its own parentheses.
+  ['Generation failed', '(jsonPayload.event="admission_outcome" AND (jsonPayload.outcome="provider_failed" OR jsonPayload.code="PROVIDER_FAILED"))'
+    + ' OR (resource.type="apigateway.googleapis.com/Gateway" AND httpRequest.status>=500 AND httpRequest.status!=503)'],
   ['Reservation overshoot', 'jsonPayload.event="reservation_outcome" AND jsonPayload.overshoot=true'],
   // A request ended without settling (its process died or its settlement failed). An admission after
   // its lease settled it at its full reserve as an estimate. One event per reservation; no action is
@@ -156,4 +168,4 @@ async function main() {
 }
 if (require.main === module) main().catch(error => { console.error(error.message); process.exitCode = 1; });
 
-module.exports = { ALERTS, RETIRED_ALERTS, RETIRED_METRICS };
+module.exports = { ALERTS, RETIRED_ALERTS, RETIRED_METRICS, PRICING_WARNING_DAYS };
