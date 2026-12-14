@@ -13,13 +13,15 @@ const { execFileSync } = require('node:child_process');
 
 const NAMES = { staging: 'staging', production: 'production' };
 const SECRETS = ['openrouter-api-key'];
-const SERVICES = ['firebase.googleapis.com', 'firestore.googleapis.com', 'secretmanager.googleapis.com', 'recaptchaenterprise.googleapis.com',
+const SERVICES = ['cloudresourcemanager.googleapis.com', 'firebase.googleapis.com', 'firestore.googleapis.com', 'secretmanager.googleapis.com', 'recaptchaenterprise.googleapis.com',
   'firebaseappcheck.googleapis.com', 'identitytoolkit.googleapis.com', 'apikeys.googleapis.com', 'firebasehosting.googleapis.com'];
 
 const required = key => { const value = process.env[key]?.trim(); if (!value) throw new Error(`${key} must be set in the environment file`); return value; };
-const gcloud = (...args) => execFileSync('gcloud', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }).trim();
+const gcloudWithEnv = (env, ...args) => execFileSync('gcloud', args, { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'inherit'] }).trim();
+const gcloud = (...args) => gcloudWithEnv(process.env, ...args);
 const gcloudJson = (...args) => JSON.parse(gcloud(...args, '--format=json') || 'null');
 const gcloudList = (...args) => gcloudJson(...args) || [];
+const envWithoutGcloudQuota = () => { const env = { ...process.env }; delete env.CLOUDSDK_BILLING_QUOTA_PROJECT; return env; };
 
 let token;
 async function api(project, url, method = 'GET', body) {
@@ -53,13 +55,16 @@ async function main() {
   const appName = `Loudmouth web (${NAMES[environment]})`;
 
   step(`Project ${project}`);
-  const mine = gcloudList('projects', 'list', `--filter=projectId=${project}`);
-  if (!mine.length) gcloud('projects', 'create', project, `--name=${label}`, `--labels=environment=${environment}`);
-  const described = gcloudJson('projects', 'describe', project);
+  // The project may not exist, have billing linked, or have APIs enabled yet, so omit the
+  // quota project override until after services are enabled on it.
+  const preQuotaEnv = envWithoutGcloudQuota();
+  const mine = JSON.parse(gcloudWithEnv(preQuotaEnv, 'projects', 'list', `--filter=projectId=${project}`, '--format=json') || 'null') || [];
+  if (!mine.length) gcloudWithEnv(preQuotaEnv, 'projects', 'create', project, `--name=${label}`, `--labels=environment=${environment}`);
+  const described = JSON.parse(gcloudWithEnv(preQuotaEnv, 'projects', 'describe', project, '--format=json') || 'null');
   if (described.labels?.environment !== environment) throw new Error(`${project} is labeled environment=${described.labels?.environment ?? '(none)'}; refusing to provision it as ${environment}`);
-  const billing = gcloudJson('billing', 'projects', 'describe', project);
-  if (!billing.billingEnabled) gcloud('billing', 'projects', 'link', project, `--billing-account=${billingAccount}`);
-  gcloud('services', 'enable', ...SERVICES, `--project=${project}`);
+  const billing = JSON.parse(gcloudWithEnv(preQuotaEnv, 'billing', 'projects', 'describe', project, '--format=json') || 'null');
+  if (!billing.billingEnabled) gcloudWithEnv(preQuotaEnv, 'billing', 'projects', 'link', project, `--billing-account=${billingAccount}`);
+  gcloudWithEnv(preQuotaEnv, 'services', 'enable', ...SERVICES, `--project=${project}`);
 
   step('Firebase');
   const firebase = 'https://firebase.googleapis.com/v1beta1';

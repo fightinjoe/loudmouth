@@ -3,7 +3,7 @@ kind: guide
 status: current
 summary: "API and web deployment: production and staging state, operator settings, the release script and procedure, verification and rollback."
 sources: [api/deploy.sh, api/.env.deploy.example, api/scripts/deploy-env.sh, api/scripts/deployment-config.js, api/scripts/release.js, api/scripts/verify-deployment.js, web/app/vite.config.js, web/app/firebase.json]
-verified: 2026-12-13
+verified: 2026-12-14
 ---
 
 # API and web deployment
@@ -46,7 +46,7 @@ The project is `daw-loudmouth-staging` in the LLC's `double-aw` organization, la
 
 Each environment's settings live in a gitignored operator file, `api/.env.staging` or `api/.env.production`, copied from `api/.env.deploy.example`. It holds public registration values, including the web build's five Firebase inputs, the web origin (`WEB_URL`), operator approvals and `CLOUDSDK_CONFIG`, the gcloud configuration directory that holds the operator's login for the environment's account (for the LLC projects, `aaron@doubleaw.llc`), so deployments never run as a personal login. Provider keys live in Secret Manager.
 
-Every operator command runs through `api/scripts/deploy-env.sh <environment> COMMAND…`, for example `scripts/deploy-env.sh staging node scripts/protection-admin.js status` from `api/`. The wrapper replaces the shell's environment with that file (keeping only shell basics and gcloud's `CLOUDSDK_PYTHON*` runtime variables, never outer-shell `CLOUDSDK_CONFIG` or account overrides), so a development shell's project, credentials, backend selectors or emulator hosts cannot leak into a deployment, and it refuses a file whose `PROTECTION_ENV` names another environment. It also points Node client libraries at the application-default credentials inside `CLOUDSDK_CONFIG` (`GOOGLE_APPLICATION_CREDENTIALS`) and bills their quota to the environment's project (`GOOGLE_CLOUD_QUOTA_PROJECT`). Commands that expand variables run inside it: `scripts/deploy-env.sh staging bash -c '…'`. The release script calls the wrapper itself. `deploy.sh`, `verify-deployment.js` and the monitoring provisioner also refuse a project whose `environment` label differs from `PROTECTION_ENV`, so one environment's settings cannot be applied to the other's project.
+Every operator command runs through `api/scripts/deploy-env.sh <environment> COMMAND…`, for example `scripts/deploy-env.sh staging node scripts/protection-admin.js status` from `api/`. The wrapper replaces the shell's environment with that file (keeping only shell basics and gcloud's `CLOUDSDK_PYTHON*` runtime variables, never outer-shell `CLOUDSDK_CONFIG` or account overrides), so a development shell's project, credentials, backend selectors or emulator hosts cannot leak into a deployment, and it refuses a file whose `PROTECTION_ENV` names another environment. It also points Node client libraries at the application-default credentials inside `CLOUDSDK_CONFIG` (`GOOGLE_APPLICATION_CREDENTIALS`) and bills quota to the environment's project for both Node client libraries (`GOOGLE_CLOUD_QUOTA_PROJECT`) and `gcloud` (`CLOUDSDK_BILLING_QUOTA_PROJECT`). Commands that expand variables run inside it: `scripts/deploy-env.sh staging bash -c '…'`. The release script calls the wrapper itself. `deploy.sh`, `verify-deployment.js` and the monitoring provisioner also refuse a project whose `environment` label differs from `PROTECTION_ENV`, so one environment's settings cannot be applied to the other's project.
 
 ## Releasing
 

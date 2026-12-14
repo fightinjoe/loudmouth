@@ -22,8 +22,12 @@ exec env -i "${PASS[@]}" bash -c '
   set -euo pipefail
   set -a; . "$1"; set +a
   [[ "${PROTECTION_ENV:-}" == "$0" ]] || { echo "$1 must set PROTECTION_ENV=$0" >&2; exit 1; }
-  # Application-default credentials bill API quota to this project, not the machine default.
-  [[ -z "${GCP_PROJECT_ID:-}" ]] || export GOOGLE_CLOUD_QUOTA_PROJECT="$GCP_PROJECT_ID"
+  # Bill API quota to this project for both Node client libraries (ADC) and gcloud CLI,
+  # so gcloud does not fall back to Google'\''s shared OAuth client quota pool.
+  if [[ -n "${GCP_PROJECT_ID:-}" ]]; then
+    export GOOGLE_CLOUD_QUOTA_PROJECT="$GCP_PROJECT_ID"
+    export CLOUDSDK_BILLING_QUOTA_PROJECT="$GCP_PROJECT_ID"
+  fi
   # A file that sets CLOUDSDK_CONFIG uses that gcloud login for gcloud and, through this
   # path, for every Node client library (some versions ignore CLOUDSDK_CONFIG).
   if [[ -n "${CLOUDSDK_CONFIG:-}" ]]; then

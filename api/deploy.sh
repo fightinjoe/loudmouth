@@ -34,7 +34,7 @@ DB_LOCATION="$(gcloud firestore databases describe --database='(default)' --proj
 node scripts/protection-admin.js status > "$TMP_DIR/control-status.json"
 node -e 'const fs=require("fs"),status=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));if(status.enabled!==false){console.error("Pause generation with operator credentials before deployment");process.exit(1)}' "$TMP_DIR/control-status.json"
 
-gcloud services enable run.googleapis.com apigateway.googleapis.com servicemanagement.googleapis.com servicecontrol.googleapis.com secretmanager.googleapis.com aiplatform.googleapis.com firestore.googleapis.com firebaseappcheck.googleapis.com identitytoolkit.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com --project="$PROJECT_ID"
+gcloud services enable cloudresourcemanager.googleapis.com run.googleapis.com apigateway.googleapis.com servicemanagement.googleapis.com servicecontrol.googleapis.com secretmanager.googleapis.com aiplatform.googleapis.com firestore.googleapis.com firebaseappcheck.googleapis.com identitytoolkit.googleapis.com cloudbuild.googleapis.com artifactregistry.googleapis.com --project="$PROJECT_ID"
 gcloud iam service-accounts list --project="$PROJECT_ID" --format='value(email)' > "$TMP_DIR/accounts"
 for ACCOUNT in translation-api-runtime translation-api-gateway translation-api-build; do
   if ! node -e 'const fs=require("fs");process.exit(fs.readFileSync(process.argv[1],"utf8").split(/\s+/).includes(process.argv[2])?0:1)' "$TMP_DIR/accounts" "${ACCOUNT}@${PROJECT_ID}.iam.gserviceaccount.com"; then
