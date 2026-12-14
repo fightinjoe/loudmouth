@@ -1,7 +1,7 @@
 export const SCHEMA_VERSION = 2 as const;
 export const PHRASEBOOK_SCHEMA_VERSION = 4 as const;
 
-export type Lang = 'zh' | 'ja' | 'es' | 'cs' | 'uk';
+export type Lang = 'zh' | 'ja' | 'es' | 'es-ES' | 'es-419' | 'cs' | 'uk' | 'fr';
 export type ReadingToken = [string, string | null];
 export type PartOfSpeech =
   | 'noun'
@@ -418,7 +418,7 @@ export type CardBatch = {
   cards: Candidate[];
 };
 
-const LANGS: readonly Lang[] = ['zh', 'ja', 'es', 'cs', 'uk'];
+export const LANGS: readonly Lang[] = Object.freeze(['zh', 'ja', 'es', 'es-ES', 'es-419', 'cs', 'uk', 'fr']);
 export const PARTS_OF_SPEECH: readonly PartOfSpeech[] = [
   'noun',
   'verb',
@@ -910,7 +910,7 @@ function validatePhrasebookGroups(groups: unknown[], prefix: string): Set<string
       throw new Error(`${prefix}.lang must match the other response cards`);
     }
     responseLang = card.lang;
-    if (card.lang === 'ja' && card.romanization !== undefined
+    if ((card.lang === 'ja' || card.lang === 'uk') && card.romanization !== undefined
       && (!/\p{Script=Latin}/u.test(card.romanization)
         || !/^[\p{Script=Latin}\p{M}\p{N}\p{P}\p{Zs}\p{Sc}°+=×÷±−<>~^]+$/u.test(card.romanization))) {
       throw new Error(`${prefix}.romanization must be Latin romanization`);

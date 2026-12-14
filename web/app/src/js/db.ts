@@ -258,11 +258,14 @@ function validateCommitInput(value: unknown): CommitPhrasebookInput {
   const input = objectValue(value, "input");
   assertExactFields(
     input,
-    ["name", "lang", "generation", "illustration", "groups", "selectedIndexes"],
+    ["name", "lang", "readingDisplay", "generation", "illustration", "groups", "selectedIndexes"],
     "input",
   );
   const name = requiredString(input.name, "input.name", 500);
   const lang = enumValue(input.lang, CONTENT_LANGUAGES, "input.lang");
+  const readingDisplay = Object.hasOwn(input, "readingDisplay")
+    ? enumValue(input.readingDisplay, READING_DISPLAYS, "input.readingDisplay")
+    : undefined;
   const generation = Object.hasOwn(input, "generation")
     ? validateGeneration(input.generation, "input.generation")
     : undefined;
@@ -299,6 +302,7 @@ function validateCommitInput(value: unknown): CommitPhrasebookInput {
   return {
     name,
     lang,
+    ...(readingDisplay ? { readingDisplay } : {}),
     ...(generation ? { generation } : {}),
     ...(illustration ? { illustration } : {}),
     groups,
@@ -462,7 +466,7 @@ export async function commitPhrasebook(
     createdAt: now,
     mode: "study",
     order: "default",
-    readingDisplay: "reading",
+    readingDisplay: input.readingDisplay ?? "reading",
     ...(input.generation ? { generation: input.generation } : {}),
     ...(input.illustration ? { illustration: input.illustration } : {}),
   };

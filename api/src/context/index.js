@@ -28,10 +28,10 @@ const { callWithTimeout } = require('../llms/timeout');
 const log = require('../log');
 
 const { sanitizeAbility } = require('../ability');
-const { PHRASEBOOK_MAX_TOPICS, STAMP_COUNT, MAX_STAMP_ACCENTS, ARTWORK_COLORS, STAMP_SIZES, validateContextArtwork, validateContextResult } = require('../schema');
+const { LANGS, PHRASEBOOK_MAX_TOPICS, STAMP_COUNT, MAX_STAMP_ACCENTS, ARTWORK_COLORS, STAMP_SIZES, validateContextArtwork, validateContextResult } = require('../schema');
 const { signArtworkToken } = require('../phrasebook-image/token');
 
-const LANGUAGES = ['zh', 'ja', 'es', 'cs', 'uk'];
+const LANGUAGES = LANGS;
 const MAX_SEED_LENGTH = 200;
 
 // Preserve the setup call's 2,000-token budget, including its artwork plan.

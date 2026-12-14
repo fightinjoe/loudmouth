@@ -31,7 +31,6 @@
   transition: opacity 180ms ease;
 }
 
-#details-layer[data-details-state="opening"] .details-scrim,
 #details-layer[data-details-state="open"] .details-scrim {
   opacity: 1;
 }
@@ -46,16 +45,17 @@
   border-radius: 40px 40px 0 0;
   background: var(--textbook-sheet);
   box-shadow: 0 -4px 14px rgb(0 0 0 / 0.25);
-}
-
-#details-layer[data-details-state="closed"] .details-surface,
-#details-layer[data-details-state="closing"] .details-surface {
   transform: translateY(100%);
+  transition: transform 300ms cubic-bezier(.22, .75, .2, 1);
+  will-change: transform;
 }
 
-/* A released drag that does not dismiss eases back into place. */
-#details-layer[data-details-state="open"] .details-surface:not([data-dragging]) {
-  transition: transform 200ms ease;
+#details-layer[data-details-state="open"] .details-surface {
+  transform: translateY(0);
+}
+
+#details-layer .details-surface[data-dragging] {
+  transition: none;
 }
 
 #details-layer .details-scroll {
@@ -98,27 +98,6 @@
 
 #details-layer .details-body {
   padding: 0 10px;
-}
-
-#details-layer .details-reveal {
-  opacity: 0;
-  transform: translateY(6px);
-  transition:
-    opacity 200ms ease-out 140ms,
-    transform 200ms ease-out 140ms;
-}
-
-#details-layer[data-details-state="opening"] .details-reveal,
-#details-layer[data-details-state="open"] .details-reveal {
-  opacity: 1;
-  transform: translateY(0);
-}
-
-#details-layer[data-details-state="closing"] .details-reveal {
-  opacity: 0;
-  transform: translateY(0);
-  transition-duration: 100ms;
-  transition-delay: 0ms;
 }
 
 #details-layer .details-close {
@@ -303,16 +282,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #details-layer[data-details-state="open"] .details-surface:not([data-dragging]),
+  #details-layer .details-surface,
   #details-layer .details-scrim,
-  #details-layer .details-reveal,
   #details-layer .details-grammar summary .icon {
     transition: none;
-  }
-
-  #details-layer .details-reveal {
-    opacity: 1;
-    transform: none;
   }
 
   #details-layer .details-spinner {

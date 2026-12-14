@@ -215,7 +215,7 @@ function wireEmptyOverscroll(pane:HTMLElement,onRelease?:()=>void):{setEnabled:(
   };
 }
 
-const NAV_BACKGROUND_URL = '/textbook/home-frogs.png';
+const NAV_BACKGROUND_URL = '/textbook/home-background.png';
 type NavVisualState = 'empty' | 'populated';
 
 const decodedBackgrounds = new Set<string>();
@@ -257,7 +257,7 @@ const navPane = {
         </div>
         <div class="nav-library">
           <div class="nav-lead">
-            <div class="nav-lead-art" aria-hidden="true"><div class="nav-lead-frogs"></div></div>
+            <div class="nav-lead-art" aria-hidden="true"><div class="nav-lead-bg"></div></div>
             <div class="nav-lead-bubble">
               ${renderNavTitleBubble('nav-lead-bubble')}
               <div class="nav-title-copy"><h1>HatchPhrase</h1><p>Custom phrasebooks<br>for real situations</p></div>

@@ -1,5 +1,7 @@
 import { readingSyllableMismatches } from '@catchphrase/card-schema';
 import type { Snapshot, Evidence } from '@catchphrase/card-schema';
+import { japaneseRomanizationRange } from '../js/japanese-romanization';
+import { ukrainianRomanizationRange } from '../js/ukrainian-romanization';
 import { escapeHTML } from '../js/utils';
 
 export interface SourceReadingToken {
@@ -42,9 +44,31 @@ export function renderRange(snapshot: Snapshot, start: number, end: number, toke
   return html;
 }
 
-export function renderSourceContext(snapshot: Snapshot, span: Evidence['span'], {showReadings = true,mask = false}: {
-  showReadings?: boolean; mask?: boolean;
+function needsSpace(before: string, after: string): boolean {
+  if (!before || !after) return false;
+  if (/[\s"'(]$/u.test(before) || /^[\s.,!?;:'")\]}]/u.test(after)) return false;
+  return true;
+}
+
+export function renderSourceContext(snapshot: Snapshot, span: Evidence['span'], {showReadings = true,mask = false,romanize = false}: {
+  showReadings?: boolean; mask?: boolean; romanize?: boolean;
 } = {}): string {
+  if (romanize && snapshot.lang === 'uk') {
+    const before = escapeHTML(ukrainianRomanizationRange(snapshot.text, 0, span.start));
+    const selected = mask ? '____' : escapeHTML(ukrainianRomanizationRange(snapshot.text, span.start, span.end));
+    const after = escapeHTML(ukrainianRomanizationRange(snapshot.text, span.end, snapshot.text.length));
+    return `<span class="source-context" lang="${escapeHTML(snapshot.lang)}">${before}<mark>${selected}</mark>${after}</span>`;
+  }
+  if (romanize && snapshot.lang === 'ja') {
+    const beforeRaw = japaneseRomanizationRange(snapshot, 0, span.start, { capitalize: span.start > 0 });
+    const selectedRaw = mask ? '____' : japaneseRomanizationRange(snapshot, span.start, span.end, { capitalize: span.start === 0 });
+    const afterRaw = japaneseRomanizationRange(snapshot, span.end, snapshot.text.length);
+    if (beforeRaw !== undefined && selectedRaw !== undefined && afterRaw !== undefined) {
+      const gapBefore = needsSpace(beforeRaw, selectedRaw) ? ' ' : '';
+      const gapAfter = needsSpace(selectedRaw, afterRaw) ? ' ' : '';
+      return `<span class="source-context" lang="${escapeHTML(snapshot.lang)}">${escapeHTML(beforeRaw)}${gapBefore}<mark>${escapeHTML(selectedRaw)}</mark>${gapAfter}${escapeHTML(afterRaw)}</span>`;
+    }
+  }
   const tokens = readingTokens(snapshot,showReadings);
   const before = renderRange(snapshot,0,span.start,tokens);
   const selected = mask ? '____' : renderRange(snapshot,span.start,span.end,tokens);

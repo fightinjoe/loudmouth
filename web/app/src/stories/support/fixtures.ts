@@ -20,7 +20,7 @@ export interface FixtureOptions {
 }
 export interface SeededLibrary { decks: Deck[]; deck?: Deck; entries: LibraryEntry[]; groups: Group[] }
 export const FIXTURE_DATE = '2026-01-15T12:00:00.000Z';
-export const FIXTURE_LANGUAGES: readonly Lang[] = ['ja', 'zh', 'es', 'cs', 'uk'];
+export const FIXTURE_LANGUAGES: readonly Lang[] = ['ja', 'zh', 'es', 'es-ES', 'es-419', 'cs', 'uk', 'fr'];
 export const FIXTURE_TITLE = 'At the café';
 export const FIXTURE_TOPICS = ['Ordering drinks', 'Dietary preferences', 'Paying the bill'] as const;
 export const HOSTILE_TEXT = '<script>alert("literal text")</script> & "quoted" <img src=x onerror=alert(1)>';
@@ -59,6 +59,24 @@ const vocabulary: Record<Lang, { request: Snapshot; alternative: Snapshot; reply
       { type: 'word', lang: 'es', text: 'agua', translation: 'water', partOfSpeech: 'noun', senseKey: 'water' },
     ],
   },
+  'es-ES': {
+    request: { lang: 'es-ES', text: 'Té, por favor.', translation: 'Tea, please.' },
+    alternative: { lang: 'es-ES', text: 'Agua, por favor.', translation: 'Water, please.' },
+    reply: { lang: 'es-ES', text: 'Aquí tiene.', translation: 'Here you are.' },
+    words: [
+      { type: 'word', lang: 'es-ES', text: 'té', translation: 'tea', partOfSpeech: 'noun', senseKey: 'tea' },
+      { type: 'word', lang: 'es-ES', text: 'agua', translation: 'water', partOfSpeech: 'noun', senseKey: 'water' },
+    ],
+  },
+  'es-419': {
+    request: { lang: 'es-419', text: 'Té, por favor.', translation: 'Tea, please.' },
+    alternative: { lang: 'es-419', text: 'Agua, por favor.', translation: 'Water, please.' },
+    reply: { lang: 'es-419', text: 'Aquí tiene.', translation: 'Here you are.' },
+    words: [
+      { type: 'word', lang: 'es-419', text: 'té', translation: 'tea', partOfSpeech: 'noun', senseKey: 'tea' },
+      { type: 'word', lang: 'es-419', text: 'agua', translation: 'water', partOfSpeech: 'noun', senseKey: 'water' },
+    ],
+  },
   cs: {
     request: { lang: 'cs', text: 'Čaj, prosím.', translation: 'Tea, please.' },
     alternative: { lang: 'cs', text: 'Vodu, prosím.', translation: 'Water, please.' },
@@ -75,6 +93,15 @@ const vocabulary: Record<Lang, { request: Snapshot; alternative: Snapshot; reply
     words: [
       { type: 'word', lang: 'uk', text: 'чай', translation: 'tea', partOfSpeech: 'noun', senseKey: 'tea' },
       { type: 'word', lang: 'uk', text: 'вода', translation: 'water', partOfSpeech: 'noun', senseKey: 'water' },
+    ],
+  },
+  fr: {
+    request: { lang: 'fr', text: 'Un thé, s’il vous plaît.', translation: 'Tea, please.' },
+    alternative: { lang: 'fr', text: 'De l’eau, s’il vous plaît.', translation: 'Water, please.' },
+    reply: { lang: 'fr', text: 'Voilà.', translation: 'Here you are.' },
+    words: [
+      { type: 'word', lang: 'fr', text: 'thé', translation: 'tea', partOfSpeech: 'noun', senseKey: 'tea' },
+      { type: 'word', lang: 'fr', text: 'eau', translation: 'water', partOfSpeech: 'noun', senseKey: 'water' },
     ],
   },
 };
@@ -177,10 +204,16 @@ const teaching: Record<Lang, { grammar: BreakdownGrammar; examples: BreakdownExa
     ] },
   es: { grammar: { name: 'Noun + por favor', note: 'Name what you want and add por favor; no verb is needed when ordering.' },
     examples: [{ text: 'Un té verde, por favor.', translation: 'A green tea, please.' }] },
+  'es-ES': { grammar: { name: 'Noun + por favor', note: 'Name what you want and add por favor; no verb is needed when ordering.' },
+    examples: [{ text: 'Un té verde, por favor.', translation: 'A green tea, please.' }] },
+  'es-419': { grammar: { name: 'Noun + por favor', note: 'Name what you want and add por favor; no verb is needed when ordering.' },
+    examples: [{ text: 'Un té verde, por favor.', translation: 'A green tea, please.' }] },
   cs: { grammar: { name: 'Accusative + prosím', note: 'The thing you ask for takes the accusative; čaj looks the same in both cases.' },
     examples: [{ text: 'Jeden čaj s citronem, prosím.', translation: 'One tea with lemon, please.' }] },
   uk: { grammar: { name: 'Accusative + будь ласка', note: 'The thing you ask for takes the accusative; чай looks the same in both cases.' },
     examples: [{ text: 'Чорний чай, будь ласка.', translation: 'Black tea, please.', romanization: 'Chornyi chai, bud laska.' }] },
+  fr: { grammar: { name: 'Noun + s’il vous plaît', note: 'Name what you want with an article and add s’il vous plaît to keep it polite.' },
+    examples: [{ text: 'Un thé vert, s’il vous plaît.', translation: 'A green tea, please.' }] },
 };
 
 /** `teaching` adds the optional grammar point and examples to the opening chunk. */

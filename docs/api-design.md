@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: HatchPhrase API architecture, endpoint table, shared contract conventions, failure levels, trust boundaries and API protection.
 sources: [api/src/index.js, api/src/server.js, api/src/protection/body.js, api/src/llm-config.js, api/src/pricing.js, api/src/schema/index.ts, api/config/api-gateway.yaml, api/src/protection/identity.js, api/src/protection/policy.js, api/src/protection/ledger.js, api/src/protection/work.js, api/src/llms/bounds.js]
-verified: 2026-12-11
+verified: 2026-12-14
 ---
 
 # HatchPhrase API design
@@ -27,7 +27,7 @@ Guided creation calls `/context`, collects answers, calls `/topics` to revise th
 
 ## Shared contract conventions
 
-- Supported languages: `zh`, `ja`, `es`, `cs`, `uk` (native Ukrainian Cyrillic).
+- Supported languages: `zh`, `ja`, `es` (legacy), `es-ES` (Spain), `es-419` (Latin America), `cs`, `uk` (native Ukrainian Cyrillic with deterministic Latin romanization), and `fr`.
 - Phrasebook responses/library backups use v4; common card/breakdown exchange remains v2. Topics contain Things to say, Likely exchanges with explicit response options, titled Word families, and a linear Example conversation. Translation uses flat phrase/Word arrays; code restores nesting. Cards and readings follow the [card schema](card-schema.md) and the executable shared validator in `api/src/schema/index.ts`. Server draft UUIDs are remapped at local commit; cards contain no storage metadata.
 - Clients cannot choose a model. English generation uses `PHRASEBOOK_GENERATION_BACKEND`; other text work uses `LLM_BACKEND_DEFAULT`. Image routing is fixed. Invalid configuration fails startup. [Backend values, configuration and deployment](api/operations.md#server-owned-model-selection) belong to the operations reference.
 - The router allowlists exact browser origins (`CORS_ALLOWED_ORIGINS`) and sets `Vary: Origin`; another origin gets 403, and native requests may omit `Origin`. Allowed methods are `POST, OPTIONS`; allowed headers are `Content-Type, Authorization, X-Firebase-AppCheck`; `Retry-After` and `X-Request-Id` are exposed. Every router response carries `X-Request-Id`, the `requestId` of its log events ([diagnostics](api/operations.md#structured-diagnostics)). Unknown paths return 404. On a known path, `OPTIONS` from an approved origin returns 204 without credentials, other non-POST methods return 405, and every `POST` requires identity and app evidence ([API protection](#api-protection)).

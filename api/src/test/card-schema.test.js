@@ -320,7 +320,7 @@ test('topics request and response enforce bounded answers, draft topics and uniq
   for (const mutate of [
     value => { value.seed = ' '; },
     value => { value.seed = 'x'.repeat(201); },
-    value => { value.language = 'fr'; },
+    value => { value.language = 'de'; },
     value => { value.ability = 'fluent'; },
     value => { value.answers = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [`q${i}`, 'a'])); },
     value => { value.answers = { ' ': 'a' }; },
@@ -445,4 +445,51 @@ test('Chinese readings need one pinyin syllable per Han character; other reading
   assert.equal(judged('OK', 'ok'), false);
   assert.deepEqual(readingSyllableMismatches('zh', [['很高', 'hěn'], ['兴', 'xìng'], ['。', null], ['美味', 'měi']]), [0, 3]);
   assert.deepEqual(readingSyllableMismatches('zh', undefined), []);
+});
+
+test('schema accepts French, regional Spanish, legacy Spanish, and Ukrainian Latin romanization', () => {
+  for (const lang of ['es', 'es-ES', 'es-419', 'fr']) {
+    const card = validateCard({ type: 'phrase', lang, text: 'Hola', translation: 'Hello' });
+    assert.equal(card.lang, lang);
+    const req = validateTopicsRequest({
+      seed: 'cafe', language: lang, ability: 'basics', answers: {},
+      draftTopics: [{ label: 'Order coffee', checked: true }],
+    });
+    assert.equal(req.language, lang);
+    const breakdown = validateBreakdownRequest({
+      schemaVersion: 2,
+      source: { snapshot: { lang, text: 'Bonjour', translation: 'Hello' } },
+    });
+    assert.equal(breakdown.source.snapshot.lang, lang);
+  }
+  assert.throws(() => validateCard({ type: 'phrase', lang: 'de', text: 'Hallo', translation: 'Hello' }));
+
+  const uuid = index => `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`;
+  const ukPhrase = (index, text, romanization) => ({
+    id: uuid(index),
+    card: { type: 'phrase', lang: 'uk', text, translation: 'Tea', ...(romanization ? { romanization } : {}) },
+  });
+  const ukResponse = {
+    schemaVersion: 4, title: 'Tea', usage, flags: [],
+    groups: [{
+      id: uuid(1), title: 'Ordering',
+      thingsToSay: [ukPhrase(2, 'Чорний чай, будь ласка.', 'Chornyi chai, bud laska.')],
+      likelyExchanges: [{
+        id: uuid(3), title: 'Ordering',
+        lines: [
+          { speaker: 'you', responses: [ukPhrase(4, 'Чай.', 'Chai.')] },
+          { speaker: 'partner', responses: [ukPhrase(5, 'Добре.', 'Dobre.')] },
+        ],
+      }],
+      words: [],
+      exampleConversation: [
+        { ...ukPhrase(6, 'Привіт.', 'Pryvit.'), speaker: 'you' },
+        { ...ukPhrase(7, 'Привіт.', 'Pryvit.'), speaker: 'partner' },
+      ],
+    }],
+  };
+  assert.equal(validatePhrasebookResponse(ukResponse).schemaVersion, 4);
+  const badUk = structuredClone(ukResponse);
+  badUk.groups[0].thingsToSay[0].card.romanization = 'Чорний чай';
+  assert.throws(() => validatePhrasebookResponse(badUk), /Latin romanization/);
 });

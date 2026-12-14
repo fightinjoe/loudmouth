@@ -26,13 +26,16 @@ import {
 } from "../js/db";
 import {
   LANGUAGE_ABILITY_PREFIX,
+  LANGUAGE_READING_DISPLAY_PREFIX,
   LAST_DECK_KEY,
   CREATION_LANGUAGE_KEY,
   getLastCreationLanguage,
   setLastCreationLanguage,
   getLastAbility,
+  getLastReadingDisplay,
   getLastDeckId,
   setLastAbility,
+  setLastReadingDisplay,
   setLastDeckId,
 } from "../js/preferences";
 import { STAMP_ARTWORK, STAMP_PLAN } from "../stories/support/stamp-artwork";
@@ -935,6 +938,18 @@ describe("v4 namespace isolation and preferences", () => {
     expect(getLastDeckId()).toBe("deck-id");
     setLastDeckId(null);
     expect(getLastDeckId()).toBeNull();
+    setLastCreationLanguage("es");
+    expect(getLastCreationLanguage()).toBeUndefined();
+    setLastCreationLanguage("es-419");
+    expect(getLastCreationLanguage()).toBe("es-419");
+    setLastCreationLanguage("fr");
+    expect(getLastCreationLanguage()).toBe("fr");
+    expect(getLastReadingDisplay("uk")).toBeUndefined();
+    setLastReadingDisplay("uk", "romanization");
+    expect(localStorage.getItem(`${LANGUAGE_READING_DISPLAY_PREFIX}uk`)).toBe("romanization");
+    expect(getLastReadingDisplay("uk")).toBe("romanization");
+    setLastReadingDisplay("uk", "invalid");
+    expect(getLastReadingDisplay("uk")).toBe("romanization");
   });
 });
 
@@ -1147,5 +1162,41 @@ describe("exchange and conversation group starring and language starred query", 
     expect(convUnstar.starredAt).toBeNull();
     expect((await getStarredByLang("es", fresh)).starredCount).toBe(1);
     fresh.close();
+  });
+
+  it("commits readingDisplay and supports fr, es-ES, es-419, and legacy es", async () => {
+    for (const [lang, text] of [["fr", "Bonjour."], ["es-ES", "Vale."], ["es-419", "Órale."], ["es", "Hola."]]) {
+      const book = await commitPhrasebook({
+        name: `Book ${lang}`,
+        lang,
+        readingDisplay: "romanization",
+        groups: [{
+          id: crypto.randomUUID(),
+          title: "Greetings",
+          thingsToSay: [{ id: crypto.randomUUID(), card: { type: "phrase", lang, text, translation: "Hello." } }],
+          likelyExchanges: [],
+          words: [],
+          exampleConversation: [],
+        }],
+        selectedIndexes: [0],
+      }, { store });
+      expect(book.lang).toBe(lang);
+      expect(book.readingDisplay).toBe("romanization");
+    }
+
+    await expect(commitPhrasebook({
+      name: "Invalid display",
+      lang: "uk",
+      readingDisplay: "invalid",
+      groups: [{
+        id: crypto.randomUUID(),
+        title: "Greetings",
+        thingsToSay: [{ id: crypto.randomUUID(), card: { type: "phrase", lang: "uk", text: "Привіт.", translation: "Hi." } }],
+        likelyExchanges: [],
+        words: [],
+        exampleConversation: [],
+      }],
+      selectedIndexes: [0],
+    }, { store })).rejects.toThrow("input.readingDisplay");
   });
 });

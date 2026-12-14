@@ -469,3 +469,75 @@ test('starring an exchange and conversation populates Starred and language Starr
   await expect(bookPage(page, 'conversation').locator('.book-group')).toHaveCount(1)
   await expect(page.locator('.card-star, .book-group-star')).toHaveCount(0)
 })
+
+test('breakdown sheet animates up from below the viewport and creation seed does not clip descenders', async ({ page }) => {
+  // Sample .details-surface Y positions across animation frames as a phrase breakdown opens.
+  await page.route('**/phrase-breakdown', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      schemaVersion: 2,
+      flags: [],
+      chunks: [{
+        start: 0, end: 13, text: 'Hola de nuevo', gloss: 'Hello again',
+        role: 'greeting', explanation: 'Greeting someone you met earlier.',
+        words: [], target: {
+          kind: 'chunk',
+          card: {
+            type: 'chunk', lang: 'es', text: 'Hola de nuevo', translation: 'Hello again',
+            source: { snapshot: { lang: 'es', text: 'Hola de nuevo', translation: 'Hello again' }, span: { start: 0, end: 13 } },
+            role: 'greeting', explanation: 'Greeting someone you met earlier.',
+          },
+        },
+      }],
+      usage: { model: 'test', inputTokens: 1, outputTokens: 1, totalTokens: 2, costUsd: null, durationMs: 1 },
+    }),
+  }))
+
+  const samples = await page.evaluate(() => new Promise((resolve) => {
+    const surface = document.querySelector('#details-layer .details-surface')
+    const trigger = document.querySelector('.book-page[data-tab="phrases"] [data-action="content/open-card"] .card-term')
+    const tops = [surface.getBoundingClientRect().top]
+    const viewportHeight = window.innerHeight
+    trigger.click()
+    tops.push(surface.getBoundingClientRect().top)
+    const start = performance.now()
+    function tick() {
+      tops.push(surface.getBoundingClientRect().top)
+      if (performance.now() - start < 450) requestAnimationFrame(tick)
+      else resolve({ tops, viewportHeight })
+    }
+    requestAnimationFrame(tick)
+  }))
+
+  const finalTop = samples.tops.at(-1)
+  expect(samples.tops[0]).toBeGreaterThanOrEqual(samples.viewportHeight - 1)
+  expect(samples.tops[1]).toBeGreaterThanOrEqual(samples.viewportHeight - 1)
+  expect(finalTop).toBeLessThan(120)
+  // At least one intermediate frame sits strictly between the resting top and the viewport bottom.
+  const intermediate = samples.tops.filter((y) => y > finalTop + 20 && y < samples.viewportHeight - 20)
+  expect(intermediate.length).toBeGreaterThan(0)
+
+  // Close breakdown, open creation, type descenders ("gjpyq"), verify no vertical clipping.
+  await page.locator('#details-layer .details-close').click()
+  await expect(page.locator('#details-layer')).toHaveAttribute('data-details-state', 'closed')
+  await page.evaluate(() => {
+    window.__loudmouth.ui.transition('action/open', { kind: 'creation', payload: { lang: 'fr' } })
+  })
+  const textarea = page.locator('.creation-input-field')
+  await expect(textarea).toBeVisible()
+  await textarea.fill('gjpyq')
+  const metrics = await textarea.evaluate((el) => {
+    const style = getComputedStyle(el)
+    return {
+      fontSize: parseFloat(style.fontSize),
+      lineHeight: parseFloat(style.lineHeight),
+      paddingBottom: parseFloat(style.paddingBottom),
+      clientHeight: el.clientHeight,
+      scrollHeight: el.scrollHeight,
+    }
+  })
+  expect(metrics.lineHeight).toBeGreaterThanOrEqual(metrics.fontSize * 1.45)
+  expect(metrics.paddingBottom).toBeGreaterThanOrEqual(4)
+  expect(metrics.scrollHeight).toBeLessThanOrEqual(metrics.clientHeight + 1)
+})

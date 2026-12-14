@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/html-vite';
 import { expect, fireEvent, userEvent, waitFor, within } from 'storybook/test';
 import { db, getGroups } from '../../js/db';
 import { ABILITY_QUESTION } from '../../js/ability';
-import { getLastAbility, getLastCreationLanguage, setLastAbility, setLastCreationLanguage } from '../../js/preferences';
+import { getLastAbility, getLastCreationLanguage, setLastAbility, setLastCreationLanguage, setLastReadingDisplay } from '../../js/preferences';
 import { contextResponse, FIXTURE_TITLE, FIXTURE_TOPICS } from '../support/fixtures';
 import { getScenario, logScenarioEvent } from '../support/scenario';
 import { allowLateResponse, failPending, requests, resolvePending, setOutcome, setResponseFactory, type Endpoint } from '../support/transport';
@@ -44,6 +44,7 @@ export const FirstTimeAtomicSave: Story = {
     await creationElement('[data-action="creation/answer"]');
     expect(getScenario().root.querySelector('.creation-question-label')).toHaveTextContent(ABILITY_QUESTION);
     await creationAnswer('Basic');
+    await creationAnswer('Yes');
     const other = await creationElement<HTMLInputElement>('.creation-other-input');
     await userEvent.type(other, '   ');
     expect(await creationElement('[data-action="creation/next-question"]')).toBeDisabled();
@@ -54,7 +55,6 @@ export const FirstTimeAtomicSave: Story = {
     await creationClick('next-question');
     await creationAnswer();
     await creationElement('.creation-checklist');
-    await userEvent.click(await creationElement('[data-action="creation/toggle-checklist-item"][data-index="1"]'));
     await userEvent.click(await creationElement('[data-action="creation/toggle-checklist-item"][data-index="2"]'));
     expect(checkedLabels()).toEqual([FIXTURE_TOPICS[0], FIXTURE_TOPICS[2]]);
     await request('/phrasebook');
@@ -74,7 +74,7 @@ export const FirstTimeAtomicSave: Story = {
 };
 
 export const ReturningLanguageEdit: Story = {
-  ...creationScenario({ library: 'single', outcomes: { '/phrasebook': 'pending' }, setup: () => { setLastCreationLanguage('ja'); setLastAbility('ja', 'conversational'); } }, { seed: 'Dinner with friends' }),
+  ...creationScenario({ library: 'single', outcomes: { '/phrasebook': 'pending' }, setup: () => { setLastCreationLanguage('ja'); setLastAbility('ja', 'conversational'); setLastReadingDisplay('ja', 'reading'); } }, { seed: 'Dinner with friends' }),
   parameters: docs('Remembered language/ability, known-ability omission, prompt preservation, Escape closing the language dropdown unchanged, and choosing another language. Back to the topic and a new language invalidate obsolete speculative work before the new language request. Zero-question success is not fabricated: the unchanged API validator requires 1–5 questions; see ZeroQuestionContractBoundary.'),
   play: async () => {
     expect(await creationElement('.creation-input-field')).toHaveValue('Dinner with friends');
@@ -202,6 +202,7 @@ export const TopicsRevisionAndRetry: Story = {
     outcomes: { '/topics': 'error' },
     setup: () => {
       setLastAbility('ja', 'basics');
+      setLastReadingDisplay('ja', 'reading');
       setResponseFactory('/topics', () => ({
         checklist: [
           { label: 'Order takeaway drinks', checked: true },
@@ -224,7 +225,7 @@ export const TopicsRevisionAndRetry: Story = {
     await creationClick('retry');
     await creationElement('.creation-checklist');
     expect(count('/topics')).toBe(2);
-    expect(checkedLabels()).toEqual(['Order takeaway drinks', 'Ask about allergens']);
+    expect(checkedLabels()).toEqual(['Order takeaway drinks']);
     await request('/phrasebook');
     await noBook();
     finished('Topics failure, retry, and revised checklist');
@@ -232,7 +233,7 @@ export const TopicsRevisionAndRetry: Story = {
 };
 
 export const CancelTopicsBack: Story = {
-  ...creationScenario({ outcomes: { '/topics': 'pending' }, setup: () => { setLastAbility('ja', 'basics'); } }),
+  ...creationScenario({ outcomes: { '/topics': 'pending' }, setup: () => { setLastAbility('ja', 'basics'); setLastReadingDisplay('ja', 'reading'); } }),
   parameters: docs('Back while /topics is pending aborts the request and returns to the last clarifying question without starting /phrasebook.'),
   play: async () => {
     await creationSubmitTopic();
@@ -372,6 +373,7 @@ export const LateIllustrationPreservesReader: Story = {
   play: async () => {
     const previous = (await db.decks.toArray())[0]!;
     await creationReachChecklist();
+    await userEvent.click(await creationElement('[data-action="creation/toggle-checklist-item"][data-index="1"]'));
     await userEvent.click(await creationElement('[data-action="creation/toggle-checklist-item"][data-index="2"]'));
     const id = await creationCommit();
     await closed();

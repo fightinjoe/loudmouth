@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: "POST /phrasebook generation and translation pipeline: intermediate data shapes, logical step outcomes, execution limits, retries and recovery."
 sources: [api/src/phrasebook/index.js, api/src/phrasebook/parse.js, api/src/phrasebook/prompt.js, api/src/llm-config.js, api/src/llms/openrouter.js, api/src/pricing.js, api/src/protection/policy.js, api/src/protection/work.js]
-verified: 2026-12-11
+verified: 2026-12-14
 ---
 
 # POST /phrasebook pipeline and limits

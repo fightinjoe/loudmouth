@@ -5,6 +5,8 @@ export const LANG_FLAGS = {
   ja: "🇯🇵",
   ko: "🇰🇷",
   es: "🇪🇸",
+  "es-ES": "🇪🇸",
+  "es-419": "🌎",
   cs: "🇨🇿",
   uk: "🇺🇦",
   fr: "🇫🇷",
@@ -19,6 +21,8 @@ export const LANG_NAMES = {
   ja: "Japanese",
   ko: "Korean",
   es: "Spanish",
+  "es-ES": "Spanish (Spain)",
+  "es-419": "Spanish (Latin America)",
   cs: "Czech",
   uk: "Ukrainian",
   fr: "French",
@@ -30,9 +34,19 @@ export const LANG_NAMES = {
 
 export type LanguageCode = keyof typeof LANG_FLAGS;
 
-/** Languages accepted by the v2 content schema. */
-export const CONTENT_LANGUAGES = ["zh", "ja", "es", "cs", "uk"] as const satisfies readonly Lang[];
+/** Languages accepted by the v2 content schema (including legacy `es`). */
+export const CONTENT_LANGUAGES = ["zh", "ja", "es", "es-ES", "es-419", "cs", "uk", "fr"] as const satisfies readonly Lang[];
+
+const ACTIVE_PICKER_LANGUAGES = ["zh", "ja", "es-ES", "es-419", "cs", "uk", "fr"] as const satisfies readonly Lang[];
+
+/** Active languages offered in the creation language picker, sorted by display name. */
+export const PICKER_LANGUAGES: readonly Lang[] = [...ACTIVE_PICKER_LANGUAGES]
+  .sort((a, b) => LANG_NAMES[a].localeCompare(LANG_NAMES[b]));
 
 export function isContentLanguage(value: unknown): value is Lang {
-  return value === "zh" || value === "ja" || value === "es" || value === "cs" || value === "uk";
+  return typeof value === "string" && CONTENT_LANGUAGES.some((lang) => lang === value);
+}
+
+export function isPickerLanguage(value: unknown): value is Lang {
+  return typeof value === "string" && PICKER_LANGUAGES.some((lang) => lang === value);
 }

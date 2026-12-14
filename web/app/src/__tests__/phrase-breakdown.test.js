@@ -656,8 +656,29 @@ describe("durable modal lifecycle", () => {
     expect(await db.cards.count()).toBe(3);
   });
 
-  it("slides up from the bottom without hiding the clicked card, and slides down from a swipe release offset", async () => {
+  it("slides up from the bottom via double-rAF CSS transition without hiding the clicked card, and slides down from a swipe release offset", async () => {
     vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    const frames = new Map();
+    let nextFrameId = 1;
+    vi.stubGlobal("requestAnimationFrame", (cb) => {
+      const id = nextFrameId++;
+      frames.set(id, cb);
+      return id;
+    });
+    vi.stubGlobal("cancelAnimationFrame", (id) => {
+      frames.delete(id);
+    });
+    const flushFrame = () => {
+      const pending = [...frames.entries()];
+      frames.clear();
+      pending.forEach(([, cb]) => cb(0));
+    };
+    const dispatchTransitionEnd = (target, propertyName) => {
+      const event = new Event("transitionend", { bubbles: true });
+      Object.defineProperty(event, "propertyName", { value: propertyName });
+      target.dispatchEvent(event);
+    };
+
     const snapshot = { lang: "es", text: "caluroso", translation: "hot" };
     document.body.innerHTML = `<main id="app"><div id="app-shell"><div class="card-row"><button id="source">Source</button></div></div>${detailsPane.render()}</main>`;
     const ui = createUIState({ details: null, action: null, shell: { exposed: "foreground" }, content: contentPane.initialState });
@@ -665,15 +686,9 @@ describe("durable modal lifecycle", () => {
     const stageEl = document.querySelector("#app");
     const layer = document.querySelector("#details-layer");
     const surface = layer.querySelector(".details-surface");
+    const closeButton = layer.querySelector(".details-close");
     const cardRow = document.querySelector(".card-row");
     const opener = document.querySelector("#source");
-
-    const animations = [];
-    surface.animate = vi.fn((keyframes, options) => {
-      const animation = { keyframes, options, cancel: vi.fn(), onfinish: null };
-      animations.push(animation);
-      return animation;
-    });
 
     disposeModal = detailsPane.bindEvents(layer, createHost({ ui, stageEl, delegate: createDelegate(layer) }));
     const payload = { entry: phraseEntry(snapshot), opener };
@@ -682,51 +697,52 @@ describe("durable modal lifecycle", () => {
     expect(cardRow.hasAttribute("data-details-origin")).toBe(false);
     expect(opener.hasAttribute("data-details-origin")).toBe(false);
     expect(layer.dataset.detailsState).toBe("opening");
-    expect(animations).toHaveLength(1);
-    expect(animations[0].keyframes).toEqual([
-      { transform: "translateY(100%)" },
-      { transform: "translateY(0)" },
-    ]);
-    expect(animations[0].options).toEqual({
-      duration: 300,
-      easing: "cubic-bezier(.22,.75,.2,1)",
-    });
+    expect(frames.size).toBe(1);
 
-    animations[0].onfinish();
+    flushFrame();
+    expect(layer.dataset.detailsState).toBe("opening");
+    expect(frames.size).toBe(1);
+
+    flushFrame();
     expect(layer.dataset.detailsState).toBe("open");
+    expect(document.activeElement).toBe(closeButton);
 
     ui.transition("details/close");
     expect(layer.dataset.detailsState).toBe("closing");
-    expect(animations).toHaveLength(2);
-    expect(animations[1].keyframes).toEqual([
-      { transform: "translateY(0)" },
-      { transform: "translateY(100%)" },
-    ]);
+    dispatchTransitionEnd(surface, "opacity");
+    expect(layer.dataset.detailsState).toBe("closing");
 
-    animations[1].onfinish();
+    dispatchTransitionEnd(surface, "transform");
     expect(layer.dataset.detailsState).toBe("closed");
     expect(cardRow.hasAttribute("data-details-origin")).toBe(false);
     expect(document.activeElement).toBe(opener);
 
     ui.transition("details/open", payload);
-    animations[2].onfinish();
+    flushFrame();
+    flushFrame();
     expect(layer.dataset.detailsState).toBe("open");
 
     touch(surface, "touchstart", 100, 100);
     touch(surface, "touchmove", 100, 220);
+    expect(surface.hasAttribute("data-dragging")).toBe(true);
     expect(surface.style.transform).toBe("translateY(120px)");
     touch(surface, "touchend", 100, 220);
 
+    expect(surface.hasAttribute("data-dragging")).toBe(false);
     expect(layer.dataset.detailsState).toBe("closing");
-    expect(animations).toHaveLength(4);
-    expect(animations[3].keyframes).toEqual([
-      { transform: "translateY(120px)" },
-      { transform: "translateY(100%)" },
-    ]);
+    expect(surface.style.transform).toBe("");
 
-    animations[3].onfinish();
+    dispatchTransitionEnd(surface, "transform");
     expect(layer.dataset.detailsState).toBe("closed");
     expect(surface.style.transform).toBe("");
+    expect(document.activeElement).toBe(opener);
+
+    // Closing while still in the pre-transition "opening" frame settles immediately.
+    ui.transition("details/open", payload);
+    expect(layer.dataset.detailsState).toBe("opening");
+    ui.transition("details/close");
+    expect(layer.dataset.detailsState).toBe("closed");
+    expect(frames.size).toBe(0);
     expect(document.activeElement).toBe(opener);
   });
 

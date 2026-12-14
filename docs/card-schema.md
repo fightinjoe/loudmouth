@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: Normative v2 common card/exchange/breakdown contract and v4 four-section phrasebook wire shapes, validation and identity rules.
 sources: [api/src/schema/index.ts]
-verified: 2026-12-11
+verified: 2026-12-14
 ---
 
 # Card schema
@@ -13,7 +13,7 @@ Common cards, content exchange and breakdown use v2. Four-section phrasebooks an
 ## Content types
 
 ```ts
-type Lang = 'zh' | 'ja' | 'es' | 'cs' | 'uk';
+type Lang = 'zh' | 'ja' | 'es' | 'es-ES' | 'es-419' | 'cs' | 'uk' | 'fr';
 type ReadingToken = [string, string | null];
 type PartOfSpeech = 'noun' | 'verb' | 'adjective' | 'adverb' | 'pronoun'
   | 'determiner' | 'preposition' | 'postposition' | 'conjunction'
@@ -43,7 +43,7 @@ Every external JSON boundary accepts `unknown` and returns a validated concrete 
 
 Required text and translation are nonblank strings of at most 2,000 UTF-16 units, preserved exactly. Optional values are omitted, not empty strings/arrays or null. Optional prose is nonblank: role ≤200, explanation ≤1,000, definition/notes/romanization ≤2,000. `senseKey` matches `^[a-z0-9]+(?:-[a-z0-9]+)*$`, at most 120 units. The exceptions to the no-null rule are reading annotations and membership `starredAt`.
 
-Reading tokens contain exactly two elements: a nonempty base and null or a nonblank annotation. Unannotated whitespace and punctuation are allowed. Concatenated bases equal associated text exactly, including example text. Example translations are validated. Card readings are optional; generated Japanese and Chinese Words require dictionary-headword-aligned readings at the producer boundary. Spanish, Czech and Ukrainian may omit readings. Ukrainian content uses native Cyrillic, not Russian substitutes; the web speech locale is `uk-UA`. Structural validation does not prove phonetic or semantic accuracy.
+Reading tokens contain exactly two elements: a nonempty base and null or a nonblank annotation. Unannotated whitespace and punctuation are allowed. Concatenated bases equal associated text exactly, including example text. Example translations are validated. Card readings are optional; generated Japanese and Chinese Words require dictionary-headword-aligned readings at the producer boundary. Spanish (`es`, `es-ES`, `es-419`), Czech, French, and Ukrainian may omit readings. Legacy `es` stays accepted for existing libraries while creation offers `es-ES` (Spain) and `es-419` (Latin America). Ukrainian content uses native Cyrillic, not Russian substitutes, with deterministic Cabinet of Ministers (2010) Latin romanization populated on generated cards and breakdowns; the web speech locale is `uk-UA` (and `fr-FR`, `es-ES`, `es-MX` for French and Spanish variants). Structural validation does not prove phonetic or semantic accuracy.
 
 Evidence uses integer UTF-16 `[start,end)` bounds within the exact snapshot, cannot split surrogate pairs, and selects nonempty meaningful text. Its snapshot language equals the target card language. Chunk text equals the selected snapshot substring. Word candidates alone may carry a nonempty `sources` array; Chunks carry mandatory evidence in content. A present ref has at least one nonempty ID. Refs are advisory navigation hints; deleted/missing refs do not invalidate evidence, and live refs never reinterpret historical snapshots.
 

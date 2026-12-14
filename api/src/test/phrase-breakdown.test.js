@@ -783,14 +783,20 @@ test('calls one provider, preserves request evidence, validates the final v2 wir
   });
 });
 
-test('Ukrainian breakdown preserves Cyrillic spans and dictionary forms without ruby', async () => {
+test('Ukrainian breakdown preserves Cyrillic spans, omits ruby, and fills deterministic romanization', async () => {
   const body = request('uk', 'Я не їм м’яса.', 'I do not eat meat.');
   const res = makeRes();
   await handlePhraseBreakdown({ body }, res, {
     [BACKEND]: async () => reply({
       chunks: [
         chunk('Я', [word('Я', 'я', 'I', { partOfSpeech: 'pronoun', senseKey: 'first-person' })]),
-        chunk('не їм', [word('їм', 'їсти', 'eat', { partOfSpeech: 'verb', senseKey: 'consume-food' })]),
+        {
+          ...chunk('не їм', [word('їм', 'їсти', 'eat', { partOfSpeech: 'verb', senseKey: 'consume-food' })]),
+          examples: [
+            { text: 'Чорний чай, будь ласка.', translation: 'Black tea, please.' },
+            { text: 'Київ — столиця.', translation: 'Kyiv is the capital.', romanization: 'Kyiv — stolytsia.' },
+          ],
+        },
         chunk('м’яса', [word('м’яса', 'м’ясо', 'meat', { partOfSpeech: 'noun', senseKey: 'meat' })]),
       ],
     }),
@@ -801,11 +807,40 @@ test('Ukrainian breakdown preserves Cyrillic spans and dictionary forms without 
     { start: 2, end: 7, text: 'не їм' },
     { start: 8, end: 13, text: 'м’яса' },
   ]);
+  assert.equal(res.body.chunks[0].words[0].card.romanization, 'ya');
+  assert.equal(res.body.chunks[1].words[0].card.romanization, 'yisty');
+  assert.equal(res.body.chunks[1].examples[0].romanization, 'Chornyi chai, bud laska.');
+  assert.equal(res.body.chunks[1].examples[1].romanization, 'Kyiv — stolytsia.');
   const meat = res.body.chunks[2].words[0];
-  assert.deepEqual(meat.card, { type: 'word', lang: 'uk', text: 'м’ясо', translation: 'meat', partOfSpeech: 'noun', senseKey: 'meat' });
+  assert.deepEqual(meat.card, {
+    type: 'word', lang: 'uk', text: 'м’ясо', translation: 'meat', partOfSpeech: 'noun', senseKey: 'meat', romanization: 'miaso',
+  });
   assert.deepEqual(meat.sources[0], { snapshot: body.source.snapshot, span: { start: 8, end: 13 } });
   assert.equal(res.body.chunks[2].target.kind, 'chunk');
   assert.equal(res.body.chunks[2].target.card.lang, 'uk');
+});
+
+test('phrase-breakdown accepts French, regional Spanish, and legacy Spanish and rejects unsupported languages', async () => {
+  for (const [lang, text, translation] of [
+    ['fr', 'Merci beaucoup.', 'Thank you very much.'],
+    ['es-ES', 'Vale, perfecto.', 'Okay, perfect.'],
+    ['es-419', 'Claro, perfecto.', 'Sure, perfect.'],
+    ['es', 'Gracias.', 'Thank you.'],
+  ]) {
+    const body = request(lang, text, translation);
+    const res = makeRes();
+    await handlePhraseBreakdown({ body }, res, {
+      [BACKEND]: async () => reply({
+        chunks: [chunk(text, [word(text.replace(/\.$/u, ''), text.replace(/\.$/u, '').toLowerCase(), translation, { partOfSpeech: 'expression', senseKey: 'greeting' })])],
+      }),
+    });
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.chunks[0].words[0].card.lang, lang);
+    assert.equal(Object.hasOwn(res.body.chunks[0].words[0].card, 'romanization'), false);
+  }
+  const badRes = makeRes();
+  await handlePhraseBreakdown({ body: request('de', 'Danke.', 'Thanks.') }, badRes, {});
+  assert.equal(badRes.statusCode, 400);
 });
 
 test('returns 502 for provider failures, malformed output, invalid usage, and timeouts', async () => {

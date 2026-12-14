@@ -134,6 +134,7 @@ export type PhrasebookDraftGroup = PhrasebookGroup;
 export interface CommitPhrasebookInput {
   name: string;
   lang: Lang;
+  readingDisplay?: ReadingDisplay;
   generation?: Generation;
   illustration?: DeckIllustration;
   groups: PhrasebookDraftGroup[];

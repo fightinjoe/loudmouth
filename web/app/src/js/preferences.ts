@@ -1,13 +1,14 @@
 import type { Lang } from "@catchphrase/card-schema";
-import type { Ability } from "./library-types";
+import type { Ability, ReadingDisplay } from "./library-types";
 import { isAbility } from "./ability";
-import { isContentLanguage } from "./lang";
+import { isPickerLanguage } from "./lang";
 
 import { PREFERENCE_PREFIX } from "./storage-config";
 
 export const LAST_DECK_KEY = `${PREFERENCE_PREFIX}lastDeckId`;
 export const CREATION_LANGUAGE_KEY = `${PREFERENCE_PREFIX}creationLanguage`;
 export const LANGUAGE_ABILITY_PREFIX = `${PREFERENCE_PREFIX}languageAbility.`;
+export const LANGUAGE_READING_DISPLAY_PREFIX = `${PREFERENCE_PREFIX}languageReadingDisplay.`;
 export const SESSION_STATE_KEY = `${PREFERENCE_PREFIX}sessionState`;
 
 export type SavedReadingTab = "words" | "phrases" | "exchanges" | "conversation";
@@ -147,10 +148,33 @@ export function setLastAbility(lang: Lang, ability: Ability): void {
   }
 }
 
+function isReadingDisplay(value: unknown): value is ReadingDisplay {
+  return value === "reading" || value === "romanization";
+}
+
+export function getLastReadingDisplay(lang: Lang): ReadingDisplay | undefined {
+  try {
+    const readingDisplay = localStorage.getItem(`${LANGUAGE_READING_DISPLAY_PREFIX}${lang}`);
+    return isReadingDisplay(readingDisplay) ? readingDisplay : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function setLastReadingDisplay(lang: Lang, readingDisplay: ReadingDisplay): void {
+  try {
+    if (isReadingDisplay(readingDisplay)) {
+      localStorage.setItem(`${LANGUAGE_READING_DISPLAY_PREFIX}${lang}`, readingDisplay);
+    }
+  } catch {
+    // Storage-disabled environments have no durable preference.
+  }
+}
+
 export function getLastCreationLanguage(): Lang | undefined {
   try {
     const lang = localStorage.getItem(CREATION_LANGUAGE_KEY);
-    return isContentLanguage(lang) ? lang : undefined;
+    return isPickerLanguage(lang) ? lang : undefined;
   } catch {
     return undefined;
   }
@@ -158,7 +182,7 @@ export function getLastCreationLanguage(): Lang | undefined {
 
 export function setLastCreationLanguage(lang: Lang): void {
   try {
-    if (isContentLanguage(lang)) localStorage.setItem(CREATION_LANGUAGE_KEY, lang);
+    if (isPickerLanguage(lang)) localStorage.setItem(CREATION_LANGUAGE_KEY, lang);
   } catch {
     // Storage-disabled environments have no durable preference.
   }

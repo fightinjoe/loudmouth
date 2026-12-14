@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: "POST /topics contract: revises /context draft topics using the learner's answers and ability in one fast model call."
 sources: [api/src/topics/index.js, api/src/topics/prompt.js, api/src/topics/prompt.txt, api/src/schema/index.ts, api/src/protection/body.js, api/src/protection/policy.js]
-verified: 2026-12-11
+verified: 2026-12-14
 ---
 
 # POST /topics
@@ -32,7 +32,7 @@ Second step of guided creation: after the learner answers the clarifying questio
 | Field | Required | Rules |
 |---|---|---|
 | `seed` | yes | Nonblank string, at most 200 characters before trimming. |
-| `language` | yes | One of `zh`, `ja`, `es`, `cs`, `uk`. |
+| `language` | yes | One of `zh`, `ja`, `es`, `es-ES`, `es-419`, `cs`, `uk`, `fr`. |
 | `ability` | yes | `none`, `basics`, or `conversational`. |
 | `answers` | yes | JSON object with 0–5 entries; keys 1–200 chars, values 1–500 chars. |
 | `draftTopics` | yes | Array of 1–6 `{ label, checked }` items (`label` 1–120 chars, boolean `checked`). |

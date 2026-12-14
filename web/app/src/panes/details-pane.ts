@@ -30,7 +30,6 @@ import type {
 } from "../js/library-types";
 
 const MOTION_MS = 300;
-const MOTION_EASING = "cubic-bezier(.22,.75,.2,1)";
 /** Downward drag that dismisses the breakdown, as for the action pane's bottom sheet. */
 const DISMISS_DRAG_PX = 80;
 let requestSequence = 0;
@@ -294,7 +293,9 @@ const detailsPane = {
     }
 
     let requestController: AbortController | null = null;
-    let motion: Animation | null = null;
+    let openingFrame: number | undefined;
+    let visibleFrame: number | undefined;
+    let closeTransitionEnd: ((event: TransitionEvent) => void) | null = null;
     let motionFallback: number | undefined;
     let lifecycle = 0;
     let targetResolution = 0;
@@ -318,29 +319,22 @@ const detailsPane = {
         && matchMedia("(prefers-reduced-motion: reduce)").matches;
     }
 
-    function cancelMotion(): void {
-      motion?.cancel();
+    const cancelMotion = (): void => {
+      if (openingFrame !== undefined) {
+        cancelAnimationFrame(openingFrame);
+        openingFrame = undefined;
+      }
+      if (visibleFrame !== undefined) {
+        cancelAnimationFrame(visibleFrame);
+        visibleFrame = undefined;
+      }
+      if (closeTransitionEnd) {
+        surface.removeEventListener("transitionend", closeTransitionEnd);
+        closeTransitionEnd = null;
+      }
       clearTimeout(motionFallback);
-      motion = null;
       motionFallback = undefined;
-    }
-
-    function settleMotion(animation: Animation, callback: () => void): void {
-      let settled = false;
-      const finish = (): void => {
-        if (settled) return;
-        settled = true;
-        if (motion === animation) {
-          animation.cancel();
-          motion = null;
-        }
-        clearTimeout(motionFallback);
-        motionFallback = undefined;
-        callback();
-      };
-      animation.onfinish = finish;
-      motionFallback = window.setTimeout(finish, MOTION_MS + 80);
-    }
+    };
 
     function setClosed(opener?: HTMLElement): void {
       rootEl.inert = true;
@@ -358,51 +352,63 @@ const detailsPane = {
       scrollEl.scrollTop = 0;
       rootEl.inert = false;
       rootEl.removeAttribute("aria-hidden");
-      rootEl.dataset.detailsState = "opening";
       if (appShell) appShell.inert = true;
-      closeEl.focus({ preventScroll: true });
-      if (reducedMotion() || typeof surface.animate !== "function") {
+      if (reducedMotion()) {
         rootEl.dataset.detailsState = "open";
+        closeEl.focus({ preventScroll: true });
         return;
       }
-      motion = surface.animate(
-        [
-          { transform: "translateY(100%)" },
-          { transform: "translateY(0)" },
-        ],
-        { duration: MOTION_MS, easing: MOTION_EASING },
-      );
-      settleMotion(motion, () => {
-        if (token === lifecycle && ui.get("details")) {
+      // Lay out the sheet off-screen at translateY(100%) first, then flip to
+      // "open" on a subsequent animation frame so the CSS transition slides it up.
+      rootEl.dataset.detailsState = "opening";
+      openingFrame = requestAnimationFrame(() => {
+        openingFrame = undefined;
+        if (token !== lifecycle || !ui.get("details")) return;
+        visibleFrame = requestAnimationFrame(() => {
+          visibleFrame = undefined;
+          if (token !== lifecycle || !ui.get("details")) return;
           rootEl.dataset.detailsState = "open";
-        }
+          if (!rootEl.contains(document.activeElement)) {
+            closeEl.focus({ preventScroll: true });
+          }
+        });
       });
     };
 
     const beginClose = (slice: DetailsState): void => {
       const token = ++lifecycle;
       const startY = releasedOffsetY;
+      const wasOpen = rootEl.dataset.detailsState === "open";
       releasedOffsetY = 0;
-      resetDrag();
       cancelMotion();
-      rootEl.dataset.detailsState = "closing";
       const finish = (): void => {
         if (token !== lifecycle || ui.get("details")) return;
+        cancelMotion();
+        resetDrag();
         setClosed(slice.opener);
       };
-      if (reducedMotion() || typeof surface.animate !== "function") {
+      if (reducedMotion() || !wasOpen) {
+        resetDrag();
         finish();
         return;
       }
-      const fromTransform = startY > 0 ? `translateY(${startY}px)` : "translateY(0)";
-      motion = surface.animate(
-        [
-          { transform: fromTransform },
-          { transform: "translateY(100%)" },
-        ],
-        { duration: MOTION_MS, easing: MOTION_EASING },
-      );
-      settleMotion(motion, finish);
+      if (startY > 0) {
+        // Re-enable transitions while still at the drag release offset so
+        // clearing the inline transform slides smoothly down from startY.
+        drag = null;
+        delete surface.dataset.dragging;
+        void surface.offsetWidth;
+      } else {
+        resetDrag();
+      }
+      const onTransitionEnd = (event: TransitionEvent): void => {
+        if (event.target === surface && event.propertyName === "transform") finish();
+      };
+      closeTransitionEnd = onTransitionEnd;
+      surface.addEventListener("transitionend", onTransitionEnd);
+      motionFallback = window.setTimeout(finish, MOTION_MS + 80);
+      rootEl.dataset.detailsState = "closing";
+      if (startY > 0) surface.style.transform = "";
     };
 
     function closeImmediately(): void {

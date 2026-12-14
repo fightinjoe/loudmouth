@@ -2,7 +2,7 @@
 kind: ledger
 status: current
 summary: "Backlog of decided work without a milestone: 2027 gemini-3.8-flash pricing update, creation-flow redesign, Spanish variants, phrasebook artwork, breakdown improvements, preset packs, /context checklist topics, sensitive-context classification of seeds, exchange titles, placeholders, a Translation unavailable line on web and iOS, notes outside English meanings, a stronger English-meaning model, switching text providers per endpoint, diagnostics mode, changing a remembered ability, dependency upkeep, DeepSeek load testing, translation thinking level, the Flash Lite injection leak, prompt follow-ups, deck card headings, category markers, chapter-sheet swipe, Review entry point, Japanese romaji cards, skipping unchanged gateway rollouts and loading the Japanese font only when needed; prompt improvements hold Chinese reading syllables, /context topic granularity and checklist rules, exchange titles, translation-prompt shaping and thanks to hosts; future work holds usage-based suggestions, a learner insight store, partial retry of English sections, lessons from the Anki community, SMS alerts and moving todos to an issue tracker after the launch."
-verified: 2026-12-10
+verified: 2026-12-14
 statuses:
   - open
   - in-progress
@@ -32,7 +32,7 @@ Decided work not yet assigned to a milestone.
 | 2026-11-15 | open | **API: translation thinking level**<br>Set minimal reasoning on the Gemini Flash Lite translation call in `/phrasebook`, as English generation does | [details](backlog/translation-minimal-reasoning.md) |
 | 2026-11-13 | open | **API: Japanese romaji cards**<br>One topic's Japanese Key phrases came back romanized instead of in kanji and kana | [details](backlog/japanese-romanized-text.md) |
 | 2026-11-13 | open | **API: DeepSeek load testing**<br>Load-test English generation and plan provider capacity and concurrency limits | [details](backlog/deepseek-load-testing.md) |
-| 2026-11-13 | open | **Content: Spanish variants**<br>Offer Spanish (Latin America) and Spanish (Spain) as separate languages | [details](backlog/spanish-variants.md) |
+| 2026-11-13 | in-progress | **Content: Spanish variants**<br>Offer Spanish (Latin America) and Spanish (Spain) as separate languages | [details](backlog/spanish-variants.md) |
 | 2026-11-12 | open   | **UX: phrase breakdown**<br>Review and improve phrase breakdown design and content, and extend it to Words       | [details](backlog/breakdown-review.md)           |
 | 2026-11-12 | open   | **UX: Language ability**<br>Let learners change the ability remembered for a language                            | [details](backlog/update-ability.md)             |
 | 2026-11-12 | open   | **Content: static phrasebooks**<br>Static preset packs to replace repair-style `/context` topics                 | [details](backlog/preset-packs.md)               |

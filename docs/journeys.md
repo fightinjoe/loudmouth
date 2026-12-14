@@ -30,15 +30,15 @@ Content names describe what a pane renders; they do not create new pane componen
 ### Step by step
 
 1. **Start from navigation.**
-   - First use shows the empty home screen: a speech bubble over the frog pattern and one large **Create phrasebook** button.
+   - First use shows the empty home screen: a speech bubble over the hatching-chick pattern and one large **Create phrasebook** button.
    - Returning users start from the library's creation bubble or separate creation button.
    - Every entry opens the same full-height action pane on an empty situation field, whose Suggestions list offers example situations.
 
 2. **Check the language.**
-   - The language is a dropdown in the pane header. The first run (no remembered language and no saved phrasebooks) opens it expanded with Japanese selected.
-   - Otherwise the pane starts on the situation field with the last confirmed language, or the newest saved phrasebook's language when no preference exists.
-   - Tapping the dropdown grows a full-width picker headed "Choose new phrasebook language" out of it. Choosing a language closes it and is remembered; an outside tap or Escape closes it unchanged. The typed situation is kept.
-   - Remembered ability is reused per language; otherwise creation asks for it before the context questions.
+   - The language is a dropdown in the pane header. The first run (no remembered language and no saved phrasebooks, or only legacy `es`) opens it expanded with no language selected yet.
+   - Otherwise the pane starts on the situation field with the last confirmed language, or the newest saved phrasebook's picker language when no preference exists.
+   - Tapping the dropdown grows a full-width picker headed "Choose new phrasebook language" out of it. Choosing a language closes it, updates location-based suggestions for that language, and is remembered; an outside tap or Escape closes it unchanged. The typed situation is kept.
+   - Remembered ability and (for Japanese/Ukrainian) script-reading preference are reused per language; otherwise creation asks for them before the context questions.
 
 3. **Enter the situation.**
    - The learner types in the field that asks **What are you preparing for?**, or chooses one of the **Suggestions**, which enters it and submits immediately.
@@ -48,14 +48,14 @@ Content names describe what a pane renders; they do not create new pane componen
 4. **Answer clarification questions.**
    - Each question is its own card under the situation, with no initial selection. The white backdrop moves from the situation to the waiting message to the card.
    - Clicking a row only selects it; **Next** advances. Generated questions end with an Other radio and a text box with placeholder "Other"; nonblank text is submitted with Next or Enter.
-   - The client-owned ability question offers only None, Basic, and Conversational.
+   - The client-owned ability question offers only None, Basic, and Conversational. For Japanese (`"Can you read Hiragana and Katakana?"`) and Ukrainian (`"Can you read Cyrillic?"`), a client-owned Yes/No script-reading question follows when not yet remembered; it is never sent to `/topics` or `/phrasebook` and instead sets the phrasebook's Reading display to Romanized on No.
    - **Back** and **Next** preserve answers; Next is disabled while the current answer is empty.
    - Answers stay in local creation state. Changing an answer invalidates earlier speculative work.
    - Completing the last question advances to topic selection and starts `/phrasebook` for all suggested topics.
 
 5. **Choose topics.**
-   - **Which topics should be included?** lists short communicative goals returned by `/context`.
-   - The endpoint's suggested checked state is preserved initially.
+   - **Which topics should be included?** lists short communicative goals returned by `/topics`.
+   - Only the first topic starts checked; all remaining topics start unchecked.
    - The learner may toggle items while keeping at least one and no more than six selected.
    - Back returns to the last question without discarding answers or unchanged generation work.
    - Generation finishes in the background without saving or navigating away.

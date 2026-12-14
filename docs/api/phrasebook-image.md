@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: "POST /phrasebook-image contract: one two-ink stamp sheet from the /context artwork plan via OpenRouter, cut on the server into a sprite PNG and a tiling layout."
 sources: [api/src/phrasebook-image/index.js, api/src/phrasebook-image/prompt.js, api/src/phrasebook-image/stamps.js, api/src/phrasebook-image/tile.js, api/src/phrasebook-image/token.js, api/src/protection/work.js, api/src/schema/index.ts]
-verified: 2026-12-11
+verified: 2026-12-14
 ---
 
 # POST /phrasebook-image

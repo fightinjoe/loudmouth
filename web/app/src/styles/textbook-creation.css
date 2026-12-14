@@ -136,23 +136,24 @@
   font-family: var(--font-family-manrope);
   font-size: var(--text-size-entry);
   font-weight: 400;
-  line-height: 40px;
+  line-height: var(--line-height-entry);
   letter-spacing: 2px;
   overflow-wrap: anywhere;
 }
 
 .creation-input-field {
   display: block;
+  box-sizing: border-box;
   max-height: 200px;
   border: 0;
-  padding: 0;
+  padding: 2px 0 6px;
   background: transparent;
   resize: none;
   overflow-y: auto;
 }
 
 .creation-lookup[data-has-value="false"] .creation-input-field {
-  min-height: 80px;
+  min-height: 104px;
 }
 
 .creation-input-field::placeholder {
@@ -172,7 +173,7 @@
   justify-content: center;
   width: 32px;
   height: 32px;
-  margin: 0 0 4px;
+  margin: 0 0 12px;
   border: 0;
   border-radius: 50%;
   padding: 0 0 0 2px;

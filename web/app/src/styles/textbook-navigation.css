@@ -1,4 +1,4 @@
-/* Welcome and library share the frog illustration and speech bubble on gray-50. */
+/* Welcome and library share the hatching-chick illustration and speech bubble on gray-50. */
 #nav-pane.nav-pane {
   --nav-minibar-height: calc(env(safe-area-inset-top, 0px) + 52px);
   --nav-tabs-height: 51px;
@@ -25,7 +25,8 @@
 .nav-paper-layer {
   position: absolute;
   inset: -140px 0;
-  background: url('/textbook/home-frogs.png') center / cover no-repeat;
+  background: var(--bg-canvas-empty) url('/textbook/home-background.png') center / cover no-repeat;
+  background-blend-mode: multiply;
   transform: translate3d(0, 0, 0);
   will-change: transform;
   transition: transform 380ms cubic-bezier(0.22, 1.18, 0.36, 1);
@@ -147,7 +148,7 @@
   font: 400 22px / 28px var(--font-family-condensed);
 }
 
-/* ── Populated library: frog parallax lead, sticky tabs, card stack, floating CTA ── */
+/* ── Populated library: illustrated parallax lead, sticky tabs, card stack, floating CTA ── */
 .nav-lead {
   position: relative;
   height: calc(362px + env(safe-area-inset-top, 0px));
@@ -166,10 +167,11 @@
   transition: opacity 280ms ease-out;
 }
 
-.nav-lead-frogs {
+.nav-lead-bg {
   position: absolute;
   inset: 0;
-  background: url('/textbook/home-frogs.png') center top / cover no-repeat;
+  background: var(--bg-canvas-empty) url('/textbook/home-background.png') center top / cover no-repeat;
+  background-blend-mode: multiply;
 }
 
 .nav-lead-bubble {
@@ -309,7 +311,8 @@
   height: 64px;
   overflow: hidden;
   border-radius: 12px;
-  background: var(--bg-canvas-empty) url('/textbook/home-frogs.png') center / 180px auto;
+  background: var(--bg-canvas-empty) url('/textbook/home-background.png') center / 180px auto;
+  background-blend-mode: multiply;
 }
 
 .nav-book-art {

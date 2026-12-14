@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: "POST /context contract: clarifying questions, conversation checklist and seed-based stamp artwork plan from one model call."
 sources: [api/src/context/index.js, api/src/context/prompt.js, api/src/context/prompt.txt, api/src/ability.js, api/src/llms/timeout.js, api/src/schema/index.ts, api/src/llm-config.js, api/src/llms/genai.js]
-verified: 2026-12-11
+verified: 2026-12-14
 ---
 
 # POST /context
@@ -25,7 +25,7 @@ The client collects answers, independently requests a title and the artwork (sen
 | Field | Required | Rules |
 |---|---|---|
 | `seed` | yes | String, nonblank after trimming; at most 200 characters **before** trimming. |
-| `language` | yes | One of `zh`, `ja`, `es`, `cs`, `uk`. |
+| `language` | yes | One of `zh`, `ja`, `es`, `es-ES`, `es-419`, `cs`, `uk`, `fr`. |
 | `ability` | no | `none`, `basics`, or `conversational`; invalid values are omitted. |
 
 The body must be a JSON object, not an array. Client-supplied `llm` is rejected; the server selects the text backend through `LLM_BACKEND_DEFAULT` ([model selection](operations.md#server-owned-model-selection)). Trusted instructions are separate from JSON-serialized user task data, including the language and optional ability; this separation does not eliminate prompt extraction risk.
@@ -61,7 +61,7 @@ Usage reports the actual reply model and token metadata. Costs prefer finite non
 
 ### Prompt guidance, not semantic validation
 
-[`prompt.txt`](../../api/src/context/prompt.txt) owns the semantic rules. It asks for 2–5 questions with 2–5 options each and 4–6 checklist items ([decision](../decisions.md), 2026-11-26); the runtime minima above are deliberately less strict. Questions gather unknown facts about the learner or situation that change which phrases to prepare; they never ask about proficiency, because the client owns ability. The checklist owns **conversations to prepare**, and `checked` is the model's suggested default.
+[`prompt.txt`](../../api/src/context/prompt.txt) owns the semantic rules. It asks for 2–5 questions with 2–5 options each and 4–6 checklist items ([decision](../decisions.md), 2026-11-26); the runtime minima above are deliberately less strict. Questions gather unknown facts about the learner or situation that change which phrases to prepare; they never ask about proficiency, because the client owns ability. When a question asks about an undecided preference, venue, or detail (such as dining setting or neighborhood), the prompt instructs the model to include one natural open option (such as "Any restaurant" or "No preference") within the 2–5 option limit without forcing one onto concrete factual or yes/no questions. The checklist owns **conversations to prepare**, and `checked` is the model's suggested default.
 
 `artwork` is based only on the seed, target language and known ability, before answers are collected. The prompt asks for the one colour most associated with the situation and place, eight clearly different concrete subjects (no people, body parts, text, letters, numbers, flags, logos, brands or religious symbols) with the most recognisable symbol first because it also serves alone as the icon, about three large, three medium and two small, and an accent part on one or two stamps. These are generation instructions, not validated relevance or drawability; see [`/phrasebook-image`](phrasebook-image.md) for how the stamps are drawn and cut.
 

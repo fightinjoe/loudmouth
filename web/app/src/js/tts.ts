@@ -6,6 +6,9 @@ const LANG_MAP: Partial<Record<Lang, string>> = {
   zh: "zh-CN",
   ja: "ja-JP",
   uk: "uk-UA",
+  fr: "fr-FR",
+  "es-ES": "es-ES",
+  "es-419": "es-MX",
 };
 
 /**

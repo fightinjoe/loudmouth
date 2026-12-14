@@ -14,7 +14,7 @@ const {
   validateCandidate,
   validateReadingTokens,
 } = require('../schema');
-const { japanesePronunciation, latinRomanization, parseInlineReading } = require('../reading');
+const { japanesePronunciation, latinRomanization, parseInlineReading, ukrainianRomanization } = require('../reading');
 
 const MAX_TEXT_LENGTH = 2000;
 const MAX_CHUNKS = 32;
@@ -184,11 +184,11 @@ function resolveReading(item, text, lang, field, kind, hanErrorMessage) {
   return reading;
 }
 
-function deriveRomanization(lang, reading, supplied) {
+function deriveRomanization(lang, reading, supplied, text) {
   const bounded = typeof supplied === 'string' && supplied.length <= 2000 ? supplied : undefined;
   const result = lang === 'ja' && reading !== undefined
     ? japanesePronunciation(reading, bounded)
-    : latinRomanization(bounded);
+    : latinRomanization(bounded) || (lang === 'uk' ? ukrainianRomanization(text) : undefined);
   return result && result.length <= 2000 ? result : undefined;
 }
 
@@ -230,7 +230,7 @@ function buildWordCandidate(item, itemIndex, chunk, request) {
     );
   }
 
-  const romanization = deriveRomanization(card.lang, card.reading, item.romanization);
+  const romanization = deriveRomanization(card.lang, card.reading, item.romanization, text);
   if (romanization !== undefined) card.romanization = romanization;
 
   // Source hints enrich a valid dictionary Word; they do not define its identity.
@@ -321,7 +321,7 @@ function buildExample(item, itemPrefix, lang) {
       `${itemPrefix}.reading must annotate every example Han character`,
     );
   }
-  const romanization = deriveRomanization(lang, example.reading, item.romanization);
+  const romanization = deriveRomanization(lang, example.reading, item.romanization, text);
   if (romanization !== undefined) {
     example.romanization = boundedString(
       romanization,

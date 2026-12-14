@@ -40,8 +40,10 @@ export function bindCreationTextArea(
     const hasValue = input.value.length > 0;
     root.dataset.hasValue = String(hasValue);
     submit.disabled = !hasValue;
-    input.style.height = "auto";
-    input.style.height = `${input.scrollHeight}px`;
+    input.style.height = hasValue ? "auto" : "";
+    if (hasValue && input.scrollHeight > 0) {
+      input.style.height = `${input.scrollHeight}px`;
+    }
   }
   function inputChanged(): void {
     update();

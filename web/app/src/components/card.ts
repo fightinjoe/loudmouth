@@ -1,6 +1,8 @@
 import { readingSyllableMismatches } from "@catchphrase/card-schema";
 import type { Lang, ReadingToken } from "@catchphrase/card-schema";
 import type { LibraryEntry, ReadingDisplay } from "../js/library-types";
+import { japaneseRomanization } from "../js/japanese-romanization";
+import { ukrainianRomanization } from "../js/ukrainian-romanization";
 import { escapeHTML } from "../js/utils";
 import { icon } from "./icon";
 import { renderSourceContext } from "./source-context";
@@ -135,17 +137,25 @@ export function renderCardRow(
 
 function renderCardContent(entry: LibraryEntry, readingDisplay: ReadingDisplay): string {
   const { card } = entry;
-  const japanese = card.lang === "ja";
-  const showRomaji = japanese
+  const replacesScript = card.lang === "ja" || card.lang === "uk";
+  const romanization = card.lang === "uk"
+    ? (card.romanization ?? ukrainianRomanization(card.text))
+    : card.lang === "ja"
+      ? (card.romanization ?? japaneseRomanization(card))
+      : card.romanization;
+  const showRomanized = replacesScript
     && readingDisplay === "romanization"
-    && card.romanization !== undefined;
-  const hasRuby = !showRomaji
-    && (japanese || readingDisplay === "reading")
+    && romanization !== undefined;
+  const hasRuby = !showRomanized
+    && (card.lang === "ja" || readingDisplay === "reading")
     && card.reading !== undefined;
   const target = card.type === "chunk"
-    ? renderSourceContext(card.source.snapshot, card.source.span)
-    : showRomaji
-      ? escapeHTML(card.romanization)
+    ? renderSourceContext(card.source.snapshot, card.source.span, {
+        showReadings: !showRomanized && readingDisplay === "reading",
+        romanize: replacesScript && readingDisplay === "romanization",
+      })
+    : showRomanized
+      ? escapeHTML(romanization)
       : hasRuby
         ? renderRuby(card.reading, card.lang)
         : escapeHTML(card.text);
@@ -153,7 +163,7 @@ function renderCardContent(entry: LibraryEntry, readingDisplay: ReadingDisplay):
     target,
     lang: card.lang,
     translation: card.translation,
-    reading: !japanese && !hasRuby && readingDisplay === "romanization" ? card.romanization : undefined,
+    reading: !replacesScript && !hasRuby && readingDisplay === "romanization" ? romanization : undefined,
     description: card.type === "word" ? card.definition : undefined,
     // A Chunk shows its whole source sentence with readings.
     readingWarning: card.type === "chunk"

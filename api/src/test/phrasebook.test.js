@@ -595,11 +595,24 @@ test('Japanese romanizations stay with their own entries, with a per-entry fallb
   assert.equal(unreadable.thingsToSay[0].card.romanization, 'Tabemasu.', 'a non-Latin romanization falls back to the readings');
 });
 
-test('native Ukrainian cards preserve Cyrillic without fabricated readings', () => {
-  const result = assemble(second, { phrases: ['Я не їм риби.', 'Це риба?', 'Так.', 'Це вам?', 'Ні.'], words: [] }, 'uk');
-  assert.equal(result.groups[0].thingsToSay[0].card.text, 'Я не їм риби.');
-  assert.equal(Object.hasOwn(result.groups[0].thingsToSay[0].card, 'reading'), false);
-  assert.equal(Object.hasOwn(result.groups[0].exampleConversation[0].card, 'romanization'), false);
+test('native Ukrainian cards preserve Cyrillic, omit readings, and include deterministic romanization', () => {
+  const topic = { ...second, words: [{ title: 'Food', items: ['fish', 'meat'] }] };
+  const result = assemble(topic, {
+    phrases: ['Я не їм риби.', 'Це риба?', 'Так.', 'Це вам?', 'Ні.'],
+    words: [
+      { target: 'риба', partOfSpeech: 'noun', senseKey: 'fish', source: { phraseIndex: 1, surface: 'риба', occurrence: 0 } },
+      { target: "м'ясо", partOfSpeech: 'noun', senseKey: 'meat' },
+    ],
+  }, 'uk');
+  const group = result.groups[0];
+  assert.equal(group.thingsToSay[0].card.text, 'Я не їм риби.');
+  assert.equal(Object.hasOwn(group.thingsToSay[0].card, 'reading'), false);
+  assert.equal(group.thingsToSay[0].card.romanization, 'Ya ne yim ryby.');
+  assert.equal(group.exampleConversation[0].card.romanization, 'Tse vam?');
+  assert.equal(group.words[0].items[0].card.romanization, 'ryba');
+  assert.equal(group.words[0].items[0].sources[0].snapshot.romanization, 'Tse ryba?');
+  assert.equal(group.words[0].items[1].card.romanization, 'miaso');
+  assert.equal(validatePhrasebookResponse({ ...result, usage: { model: backendName, inputTokens: 0, outputTokens: 0, totalTokens: 0, costUsd: null, durationMs: 0 } }).schemaVersion, 4);
 });
 
 test('exhausted generation prevents all translation and cancels outstanding topic calls', async () => {
@@ -773,4 +786,23 @@ test('request parsing bounds topics while preserving safe answer keys and abilit
   assert.ok(parsePhrasebookRequest({ ...input, checklist: Array(6).fill('Topic') }).value);
   for (const ability of ['none', 'basics', 'conversational']) assert.equal(parsePhrasebookRequest({ ...input, ability }).value.ability, ability);
   assert.ok(parsePhrasebookRequest({ ...input, llm: 'client-choice' }).error);
+  for (const language of ['es', 'es-ES', 'es-419', 'fr']) {
+    assert.equal(parsePhrasebookRequest({ ...input, language }).value.language, language);
+  }
+  const badLang = parsePhrasebookRequest({ ...input, language: 'de' });
+  assert.ok(badLang.error);
+  assert.deepEqual(badLang.supported, ['zh', 'ja', 'es', 'es-ES', 'es-419', 'cs', 'uk', 'fr']);
+});
+
+test('phrasebook assembly supports French and regional Spanish varieties', () => {
+  for (const [language, phrases] of [
+    ['fr', ['Je ne mange pas de poisson.', 'C’est du poisson ?', 'Oui.', 'C’est pour vous ?', 'Non.']],
+    ['es-ES', ['No como pescado.', '¿Es pescado?', 'Sí.', '¿Es para vosotros?', 'No.']],
+    ['es-419', ['No como pescado.', '¿Es pescado?', 'Sí.', '¿Es para ustedes?', 'No.']],
+  ]) {
+    const result = assemble(second, { phrases, words: [] }, language);
+    assert.equal(result.groups[0].thingsToSay[0].card.lang, language);
+    assert.equal(Object.hasOwn(result.groups[0].thingsToSay[0].card, 'romanization'), false);
+    assert.equal(validatePhrasebookResponse({ ...result, usage: { model: backendName, inputTokens: 0, outputTokens: 0, totalTokens: 0, costUsd: null, durationMs: 0 } }).schemaVersion, 4);
+  }
 });

@@ -6,7 +6,7 @@ THE REQUEST
 
 The user message is a JSON object describing the learner's situation:
 - seed: the situation, in the learner's own words.
-- language: the language the conversation will be in (zh Mandarin Chinese, ja Japanese, es Spanish, cs Czech, uk Ukrainian). It tells you where to picture the scene. You still write every line in English.
+- language: the language the conversation will be in (zh Mandarin Chinese, ja Japanese, es Spanish, es-ES Spanish (Spain), es-419 Spanish (Latin America), cs Czech, uk Ukrainian, fr French). It tells you where to picture the scene. You still write every line in English.
 - ability: none, basics or conversational (see ABILITY).
 - answers: the learner's multiple-choice answers about their situation. They are usually broad categories such as "Budget hotel", there to steer the content, not wording to repeat.
 - topic: the title of this chapter. The chapter covers this topic only.

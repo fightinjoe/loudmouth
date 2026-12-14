@@ -30,9 +30,17 @@ vi.mock("../js/phrasebook-api", () => ({
 }));
 
 import { createDb } from "../js/db";
-import { getLastAbility, setLastAbility, getLastCreationLanguage, setLastCreationLanguage } from "../js/preferences";
+import {
+  getLastAbility,
+  setLastAbility,
+  getLastCreationLanguage,
+  setLastCreationLanguage,
+  getLastReadingDisplay,
+  setLastReadingDisplay,
+  CREATION_LANGUAGE_KEY,
+} from "../js/preferences";
 import { ABILITY_QUESTION } from "../js/ability";
-import { openCreationPanel } from "../components/creation-panel";
+import { openCreationPanel, CREATION_SUGGESTIONS, suggestionsForLanguage } from "../components/creation-panel";
 import { STAMP_ARTWORK, STAMP_PLAN } from "../stories/support/stamp-artwork";
 
 const usage = {
@@ -65,7 +73,7 @@ function fixtureUuid(label) {
 }
 
 function phrase(id, text, translation, speaker = "you") {
-  return { id: fixtureUuid(id), card: { type: "phrase", lang: "es", text, translation }, speaker };
+  return { id: fixtureUuid(id), card: { type: "phrase", lang: "es-419", text, translation }, speaker };
 }
 
 function source(phraseDraft, start, end) {
@@ -84,7 +92,7 @@ function word(text, translation, senseKey, evidence) {
   return {
     card: {
       type: "word",
-      lang: "es",
+      lang: "es-419",
       text,
       translation,
       partOfSpeech: "noun",
@@ -131,7 +139,7 @@ const sampleGenerateResponse = {
 const committedDeck = {
   id: "committed-deck",
   name: "Salsa Social Dancing",
-  lang: "es",
+  lang: "es-419",
   createdAt: "2026-01-01T00:00:00.000Z",
   mode: "study",
   order: "default",
@@ -217,7 +225,7 @@ async function gotoChecklist() {
 
 async function openQuestions({
   context = sampleQuestionsResponse,
-  params = { lang: "es", ability: "none" },
+  params = { lang: "es-419", ability: "none" },
   onCreated = () => {},
   onDismiss = () => {},
   onIllustrationUpdated = () => {},
@@ -268,15 +276,40 @@ describe("openCreationPanel — language selection", () => {
     expect(appElement.querySelector(".creation-input-field")).not.toBeNull();
     expect(getLastCreationLanguage()).toBeUndefined();
 
-    appElement.querySelector('[data-action="creation/language"][value="es"]').click();
+    appElement.querySelector('[data-action="creation/language"][value="es-419"]').click();
     expect(languageOpen()).toBe(false);
-    expect(selectedLanguage()).toBe("es");
-    expect(getLastCreationLanguage()).toBe("es");
-    expect(languageToggle().textContent).toContain("Spanish");
-    expect(languageToggle().getAttribute("aria-label")).toBe("Language: Spanish");
+    expect(selectedLanguage()).toBe("es-419");
+    expect(getLastCreationLanguage()).toBe("es-419");
+    expect(languageToggle().textContent).toContain("Spanish (Latin America)");
+    expect(languageToggle().getAttribute("aria-label")).toBe("Language: Spanish (Latin America)");
     expect(languageToggle().getAttribute("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(languageToggle());
     sheet.close();
+  });
+
+  it("lists all 7 active picker languages alphabetically and excludes legacy es", async () => {
+    const sheet = openCreationPanel(appElement, {}, () => {});
+    await vi.waitFor(() => expect(languageOpen()).toBe(true));
+    const options = [...appElement.querySelectorAll('[data-action="creation/language"]')];
+    expect(options.map((option) => option.value)).toEqual([
+      "zh", "cs", "fr", "ja", "es-419", "es-ES", "uk",
+    ]);
+    expect(appElement.querySelector('[data-action="creation/language"][value="es"]')).toBeNull();
+    sheet.close();
+  });
+
+  it("opens the picker when legacy es is stored, newest in library, or passed explicitly", async () => {
+    localStorage.setItem(CREATION_LANGUAGE_KEY, "es");
+    getDecks.mockResolvedValueOnce([{ ...committedDeck, id: "legacy", lang: "es" }]);
+    const first = openCreationPanel(appElement, {}, () => {});
+    await vi.waitFor(() => expect(languageOpen()).toBe(true));
+    expect(selectedLanguage()).toBeUndefined();
+    first.dispose();
+
+    const second = openCreationPanel(appElement, { lang: "es" }, () => {});
+    expect(languageOpen()).toBe(true);
+    expect(selectedLanguage()).toBeUndefined();
+    second.dispose();
   });
 
   it("keeps a selected situation through first-run language selection without starting requests early", async () => {
@@ -288,7 +321,7 @@ describe("openCreationPanel — language selection", () => {
     expect(getContext).not.toHaveBeenCalled();
     expect(getPhrasebookTitle).not.toHaveBeenCalled();
 
-    appElement.querySelector('[data-action="creation/language"][value="es"]').click();
+    appElement.querySelector('[data-action="creation/language"][value="es-419"]').click();
     const input = appElement.querySelector(".creation-input-field");
     expect(input.value).toBe(seed);
     expect(appElement.querySelector('[data-action="creation/submit-topic"]').disabled).toBe(false);
@@ -296,7 +329,7 @@ describe("openCreationPanel — language selection", () => {
     appElement.querySelector('[data-action="creation/submit-topic"]').click();
     await vi.waitFor(() => expect(appElement.querySelector(".creation-question")).not.toBeNull());
     expect(getContext).toHaveBeenCalledTimes(1);
-    expect(getContext.mock.calls[0][0]).toMatchObject({ seed, language: "es" });
+    expect(getContext.mock.calls[0][0]).toMatchObject({ seed, language: "es-419" });
     expect(getPhrasebookTitle).toHaveBeenCalledTimes(1);
     expect(getPhrasebookTitle.mock.calls[0][0].seed).toBe(seed);
     sheet.close();
@@ -331,7 +364,7 @@ describe("openCreationPanel — language selection", () => {
 
   it("opens a seeded situation directly for an explicitly selected language", () => {
     const seed = "Surf lessons in Costa Rica";
-    const sheet = openCreationPanel(appElement, { lang: "es", seed }, () => {});
+    const sheet = openCreationPanel(appElement, { lang: "es-419", seed }, () => {});
     expect(appElement.querySelector(".creation-input-field").value).toBe(seed);
     expect(languageOpen()).toBe(false);
     expect(getDecks).not.toHaveBeenCalled();
@@ -341,7 +374,7 @@ describe("openCreationPanel — language selection", () => {
 
   it("starts at the prompt with a remembered language and its ability without reading the library", async () => {
     setLastCreationLanguage("ja");
-    setLastAbility("es", "none");
+    setLastAbility("es-419", "none");
     setLastAbility("ja", "basics");
     getContext.mockResolvedValueOnce(sampleQuestionsResponse);
     const sheet = openCreationPanel(appElement, {}, () => {});
@@ -413,7 +446,7 @@ describe("openCreationPanel — language selection", () => {
 
   it("keeps Try again disabled for the server's Retry-After wait while Cancel stays available", async () => {
     getContext.mockRejectedValueOnce(Object.assign(new Error("Please wait 30 seconds before trying again."), { retryAfterSeconds: 30 }));
-    const sheet = openCreationPanel(appElement, { lang: "es", ability: "none" }, () => {});
+    const sheet = openCreationPanel(appElement, { lang: "es-419", ability: "none" }, () => {});
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
     try {
       typeAndSubmitTopic("salsa dancing");
@@ -430,7 +463,7 @@ describe("openCreationPanel — language selection", () => {
   });
 
   it("dismisses the picker with an outside tap that does not also activate its target", () => {
-    const sheet = openCreationPanel(appElement, { lang: "es", ability: "none" }, () => {});
+    const sheet = openCreationPanel(appElement, { lang: "es-419", ability: "none" }, () => {});
     languageToggle().click();
     expect(languageOpen()).toBe(true);
     const suggestion = appElement.querySelector('[data-action="creation/suggestion"]');
@@ -443,18 +476,18 @@ describe("openCreationPanel — language selection", () => {
   });
 
   it("preserves the prompt and cached context when the same language is chosen again", async () => {
-    setLastCreationLanguage("es");
+    setLastCreationLanguage("es-419");
     const sheet = await openQuestions();
     await gotoChecklist();
     const generation = generatePhrasebook.mock.calls[0][0];
     const art = generatePhrasebookImage.mock.calls[0][0];
     appElement.querySelector('[data-action="creation/back"]').click();
     appElement.querySelector('[data-action="creation/back"]').click();
-    expect(selectedLanguage()).toBe("es");
-    chooseLanguage("es");
+    expect(selectedLanguage()).toBe("es-419");
+    chooseLanguage("es-419");
     expect(languageOpen()).toBe(false);
     expect(appElement.querySelector(".creation-input-field").value).toBe("salsa dancing");
-    expect(languageToggle().textContent).toContain("Spanish");
+    expect(languageToggle().textContent).toContain("Spanish (Latin America)");
     typeAndSubmitTopic("salsa dancing");
     await gotoChecklist();
     expect(getContext).toHaveBeenCalledTimes(1);
@@ -468,7 +501,8 @@ describe("openCreationPanel — language selection", () => {
   it("invalidates old-language context, answers, checklist, generation, and art when a new language is chosen", async () => {
     setLastCreationLanguage("ja");
     setLastAbility("ja", "conversational");
-    setLastAbility("es", "basics");
+    setLastReadingDisplay("ja", "reading");
+    setLastAbility("es-419", "basics");
     const oldGeneration = deferred();
     const newResponse = {
       ...sampleGenerateResponse,
@@ -486,11 +520,11 @@ describe("openCreationPanel — language selection", () => {
     expect(oldRequest.signal.aborted).toBe(false);
     expect(oldArt.signal.aborted).toBe(false);
     expect(getLastCreationLanguage()).toBe("ja");
-    appElement.querySelector('[data-action="creation/language"][value="es"]').click();
+    appElement.querySelector('[data-action="creation/language"][value="es-419"]').click();
     expect(oldRequest.signal.aborted).toBe(true);
     expect(oldArt.signal.aborted).toBe(true);
     expect(getPhrasebookTitle.mock.calls[0][0].signal.aborted).toBe(true);
-    expect(getLastCreationLanguage()).toBe("es");
+    expect(getLastCreationLanguage()).toBe("es-419");
     expect(appElement.querySelector(".creation-input-field").value).toBe("salsa dancing");
     getContext.mockResolvedValueOnce({
       ...sampleQuestionsResponse,
@@ -500,28 +534,28 @@ describe("openCreationPanel — language selection", () => {
     typeAndSubmitTopic("salsa dancing");
     await vi.waitFor(() => expect(appElement.querySelector(".creation-question")).not.toBeNull());
     expect(getContext).toHaveBeenCalledTimes(2);
-    expect(getContext.mock.calls[1][0]).toMatchObject({ seed: "salsa dancing", language: "es", ability: "basics" });
+    expect(getContext.mock.calls[1][0]).toMatchObject({ seed: "salsa dancing", language: "es-419", ability: "basics" });
     expect(appElement.querySelector('input[type="radio"]:checked')).toBeNull();
     oldGeneration.resolve(sampleGenerateResponse);
     await Promise.resolve();
     await gotoChecklist();
     expect(generatePhrasebook.mock.calls[1][0]).toMatchObject({
-      language: "es", ability: "basics", answers: { Partner: "Friend" }, checklist: ["New context"],
+      language: "es-419", ability: "basics", answers: { Partner: "Friend" }, checklist: ["New context"],
     });
     appElement.querySelector('[data-action="creation/submit-context"]').click();
     await waitForCommit();
     expect(commitPhrasebook.mock.calls[0][0]).toMatchObject({
-      lang: "es",
+      lang: "es-419",
       generation: { seed: "salsa dancing", ability: "basics", answers: { Partner: "Friend" } },
       groups: newResponse.groups,
       selectedIndexes: [0],
     });
     expect(getLastAbility("ja")).toBe("conversational");
-    expect(getLastAbility("es")).toBe("basics");
+    expect(getLastAbility("es-419")).toBe("basics");
   });
 
   it("asks for ability after switching to a language without a saved ability rather than reusing the initial override", async () => {
-    const sheet = await openQuestions({ params: { lang: "es", ability: "none" } });
+    const sheet = await openQuestions({ params: { lang: "es-419", ability: "none" } });
     appElement.querySelector('[data-action="creation/back"]').click();
     chooseLanguage("ja");
     getContext.mockResolvedValueOnce(sampleQuestionsResponse);
@@ -546,7 +580,7 @@ describe("openCreationPanel — input and context", () => {
     "The connection was lost. Generation may already have consumed your allowance. Check your library before choosing to try again.",
   ])("renders protected failure guidance without replaying context: %s", async (message) => {
     getContext.mockRejectedValueOnce(new Error(message));
-    const sheet = openCreationPanel(appElement, { lang: "es", ability: "none" }, () => {});
+    const sheet = openCreationPanel(appElement, { lang: "es-419", ability: "none" }, () => {});
     typeAndSubmitTopic("dinner with family");
     await vi.waitFor(() => expect(appElement.querySelector('[role="alert"]')?.textContent).toContain(message));
     await Promise.resolve();
@@ -555,7 +589,7 @@ describe("openCreationPanel — input and context", () => {
     sheet.close();
   });
   it("shows the mistakes notice on the situation step and keeps it once the situation is fixed", async () => {
-    const first = openCreationPanel(appElement, { lang: "es", ability: "none" }, () => {});
+    const first = openCreationPanel(appElement, { lang: "es-419", ability: "none" }, () => {});
     expect(appElement.querySelector(".creation-lookup .creation-notice")?.textContent).toBe("HatchPhrase can make mistakes.");
     first.dispose();
     const sheet = await openQuestions();
@@ -565,7 +599,7 @@ describe("openCreationPanel — input and context", () => {
   });
 
   it("enables topic submission only for input", () => {
-    openCreationPanel(appElement, { lang: "es", ability: "none" }, () => {});
+    openCreationPanel(appElement, { lang: "es-419", ability: "none" }, () => {});
     const submit = appElement.querySelector('[data-action="creation/submit-topic"]');
     expect(submit.disabled).toBe(true);
 
@@ -867,7 +901,7 @@ describe("openCreationPanel — speculative generation", () => {
   it("returns to the editable situation when Back is pressed while context is pending", async () => {
     const context = deferred();
     getContext.mockReturnValueOnce(context.promise);
-    openCreationPanel(appElement, { lang: "es", ability: "none" }, () => {});
+    openCreationPanel(appElement, { lang: "es-419", ability: "none" }, () => {});
     typeAndSubmitTopic("dinner with family");
     expect(appElement.querySelector(".creation-generating")).not.toBeNull();
     const contextSignal = getContext.mock.calls[0][0].signal;
@@ -884,10 +918,10 @@ describe("openCreationPanel — speculative generation", () => {
 
   it("submits a suggestion as the situation", async () => {
     getContext.mockResolvedValueOnce(sampleQuestionsResponse);
-    openCreationPanel(appElement, { lang: "es", ability: "none", seed: "half-typed" }, () => {});
-    appElement.querySelector('[data-action="creation/suggestion"][data-seed="Salsa dancing in Austin"]').click();
-    expect(getContext.mock.calls[0][0]).toMatchObject({ seed: "Salsa dancing in Austin", language: "es" });
-    expect(appElement.querySelector(".creation-term-text").textContent).toBe("Salsa dancing in Austin");
+    openCreationPanel(appElement, { lang: "es-419", ability: "none", seed: "half-typed" }, () => {});
+    appElement.querySelector('[data-action="creation/suggestion"][data-seed="Salsa dancing in Mexico City"]').click();
+    expect(getContext.mock.calls[0][0]).toMatchObject({ seed: "Salsa dancing in Mexico City", language: "es-419" });
+    expect(appElement.querySelector(".creation-term-text").textContent).toBe("Salsa dancing in Mexico City");
     await vi.waitFor(() => expect(appElement.querySelector(".creation-question")).not.toBeNull());
   });
 
@@ -897,7 +931,7 @@ describe("openCreationPanel — speculative generation", () => {
     const onDismiss = vi.fn();
     const onCreated = vi.fn();
     const sheet = openCreationPanel(
-      appElement, { lang: "es", ability: "none" }, onCreated, onDismiss,
+      appElement, { lang: "es-419", ability: "none" }, onCreated, onDismiss,
     );
     typeAndSubmitTopic("dinner with family");
     const contextSignal = getContext.mock.calls[0][0].signal;
@@ -945,7 +979,7 @@ describe("openCreationPanel — speculative generation", () => {
   it("aborts context, title, and generation work on dismissal", async () => {
     const context = deferred();
     getContext.mockReturnValueOnce(context.promise);
-    const first = openCreationPanel(appElement, { lang: "es", ability: "none" }, () => {});
+    const first = openCreationPanel(appElement, { lang: "es-419", ability: "none" }, () => {});
     typeAndSubmitTopic("salsa dancing");
     const contextSignal = getContext.mock.calls[0][0].signal;
     const titleSignal = getPhrasebookTitle.mock.calls[0][0].signal;
@@ -1047,7 +1081,7 @@ describe("openCreationPanel — atomic commit lifetime", () => {
     expect(await store.topicWords.where("deckId").equals(createdDeck.id).count()).toBe(4);
     expect(await store.cards.where("type").equals("word").count()).toBe(2);
     expect(await store.provenance.where("deckId").equals(createdDeck.id).count()).toBe(2);
-    expect(getLastAbility("es")).toBe("none");
+    expect(getLastAbility("es-419")).toBe("none");
     store.close();
   });
 
@@ -1087,7 +1121,7 @@ describe("openCreationPanel — atomic commit lifetime", () => {
     expect(await store.cards.count()).toBe(0);
     expect(await store.memberships.count()).toBe(0);
     expect(created).toBe(false);
-    expect(getLastAbility("es")).toBeUndefined();
+    expect(getLastAbility("es-419")).toBeUndefined();
     await vi.waitFor(() => expect(generatePhrasebookImage.mock.calls[0][0].signal.aborted).toBe(true));
     store.close();
   });
@@ -1111,7 +1145,7 @@ describe("openCreationPanel — atomic commit lifetime", () => {
 
     expect(await store.decks.get(durableDeck.id)).toEqual(durableDeck);
     expect(await store.cards.count()).toBeGreaterThan(0);
-    expect(getLastAbility("es")).toBe("none");
+    expect(getLastAbility("es-419")).toBe("none");
     expect(created).toBe(false);
     expect(generatePhrasebookImage.mock.calls[0][0].signal.aborted).toBe(false);
     store.close();
@@ -1134,7 +1168,7 @@ describe("openCreationPanel — atomic commit lifetime", () => {
 
     expect(await store.decks.count()).toBe(0);
     expect(await store.cards.count()).toBe(0);
-    expect(getLastAbility("es")).toBeUndefined();
+    expect(getLastAbility("es-419")).toBeUndefined();
     store.close();
   });
 });
@@ -1166,7 +1200,7 @@ describe("openCreationPanel — title and ability", () => {
     generatePhrasebook.mockResolvedValueOnce(sampleGenerateResponse);
     const committing = deferred();
     commitPhrasebook.mockReturnValueOnce(committing.promise);
-    await openQuestions({ params: { lang: "es" } });
+    await openQuestions({ params: { lang: "es-419" } });
     expect(appElement.querySelector(".creation-question-label").textContent).toBe(ABILITY_QUESTION);
     expect(appElement.querySelector('input[type="radio"]:checked')).toBeNull();
     expect(appElement.querySelector('[data-action="creation/other"]')).toBeNull();
@@ -1174,11 +1208,11 @@ describe("openCreationPanel — title and ability", () => {
     choosePreset(2);
     await gotoChecklist();
     expect(generatePhrasebook.mock.calls[0][0].ability).toBe("conversational");
-    expect(getLastAbility("es")).toBeUndefined();
+    expect(getLastAbility("es-419")).toBeUndefined();
 
     appElement.querySelector('[data-action="creation/submit-context"]').click();
     await waitForCommit();
-    expect(getLastAbility("es")).toBeUndefined();
+    expect(getLastAbility("es-419")).toBeUndefined();
     committing.resolve({
       ...committedDeck,
       generation: {
@@ -1186,12 +1220,12 @@ describe("openCreationPanel — title and ability", () => {
         ability: "conversational",
       },
     });
-    await vi.waitFor(() => expect(getLastAbility("es")).toBe("conversational"));
+    await vi.waitFor(() => expect(getLastAbility("es-419")).toBe("conversational"));
   });
 
   it("uses a remembered ability for both requests without asking again", async () => {
-    setLastAbility("es", "basics");
-    await openQuestions({ params: { lang: "es" } });
+    setLastAbility("es-419", "basics");
+    await openQuestions({ params: { lang: "es-419" } });
     expect(appElement.querySelector(".creation-question-label").textContent)
       .toBe(sampleQuestionsResponse.questions[0].label);
     expect(getContext).toHaveBeenCalledWith(expect.objectContaining({ ability: "basics" }));
@@ -1228,7 +1262,7 @@ describe("openCreationPanel — independent cover work", () => {
     const entropy = vi.spyOn(crypto, "getRandomValues").mockImplementationOnce(() => {
       throw new Error("Randomness unavailable");
     });
-    const sheet = openCreationPanel(appElement, { lang: "es", ability: "none" }, () => {});
+    const sheet = openCreationPanel(appElement, { lang: "es-419", ability: "none" }, () => {});
     try {
       getContext.mockResolvedValue(sampleQuestionsResponse);
       typeAndSubmitTopic("salsa dancing");
@@ -1329,7 +1363,7 @@ describe("openCreationPanel — post-context topics", () => {
     expect(getTopics).toHaveBeenCalledTimes(1);
     expect(getTopics.mock.calls[0][0]).toMatchObject({
       seed: "salsa dancing",
-      language: "es",
+      language: "es-419",
       ability: "none",
       answers: { "Salsa scene": "Cuban style" },
       draftTopics: sampleQuestionsResponse.checklist,
@@ -1469,5 +1503,165 @@ describe("openCreationPanel — post-context topics", () => {
     await Promise.resolve();
     await Promise.resolve();
     expect(generatePhrasebook).not.toHaveBeenCalled();
+  });
+});
+
+describe("openCreationPanel — language-relative suggestions", () => {
+  it("provides 8 language-relative suggestions without fascist uncle and updates live on language switch", async () => {
+    expect(CREATION_SUGGESTIONS).toHaveLength(8);
+    expect(CREATION_SUGGESTIONS.join(" ")).not.toMatch(/fascist/i);
+    expect(suggestionsForLanguage("ja")).toContain("Vegan dining in Tokyo");
+    expect(suggestionsForLanguage("zh")).toContain("Vegan dining in Taipei");
+    expect(suggestionsForLanguage("fr")).toContain("Vegan dining in Paris");
+    expect(suggestionsForLanguage("es-ES")).toContain("Vegan dining in Madrid");
+    expect(suggestionsForLanguage("es-419")).toContain("Vegan dining in Mexico City");
+    expect(suggestionsForLanguage("cs")).toContain("Vegan dining in Prague");
+    expect(suggestionsForLanguage("uk")).toContain("Vegan dining in Kyiv");
+
+    getContext.mockResolvedValueOnce(sampleQuestionsResponse);
+    const sheet = openCreationPanel(appElement, { lang: "ja", ability: "none", seed: "draft text" }, () => {});
+    const seeds = () => [...appElement.querySelectorAll('[data-action="creation/suggestion"]')]
+      .map((button) => button.dataset.seed);
+    expect(seeds()).toHaveLength(8);
+    expect(seeds()).toContain("Vegan dining in Tokyo");
+
+    chooseLanguage("fr");
+    expect(appElement.querySelector(".creation-input-field").value).toBe("draft text");
+    expect(seeds()).toContain("Vegan dining in Paris");
+    expect(seeds()).toContain("Surf vacation in Biarritz");
+    expect(seeds()).not.toContain("Vegan dining in Tokyo");
+
+    appElement.querySelector('[data-action="creation/suggestion"][data-seed="Vegan dining in Paris"]').click();
+    expect(getContext).toHaveBeenCalledWith(expect.objectContaining({
+      seed: "Vegan dining in Paris",
+      language: "fr",
+    }));
+    sheet.close();
+  });
+});
+
+describe("openCreationPanel — checklist default selection", () => {
+  it("defaults only the first checklist topic to checked while still generating all topics", async () => {
+    getTopics.mockResolvedValueOnce({
+      checklist: [
+        { label: "First topic", checked: true },
+        { label: "Second topic", checked: true },
+        { label: "Third topic", checked: true },
+      ],
+      usage,
+    });
+    const sheet = await openQuestions();
+    await gotoChecklist();
+    const rows = [...appElement.querySelectorAll('[data-action="creation/toggle-checklist-item"]')];
+    expect(rows.map((row) => row.dataset.checked)).toEqual(["true", "false", "false"]);
+    expect(rows.map((row) => row.getAttribute("aria-pressed"))).toEqual(["true", "false", "false"]);
+    expect(generatePhrasebook.mock.calls[0][0].checklist).toEqual([
+      "First topic",
+      "Second topic",
+      "Third topic",
+    ]);
+    sheet.close();
+  });
+});
+
+describe("openCreationPanel — script-reading question and readingDisplay", () => {
+  it.each([
+    ["ja", "Can you read Hiragana and Katakana?"],
+    ["uk", "Can you read Cyrillic?"],
+  ])("asks %s script-reading after ability, omits Other, excludes from API, and remembers readingDisplay on commit", async (lang, expectedQuestion) => {
+    generatePhrasebook.mockResolvedValue(sampleGenerateResponse);
+    const sheet = await openQuestions({
+      params: { lang },
+      context: {
+        questions: [
+          { label: expectedQuestion, options: ["Model choice"] },
+          { label: "Setting", options: ["Casual", "Formal"] },
+        ],
+        checklist: sampleQuestionsResponse.checklist,
+      },
+    });
+
+    // 1. Ability question first
+    expect(appElement.querySelector(".creation-question-label").textContent).toBe(ABILITY_QUESTION);
+    choosePreset(1);
+    appElement.querySelector('[data-action="creation/next-question"]').click();
+
+    // 2. Client-owned script-reading question second (Yes/No only, no Other)
+    expect(appElement.querySelector(".creation-question-label").textContent).toBe(expectedQuestion);
+    expect([...appElement.querySelectorAll('[data-action="creation/answer"]')].map((radio) => radio.value))
+      .toEqual(["Yes", "No"]);
+    expect(appElement.querySelector('[data-action="creation/other"]')).toBeNull();
+    expect(appElement.querySelector(".creation-other-input")).toBeNull();
+    choosePreset(1); // "No"
+    appElement.querySelector('[data-action="creation/next-question"]').click();
+
+    // 3. Model context question third
+    expect(appElement.querySelector(".creation-question-label").textContent).toBe("Setting");
+    choosePreset(0);
+    appElement.querySelector('[data-action="creation/next-question"]').click();
+    await vi.waitFor(() => expect(appElement.querySelector(".creation-checklist")).not.toBeNull());
+
+    // Script-reading answer is never sent to /topics or /phrasebook
+    expect(getTopics.mock.calls[0][0].answers).toEqual({ Setting: "Casual" });
+    expect(generatePhrasebook.mock.calls[0][0].answers).toEqual({ Setting: "Casual" });
+
+    // Going back and flipping script-reading Yes <-> No does not re-fetch /topics or /phrasebook
+    appElement.querySelector('[data-action="creation/back"]').click(); // Setting
+    appElement.querySelector('[data-action="creation/back"]').click(); // Script reading
+    expect(appElement.querySelector(".creation-question-label").textContent).toBe(expectedQuestion);
+    choosePreset(0); // "Yes"
+    choosePreset(1); // back to "No"
+    await gotoChecklist();
+    expect(getTopics).toHaveBeenCalledTimes(1);
+    expect(generatePhrasebook).toHaveBeenCalledTimes(1);
+    expect(getLastReadingDisplay(lang)).toBeUndefined();
+
+    // Committing persists readingDisplay: "romanization" and remembers it per language
+    appElement.querySelector('[data-action="creation/submit-context"]').click();
+    await waitForCommit();
+    expect(commitPhrasebook.mock.calls[0][0]).toMatchObject({
+      lang,
+      readingDisplay: "romanization",
+      generation: { seed: "salsa dancing", ability: "basics", answers: { Setting: "Casual" } },
+    });
+    await vi.waitFor(() => expect(getLastReadingDisplay(lang)).toBe("romanization"));
+    sheet.close();
+
+    // Second creation in the same language skips both ability and script-reading questions
+    commitPhrasebook.mockClear();
+    const second = await openQuestions({
+      params: { lang },
+      context: {
+        questions: [{ label: "Setting", options: ["Casual", "Formal"] }],
+        checklist: sampleQuestionsResponse.checklist,
+      },
+    });
+    expect(appElement.querySelector(".creation-question-label").textContent).toBe("Setting");
+    await gotoChecklist();
+    appElement.querySelector('[data-action="creation/submit-context"]').click();
+    await waitForCommit();
+    expect(commitPhrasebook.mock.calls[0][0].readingDisplay).toBe("romanization");
+    second.close();
+  });
+
+  it("commits readingDisplay 'reading' when the learner answers Yes to script reading", async () => {
+    generatePhrasebook.mockResolvedValueOnce(sampleGenerateResponse);
+    const sheet = await openQuestions({ params: { lang: "uk", ability: "basics" } });
+    expect(appElement.querySelector(".creation-question-label").textContent).toBe("Can you read Cyrillic?");
+    choosePreset(0); // "Yes"
+    await gotoChecklist();
+    appElement.querySelector('[data-action="creation/submit-context"]').click();
+    await waitForCommit();
+    expect(commitPhrasebook.mock.calls[0][0].readingDisplay).toBe("reading");
+    await vi.waitFor(() => expect(getLastReadingDisplay("uk")).toBe("reading"));
+    sheet.close();
+  });
+
+  it("does not ask a script-reading question for French, Spanish variants, Chinese, or Czech", async () => {
+    for (const lang of ["fr", "es-419", "es-ES", "zh", "cs"]) {
+      const sheet = await openQuestions({ params: { lang, ability: "basics" } });
+      expect(appElement.querySelector(".creation-question-label").textContent).toBe("Salsa scene");
+      sheet.dispose();
+    }
   });
 });

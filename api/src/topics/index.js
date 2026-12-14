@@ -23,10 +23,10 @@ const { buildUsageReport } = require('../pricing');
 const { getBackendName } = require('../llm-config');
 const { callWithTimeout } = require('../llms/timeout');
 const { ABILITIES } = require('../ability');
-const { PHRASEBOOK_MAX_TOPICS, validateTopicsResponse: validateTopicsContract } = require('../schema');
+const { LANGS, PHRASEBOOK_MAX_TOPICS, validateTopicsResponse: validateTopicsContract } = require('../schema');
 const log = require('../log');
 
-const LANGUAGES = Object.freeze(['zh', 'ja', 'es', 'cs', 'uk']);
+const LANGUAGES = LANGS;
 const MAX_SEED_LENGTH = 200;
 const MAX_ANSWERS = 5;
 const MAX_ANSWER_LABEL_LENGTH = 200;

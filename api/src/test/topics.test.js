@@ -116,9 +116,17 @@ describe('parseTopicsRequest', () => {
     ]) {
       assert.ok(parseTopicsRequest(body).error, JSON.stringify(body)?.slice(0, 80));
     }
-    const badLang = parseTopicsRequest({ ...VALID_REQUEST, language: 'fr' });
+    const badLang = parseTopicsRequest({ ...VALID_REQUEST, language: 'de' });
     assert.ok(badLang.error);
-    assert.deepEqual(badLang.supported, ['zh', 'ja', 'es', 'cs', 'uk']);
+    assert.deepEqual(badLang.supported, ['zh', 'ja', 'es', 'es-ES', 'es-419', 'cs', 'uk', 'fr']);
+  });
+
+  test('accepts French, regional Spanish, and legacy Spanish', () => {
+    for (const language of ['es', 'es-ES', 'es-419', 'fr']) {
+      const parsed = parseTopicsRequest({ ...VALID_REQUEST, language });
+      assert.equal(parsed.error, undefined);
+      assert.equal(parsed.value.language, language);
+    }
   });
 
   test('rejects invalid answers and draftTopics shapes and bounds', () => {
@@ -215,22 +223,24 @@ describe('validateTopicsResponse', () => {
 });
 
 describe('handleTopics', () => {
-  test('returns 200 with revised checklist and usage, including Ukrainian', async () => {
-    let seenOpts;
-    const registry = {
-      [BACKEND]: async (_prompt, opts) => {
-        seenOpts = opts;
-        return { text: validModelOutput(), model: BACKEND, usage: { inputTokens: 600, outputTokens: 120 } };
-      },
-    };
-    const res = makeRes();
-    await handleTopics({ body: { ...VALID_REQUEST, language: 'uk' } }, res, registry);
-    assert.equal(res.statusCode, 200);
-    assert.deepEqual(Object.keys(res.body), ['checklist', 'usage']);
-    assert.deepEqual(res.body.checklist, JSON.parse(validModelOutput()).checklist);
-    assert.equal(res.body.usage.model, BACKEND);
-    assert.equal(res.body.usage.totalTokens, 720);
-    assert.equal(seenOpts.maxOutputTokens, TOPICS_MAX_TOKENS);
+  test('returns 200 with revised checklist and usage for Ukrainian, French, and regional Spanish', async () => {
+    for (const language of ['uk', 'fr', 'es-ES', 'es-419']) {
+      let seenOpts;
+      const registry = {
+        [BACKEND]: async (_prompt, opts) => {
+          seenOpts = opts;
+          return { text: validModelOutput(), model: BACKEND, usage: { inputTokens: 600, outputTokens: 120 } };
+        },
+      };
+      const res = makeRes();
+      await handleTopics({ body: { ...VALID_REQUEST, language } }, res, registry);
+      assert.equal(res.statusCode, 200);
+      assert.deepEqual(Object.keys(res.body), ['checklist', 'usage']);
+      assert.deepEqual(res.body.checklist, JSON.parse(validModelOutput()).checklist);
+      assert.equal(res.body.usage.model, BACKEND);
+      assert.equal(res.body.usage.totalTokens, 720);
+      assert.equal(seenOpts.maxOutputTokens, TOPICS_MAX_TOKENS);
+    }
   });
 
   test('returns 400 before any model call on invalid input', async () => {

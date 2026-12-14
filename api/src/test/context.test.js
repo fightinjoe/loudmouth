@@ -96,9 +96,16 @@ describe('parseContextRequest', () => {
   });
 
   test('rejects an unsupported language', () => {
-    const parsed = parseContextRequest({ seed: 'surf vacation', language: 'fr' });
+    const parsed = parseContextRequest({ seed: 'surf vacation', language: 'de' });
     assert.ok(parsed.error);
-    assert.deepEqual(parsed.supported, ['zh', 'ja', 'es', 'cs', 'uk']);
+    assert.deepEqual(parsed.supported, ['zh', 'ja', 'es', 'es-ES', 'es-419', 'cs', 'uk', 'fr']);
+  });
+
+  test('accepts French, regional Spanish, and legacy Spanish', () => {
+    for (const language of ['es', 'es-ES', 'es-419', 'fr']) {
+      const parsed = parseContextRequest({ seed: 'ordering coffee', language });
+      assert.deepEqual(parsed, { value: { seed: 'ordering coffee', language } });
+    }
   });
 
   test('rejects a client-selected llm', () => {
@@ -112,11 +119,13 @@ describe('parseContextRequest', () => {
   });
 });
 
-test('accepts Ukrainian context requests through the route', async () => {
-  const res = makeRes();
-  await handleContext({ body: { seed: 'ordering vegetarian food', language: 'uk' } }, res, makeRegistry());
-  assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.body.checklist, JSON.parse(validModelOutput()).checklist);
+test('accepts Ukrainian, French, and regional Spanish context requests through the route', async () => {
+  for (const language of ['uk', 'fr', 'es-ES', 'es-419']) {
+    const res = makeRes();
+    await handleContext({ body: { seed: 'ordering vegetarian food', language } }, res, makeRegistry());
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.body.checklist, JSON.parse(validModelOutput()).checklist);
+  }
 });
 
 describe('buildContextPrompt', () => {

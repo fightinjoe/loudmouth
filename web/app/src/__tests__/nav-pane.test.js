@@ -282,7 +282,7 @@ describe("navigation background loading", () => {
     const pane = rootEl.querySelector("#nav-pane");
     expect(pane.dataset.bgLoaded).toBe("false");
     expect(images).toHaveLength(1);
-    expect(images[0].src).toBe("/textbook/home-frogs.png");
+    expect(images[0].src).toBe("/textbook/home-background.png");
 
     images[0].onload();
     await flush();
@@ -313,13 +313,13 @@ describe("navigation background loading", () => {
     expect(cachedImages).toHaveLength(1);
   });
 
-  it("shares the preloaded frog background across empty and populated states without refetching", async () => {
+  it("shares the preloaded home background across empty and populated states without refetching", async () => {
     const images = installFakeImage();
     dbState.allDecks = [deck("d1", "Osaka dinner", "ja")];
     const { rootEl } = mountPane();
     const pane = rootEl.querySelector("#nav-pane");
     expect(images).toHaveLength(1);
-    expect(images[0].src).toBe("/textbook/home-frogs.png");
+    expect(images[0].src).toBe("/textbook/home-background.png");
     images[0].onload();
 
     await flush();

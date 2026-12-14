@@ -4,7 +4,7 @@ import Dexie from 'dexie';
 import type { Lang } from '@catchphrase/card-schema';
 import { db } from '../../js/db';
 import { ABILITY_QUESTION } from '../../js/ability';
-import { setLastAbility, setLastCreationLanguage } from '../../js/preferences';
+import { setLastAbility, setLastCreationLanguage, setLastReadingDisplay } from '../../js/preferences';
 import { appStory, getScenario, logScenarioEvent, onScenarioCleanup, trackScenarioWork, type ScenarioOptions } from '../support/scenario';
 import { contextResponse, FIXTURE_LANGUAGES } from '../support/fixtures';
 import { requests, setOutcome, setResponseFactory } from '../support/transport';
@@ -80,7 +80,7 @@ export async function creationSubmitTopic(topic?: string): Promise<void> {
 export async function creationReachChecklist(): Promise<void> {
   await creationSubmitTopic();
   await creationElement('[data-action="creation/answer"]');
-  for (let question = 0; question < 6; question += 1) {
+  for (let question = 0; question < 8; question += 1) {
     if (getScenario().root.querySelector('.creation-checklist')) return;
     const label = getScenario().root.querySelector('.creation-question-label')?.textContent;
     await creationAnswer(label === ABILITY_QUESTION ? 'Basic' : undefined);
@@ -186,13 +186,13 @@ export const AbilityQuestion: Story = {
 };
 
 export const GeneratedQuestions: Story = {
-  ...creationScenario({ setup: () => { setLastAbility('ja', 'basics'); } }),
+  ...creationScenario({ setup: () => { setLastAbility('ja', 'basics'); setLastReadingDisplay('ja', 'reading'); } }),
   parameters: docs('Remembered ability omits the client-owned question. Company and Setting come from a valid context response.'),
   play: async () => { await creationSubmitTopic(); await creationElement('.creation-other-input'); },
 };
 
 export const OtherAnswer: Story = {
-  ...creationScenario({ setup: () => { setLastAbility('ja', 'basics'); } }),
+  ...creationScenario({ setup: () => { setLastAbility('ja', 'basics'); setLastReadingDisplay('ja', 'reading'); } }),
   parameters: docs('Other is a real radio/input choice. Typing stores a trimmed answer; Enter advances only when nonblank.'),
   play: async () => {
     await creationSubmitTopic();
@@ -207,7 +207,7 @@ export const ChecklistPending: Story = {
 };
 
 export const TopicsWait: Story = {
-  ...creationScenario({ outcomes: { '/topics': 'pending' }, setup: () => { setLastAbility('ja', 'basics'); } }),
+  ...creationScenario({ outcomes: { '/topics': 'pending' }, setup: () => { setLastAbility('ja', 'basics'); setLastReadingDisplay('ja', 'reading'); } }),
   parameters: docs('Pending post-context topic selection after the last clarifying question. Resolve/Fail uses the real HTTP and validation path; Back aborts /topics and returns to the last question.'),
   play: async () => {
     await creationSubmitTopic();
@@ -218,7 +218,7 @@ export const TopicsWait: Story = {
 };
 
 export const TopicsError: Story = {
-  ...creationScenario({ outcomes: { '/topics': 'error' }, setup: () => { setLastAbility('ja', 'basics'); } }),
+  ...creationScenario({ outcomes: { '/topics': 'error' }, setup: () => { setLastAbility('ja', 'basics'); setLastReadingDisplay('ja', 'reading'); } }),
   parameters: docs('HTTP /topics failure after the last question. Try again retries /topics with the preserved answers; Back returns to the last question.'),
   play: async () => {
     await creationSubmitTopic();

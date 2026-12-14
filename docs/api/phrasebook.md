@@ -3,7 +3,7 @@ kind: spec
 status: current
 summary: POST /phrasebook wire contract, model authoring tasks, soft repair rules, readings, quality limitations and implementation references.
 sources: [api/src/phrasebook/parse.js, api/src/phrasebook/prompt.js, api/src/phrasebook/prompt.txt, api/src/phrasebook/translate-prompt.txt, api/src/phrasebook/reading-rules-ja.txt, api/src/phrasebook/reading-rules-zh.txt, api/src/reading.js, api/src/ability.js, api/src/schema/index.ts]
-verified: 2026-12-11
+verified: 2026-12-14
 ---
 
 # POST /phrasebook
@@ -31,7 +31,7 @@ The API keeps no phrasebook content and returns a complete response, not streame
 | Field | Rules |
 |---|---|
 | `seed` | Required nonblank string, at most 200 UTF-16 units after trimming. |
-| `language` | Required: `zh`, `ja`, `es`, `cs` or `uk`. Ukrainian uses native Cyrillic. |
+| `language` | Required: `zh`, `ja`, `es`, `es-ES`, `es-419`, `cs`, `uk` or `fr`. `es-ES` targets Peninsular (Spain) Spanish, `es-419` targets Latin American Spanish, and Ukrainian uses native Cyrillic with deterministic Latin romanization. |
 | `ability` | Exactly `none`, `basics` or `conversational`; missing or invalid values, including wrong types, casing or whitespace, are ignored and default to `basics`. Only the sanitized enum reaches prompts. |
 | `answers` | Required question-to-answer string map, possibly empty; at most five entries, labels at most 200 and values at most 500 units after trimming. |
 | `checklist` | Required ordered list of 1–6 nonblank topic strings (`PHRASEBOOK_MAX_TOPICS` in `api/src/schema/index.ts`), each at most 120 units after trimming. Duplicate topics are allowed. |
@@ -165,7 +165,7 @@ Code constructs the exact source snapshot, UTF-16 `[start,end)` span and draft o
 
 ### Readings and Japanese pronunciation
 
-Kanji/hanzi `base[reading]` runs become ReadingToken pairs; stray bracket annotations are removed. Japanese kana/katakana are not ruby-annotated, and adjacent unannotated tokens merge. Language reading rules are inserted into `{{READING_RULES}}`; Spanish, Czech and Ukrainian insert an empty string.
+Kanji/hanzi `base[reading]` runs become ReadingToken pairs; stray bracket annotations are removed. Japanese kana/katakana are not ruby-annotated, and adjacent unannotated tokens merge. Language reading rules are inserted into `{{READING_RULES}}`; Spanish (`es`, `es-ES`, `es-419`), Czech, French, and Ukrainian insert an empty string. Ukrainian phrases and Words receive deterministic Cabinet of Ministers (2010) Cyrillic-to-Latin romanization via `ukrainianRomanization` (`api/src/reading.js`).
 
 Each Japanese phrase and Word carries its own romanization. Nonempty Latin-script romanizations are retained. A missing or invalid one uses WanaKana conversion of that target's kana and inline readings. Fallback or omission logs `phrasebook_romanization_fallback`, level 1, without a chunk retry or `502`. Japanese and Chinese Words, Things to say lines and alternative responses with a Han character but no reading are dropped; conversation lines are kept without that reading (see the soft-check table above).
 

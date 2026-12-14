@@ -761,4 +761,50 @@ describe("content rendering safety", () => {
       expect(wrapper.querySelector(".card-term-target rt").textContent).toBe('reading"><img src=x onerror=alert(1)>');
     }
   });
+
+  it("replaces Ukrainian Cyrillic with romanization on phrases, words, and saved chunks when readingDisplay is romanization", () => {
+    const ukDeck = { ...deck, id: "uk-deck", lang: "uk", readingDisplay: "romanization" };
+    const storedEntry = {
+      ...phrase("uk-1", "uk-card-1", "Tea, please.", { groupId: "g-order", section: "thingsToSay", position: 0 }),
+      card: { type: "phrase", lang: "uk", text: "Чай, будь ласка.", translation: "Tea, please.", romanization: "Chai, bud laska." },
+    };
+    const legacyEntry = {
+      ...phrase("uk-2", "uk-card-2", "Thank you very much!", { groupId: "g-order", section: "thingsToSay", position: 1 }),
+      card: { type: "phrase", lang: "uk", text: "Щиро дякую!", translation: "Thank you very much!" },
+    };
+    const savedChunk = {
+      key: "uk-chunk-1",
+      cardId: "uk-chunk-card-1",
+      card: {
+        type: "chunk",
+        lang: "uk",
+        text: "теплою.",
+        translation: "warm",
+        role: "adjective",
+        explanation: "Instrumental adjective.",
+        source: {
+          snapshot: { lang: "uk", text: "Учора вода була теплою.", translation: "The water was warm yesterday." },
+          span: { start: 16, end: 23 },
+        },
+      },
+      membership: { deckId: "uk-deck", cardId: "uk-chunk-card-1", position: 0, createdAt: "2026-01-01T00:00:00.000Z", starredAt: null },
+      sources: [],
+    };
+
+    const romanized = render([storedEntry, legacyEntry, savedChunk], restaurant, "phrases", ukDeck);
+    expect([...romanized.querySelectorAll('.book-page[data-tab="phrases"] .card-term-target')].map((el) => el.textContent))
+      .toEqual(["Chai, bud laska.", "Shchyro diakuiu!"]);
+    expect(romanized.querySelectorAll('.book-page[data-tab="phrases"] .card-term-reading')).toHaveLength(0);
+
+    const romanizedWords = render([storedEntry, legacyEntry, savedChunk], restaurant, "words", ukDeck);
+    const chunkEl = romanizedWords.querySelector('.book-page[data-tab="words"] .source-context');
+    expect(chunkEl.textContent).toBe("Uchora voda bula teploiu.");
+    expect(chunkEl.querySelector("mark").textContent).toBe("teploiu.");
+    expect(romanizedWords.querySelectorAll('.book-page[data-tab="words"] .card-term-reading')).toHaveLength(0);
+
+    const native = render([storedEntry, legacyEntry], restaurant, "phrases", { ...ukDeck, readingDisplay: "reading" });
+    expect([...native.querySelectorAll('.book-page[data-tab="phrases"] .card-term-target')].map((el) => el.textContent))
+      .toEqual(["Чай, будь ласка.", "Щиро дякую!"]);
+    expect(native.querySelectorAll('.book-page[data-tab="phrases"] .card-term-reading')).toHaveLength(0);
+  });
 });

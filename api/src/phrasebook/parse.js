@@ -2,6 +2,7 @@
 
 const { randomUUID } = require('node:crypto');
 const {
+  LANGS,
   PARTS_OF_SPEECH,
   PHRASEBOOK_MAX_TOPICS,
   PHRASEBOOK_SCHEMA_VERSION,
@@ -14,9 +15,10 @@ const {
   parseInlineReading,
   latinRomanization,
   japanesePronunciation,
+  ukrainianRomanization,
 } = require('../reading');
 
-const LANGUAGES = Object.freeze(['zh', 'ja', 'es', 'cs', 'uk']);
+const LANGUAGES = LANGS;
 const { ABILITIES, DEFAULT_ABILITY, sanitizeAbility } = require('../ability');
 const log = require('../log');
 
@@ -676,6 +678,10 @@ function buildCard({
 
   if (language === 'ja' || language === 'zh') card.reading = parsed.reading;
   if (language === 'ja' && romanization) card.romanization = romanization;
+  if (language === 'uk') {
+    const ukRomanization = romanization || ukrainianRomanization(parsed.text);
+    if (ukRomanization) card.romanization = ukRomanization;
+  }
 
   return validateCard(card, `${type} card`);
 }
