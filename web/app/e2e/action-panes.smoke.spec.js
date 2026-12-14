@@ -19,6 +19,7 @@ import { test, expect } from '@playwright/test'
 const KINDS = [
   { kind: 'settings', needsDeck: true, needsCards: true, label: 'settings' },
   { kind: 'review', needsDeck: true, needsCards: true, label: 'review' },
+  { kind: 'stars', needsDeck: true, needsCards: true, needsGroups: true, label: 'stars' },
   { kind: 'creation', payload: { lang: 'ja' }, label: 'creation (topic entry)' },
   { kind: 'creation', payload: {}, label: 'creation (first-time language selection)' },
   {
@@ -50,6 +51,7 @@ test.describe('action panes open without runtime errors', () => {
         const { db } = window.__loudmouth
         let deck = null
         let cards = null
+        let groups = null
         if (spec.needsDeck || spec.needsCards) {
           deck = await db.commitPhrasebook({
             name:'Smoke Deck',lang:'ja',selectedIndexes:[0],
@@ -71,11 +73,16 @@ test.describe('action panes open without runtime errors', () => {
           if (spec.kind === 'review') {
             await db.toggleCardStar(deck.id,{cardId:cards[0].cardId})
             cards = await db.getReviewCards(deck.id)
+          } else if (spec.kind === 'stars') {
+            await db.toggleCardStar(deck.id,{cardId:cards[0].cardId})
+            cards = await db.getCards(deck.id)
+            groups = await db.getGroups(deck.id)
           }
         }
         const p = { ...(spec.payload || {}) }
         if (spec.needsDeck) p.deck = deck
         if (spec.needsCards) p.cards = cards
+        if (spec.needsGroups) p.groups = groups
         return p
       }, spec)
 

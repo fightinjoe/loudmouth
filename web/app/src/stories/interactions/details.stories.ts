@@ -213,7 +213,8 @@ export const SelectionPrimaryTargetsAndDurableStars: Story = {
     if (savedChunk.card.type !== 'chunk') throw new Error('Expected persisted Chunk');
     await expect(savedChunk.card.source.snapshot.text).toBe(app.ui.get('details')?.entry.card.text);
     await close();
-    await expect(query<HTMLButtonElement>('[data-action="content/review"]')).toBeEnabled();
+    await expect(query<HTMLButtonElement>('[data-region="stars-fab"]')).toHaveAttribute('data-empty', 'false');
+    await expect(query<HTMLButtonElement>('[data-region="stars-fab"]')).toHaveAccessibleName('Open 2 Stars');
     await open(); await ready();
     await expect(await target('word')).toHaveAttribute('aria-pressed', 'true');
     await userEvent.click(root.querySelectorAll<HTMLElement>('.details-phrase-part')[1]!);
@@ -295,9 +296,9 @@ export const ActionAndContentSwitchReleaseFocus: Story = {
     app.ui.transition('action/close');
     await waitFor(() => expect(root.querySelector('.json-pane-back')).toBeNull());
     await open(); await ready();
-    await openTab('starred');
+    await openTab('words');
     await expect(query('#details-layer')).toHaveAttribute('data-details-state', 'closed');
-    const destination = root.querySelector<HTMLElement>('#content-pane .book-tab[data-tab="starred"]');
+    const destination = root.querySelector<HTMLElement>('#content-pane .book-tab[data-tab="words"]');
     if (!destination) throw new Error('Content switch needs a focus destination');
     destination.focus();
     await pause(550);

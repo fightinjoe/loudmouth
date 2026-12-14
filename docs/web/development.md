@@ -3,7 +3,7 @@ kind: guide
 status: current
 summary: Web app development — setup, local API, build, library test data, Storybook, deployment, and the module map.
 sources: [.nvmrc, web/app/package.json, web/app/vite.config.js, web/app/firebase.json, web/app/.env.local.example, web/app/src/js/api-config.ts, web/app/src/panes, web/app/src/components, web/app/src/stories/support]
-verified: 2026-12-11
+verified: 2026-12-14
 ---
 
 # Web app development
@@ -110,7 +110,7 @@ The catalog has four sections:
 
 - **Foundations:** final-cascade colors, typography, spacing, surfaces/motion, and the icon registry. Values come from production CSS, including textbook overrides. Local component spacing is distinguished from shared tokens; this catalog does not invent a second theme.
 - **Components:** real renderers and panel controllers, named states, semantic Controls, source references, constraints, and explicitly documented existing limitations.
-- **Compositions:** library, phrasebook page (`Compositions/Phrasebook`: each category tab, Starred with Review, an emptied Starred kept open, duplicate topic titles, collapsed section, collections, stamp, saved-watercolor and fallback covers, reorder mode), language browse, pane stacks and responsive cases. Ready stamp artwork comes from `src/stories/support/stamp-artwork.ts`, a real generated sprite and layout downscaled to a third, which the unit tests share.
+- **Compositions:** library, phrasebook page (`Compositions/Phrasebook`: each category tab, Stars action pane, an emptied Stars pane kept open, duplicate topic titles, collapsed section, collections, stamp, saved-watercolor and fallback covers, reorder mode), language browse, pane stacks and responsive cases. Ready stamp artwork comes from `src/stories/support/stamp-artwork.ts`, a real generated sprite and layout downscaled to a third, which the unit tests share.
 - **Interactions:** executable creation, stars, tab navigation and card-row actions (`Interactions/Phrasebook`: speak button versus row tap, star tray, In context, exchange play-all, section collapse), header collapse, reorder, details, Review, settings/export and lifecycle journeys. These remain manually interactive after the scripted play.
 
 Live stories provide a collapsible **Workbench** control outside the app: **Resolve** and **Fail** settle pending fixture requests, and **Reset scenario** disposes the UI and reseeds the scene. Reset returns to the initial scene; use Storybook's interaction replay to rerun a journey. Controls-only remounts preserve sandbox persistence. The event log records requests, silent speech and scenario milestones. Accessibility findings remain visible in the addon; reduced-motion specimens use the actual browser/system preference, not replacement CSS. The current Card playground exposes an axe `label-content-name-mismatch` finding; a green interaction run is not an accessibility certification. Browser checks cover desktop and mobile Chromium, not physical iOS gestures, Safari speech, or VoiceOver.
@@ -157,18 +157,18 @@ To test PWA installability ("Add to Home Screen"):
 | `nav-pane.ts` | Illustrated welcome, complete library shelves, language browsing |
 | `content-pane.ts` | Phrasebook page/browse state, active tab, header collapse, tab-pinned scroll, section collapse, In context, keyed reconciliation of tabs/pages/sections, reorder mode, pane coordination |
 | `content-pane-load.ts` | Load stored and language-wide content |
-| `content-pane-render.ts` | Phrasebook page markup (title layer, illustration, tab bar, category pages and sections, Starred page with Review) and language-browse lists |
+| `content-pane-render.ts` | Phrasebook page markup (title layer, illustration, tab bar, category pages and sections, Star FAB) and language-browse lists |
 | `content-pane-actions.ts` | Stars, audio, details entry, section-local reordering |
 | `content-pane-gestures.ts` | Shell swipe, card-row star tray reveal, section-local reorder |
 | `phrasebook-detent.ts` | Header detent-pop physics (rubber-band resistance, mid-gesture pop, zero-inertia touch & adaptive wheel tail cancellation, parallax and header crossfade) |
 | `details-pane.ts` | On-demand phrase analysis, candidate stars, modal focus and expansion |
-| `action-pane.ts` | Lifecycle for creation, Review, settings, JSON |
+| `action-pane.ts` | Lifecycle for creation, Stars (starred list + embedded Review), standalone Review, settings, JSON |
 
 Cross-pane communication uses named state transitions. Stable pane roots use delegated handlers; action panels own their mounted listeners and cleanup. Keep asynchronous ownership and cancellation within the pane or panel that starts the work.
 
 ### Components and API clients
 
-`src/components/` contains both markup renderers (`card.ts`, `source-context.ts`, `phrase-breakdown.ts`, `speech-bubble.ts` shared by the home screen and phrasebook header, `phrasebook-title.ts`, and `stamp-art.ts`, which draws ready stamp artwork as inline SVG: the header diagonal tile — or legacy lattice — as one repeating pattern tile and the library emblem fitted by its view box) and interactive panel controllers (`creation-panel.ts`, `review-panel.ts`, `bottom-sheet.ts`). Controllers explicitly own mounting and teardown; renderers receive data and return markup. `src/js/phrasebook-tabs.ts` derives topics, the four category tabs (Words, Phrases, Exchanges, Conversation) with their sections, including the supplemental Saved words, Saved chunks and Translations sections, the phrasebook Starred tab (including starred exchanges and conversations), and the language-wide **Starred cards** tabs (`getLanguageStarredTabs`). Web card-content editing is removed; phrasebook settings and card reordering remain.
+`src/components/` contains both markup renderers (`card.ts`, `source-context.ts`, `phrase-breakdown.ts`, `speech-bubble.ts` shared by the home screen and phrasebook header, `phrasebook-title.ts`, and `stamp-art.ts`, which draws ready stamp artwork as inline SVG: the header diagonal tile — or legacy lattice — as one repeating pattern tile and the library emblem fitted by its view box) and interactive panel controllers (`creation-panel.ts`, `stars-panel.ts`, `review-panel.ts`, `bottom-sheet.ts`). Controllers explicitly own mounting and teardown; renderers receive data and return markup. `src/js/phrasebook-tabs.ts` derives topics, the four category tabs (Words, Phrases, Exchanges, Conversation) with their sections, including the supplemental Saved words, Saved chunks and Translations sections, the phrasebook starred collection (`getStarredCollection`, including starred exchanges and conversations), and the language-wide **Starred cards** tabs (`getLanguageStarredTabs`). Web card-content editing is removed; phrasebook settings and card reordering remain.
 
 Standalone Storybook entries also expose **Phrasebook**, **Language**, **Textarea**, **BreakdownPhrase**, and **BreakdownCard**, rather than requiring a full library or dialog scene. `book.ts` and `language.ts` supply the actual navigation tiles; `creation-text-area.ts` owns the shared situation-field markup, auto-growth, the submit and clear controls, Enter-to-submit and disposable input listeners. The creation controller retains request invalidation and submission. Breakdown specimens reuse `renderSource` and `renderExplanations` directly, including chunks with a grammar note and examples; their standalone save controls log actions, while `PhraseBreakdown` and interaction stories exercise actual persistence. **PhrasebookTitle** renders the phrasebook view's title layer from the production renderer over the frog paper, ready stamp artwork or a saved watercolor cover; **Components/Card** shows card rows in sections, exchange turns and the revealed star tray.
 
@@ -176,7 +176,7 @@ Standalone Storybook entries also expose **Phrasebook**, **Language**, **Textare
 
 ### Phrasebook view
 
-Behavior is owned by [design](../design.md#phrasebook-view); the visual reference is [Figma section 1376:37362](https://www.figma.com/design/sn5VMavDDp38gSwsRVRhcS/CatchPhrase?node-id=1376-37362). In code, content state tracks `tab` (`words`, `phrases`, `exchanges`, `conversation` or `starred`), which `content/set-tab` changes; section collapse is DOM state (`.book-group[data-group-state]` — `collapsed`, `peek` or `expanded`) that keyed reconciliation preserves. `src/panes/phrasebook-detent.ts` owns the header detent-pop physics and title-bar transition. `src/styles/textbook.css` owns shared textbook tokens (including `[data-phrasebook-color]` accent palettes derived from the 800-level UI ink); local neutral artwork lives in `public/textbook/`.
+Behavior is owned by [design](../design.md#phrasebook-view); the visual reference is [Figma section 1376:37362](https://www.figma.com/design/sn5VMavDDp38gSwsRVRhcS/CatchPhrase?node-id=1376-37362). In code, content state tracks `tab` (`words`, `phrases`, `exchanges` or `conversation`), which `content/set-tab` changes; section collapse is DOM state (`.book-group[data-group-state]` — `collapsed`, `peek` or `expanded`) that keyed reconciliation preserves. `src/panes/phrasebook-detent.ts` owns the header detent-pop physics and title-bar transition. `src/styles/textbook.css` owns shared textbook tokens (including `[data-phrasebook-color]` accent palettes derived from the 800-level UI ink); local neutral artwork lives in `public/textbook/`.
 
 ### Storage and exchange
 

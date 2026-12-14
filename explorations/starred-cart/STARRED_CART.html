@@ -1,0 +1,2267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Starred cart FAB, corner tab &amp; Stars Action Pane · HatchPhrase exploration</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Hepta+Slab:wght@600&amp;family=Inter:ital,wght@1,300&amp;family=JetBrains+Mono:wght@400;500&amp;family=Manrope:wght@400;500;600;700&amp;family=Roboto+Condensed:wght@400;500;600&amp;display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light;
+  /* Study workbench chrome */
+  --page-bg: #f4f5ef;
+  --surface: #ffffff;
+  --surface-alt: #f8f9f5;
+  --ink: #0f182a;
+  --muted: #5a667c;
+  --subtle: #7f8ca4;
+  --border: #d9dfd4;
+  --border-strong: #bfc8b9;
+  --brand: #005989;
+  --brand-blue: #0875c9;
+  --warn: #9a5b13;
+  --ok: #1f6f43;
+  --danger: #d9381e;
+
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --heading: "Hepta Slab", Georgia, serif;
+  --condensed: "Roboto Condensed", "Arial Narrow", -apple-system, BlinkMacSystemFont, sans-serif;
+  --sans: Manrope, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --translation: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  /* HatchPhrase app tokens (web/app/src/styles/variables.css + textbook.css) */
+  --phone-w: 375px;
+  --phone-h: 680px;
+  --text-scale: 1;
+
+  --gray-50: #f9fafb;   /* hsl(210 20% 98.04%) — card row surface */
+  --gray-100: #f1f4f9;  /* hsl(218 29% 96%) — starred corner tab background */
+  --gray-200: #e2e7f0;
+  --gray-300: #cbd2e1;
+  --gray-400: #94a0b8;
+  --gray-500: #64718b;  /* hsl(220 16.32% 46.86%) — --fg-caption */
+  --gray-900: #0f182a;
+
+  --fg-caption: var(--gray-500);
+  --textbook-card: var(--gray-50);
+  --textbook-sheet: #eaecf1;
+  --textbook-rule: var(--gray-200);
+  --textbook-speaker-edge: #acb6c8;
+  --textbook-icon: #6f7f9f;
+  --textbook-blue: #0875c9;
+  --textbook-blue-soft: #dbefff;
+  --textbook-scrim: rgba(15, 24, 42, 0.36);
+  --card-tray-width: 64px;
+  --sheet-tray-width: 148px;
+
+  /* Per-phrasebook 800-level OKLCH accent (default: forest) */
+  --pb-accent: oklch(0.445 0.1081 156);
+  --pb-accent-2: color-mix(in oklab, var(--pb-accent) 80%, white);
+  --pb-accent-soft: color-mix(in oklab, var(--pb-accent) 16%, white);
+  --pb-accent-wash: color-mix(in oklab, var(--pb-accent) 7%, white);
+}
+
+[data-pb-color="forest"]     { --pb-accent: oklch(0.445 0.1081 156); }
+[data-pb-color="cobalt"]     { --pb-accent: oklch(0.445 0.1057 242); }
+[data-pb-color="terracotta"] { --pb-accent: oklch(0.445 0.1214 48); }
+[data-pb-color="plum"]       { --pb-accent: oklch(0.445 0.135 330); }
+[data-pb-color] {
+  --pb-accent-2: color-mix(in oklab, var(--pb-accent) 80%, white);
+  --pb-accent-soft: color-mix(in oklab, var(--pb-accent) 16%, white);
+  --pb-accent-wash: color-mix(in oklab, var(--pb-accent) 7%, white);
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--page-bg);
+  color: var(--ink);
+  font: 14px/1.55 var(--sans);
+  -webkit-font-smoothing: antialiased;
+}
+main { max-width: 1320px; margin: 0 auto; padding: 28px 20px 84px; }
+h1, h2, h3, h4, p { margin: 0; }
+a { color: var(--brand); text-underline-offset: 3px; }
+button, input, select { font: inherit; color: inherit; }
+button:not(:disabled) { cursor: pointer; }
+:focus-visible { outline: 3px solid var(--brand-blue); outline-offset: 2px; }
+[hidden] { display: none !important; }
+code {
+  font-family: var(--mono);
+  font-size: 0.88em;
+  background: rgba(15, 24, 42, 0.055);
+  padding: 1px 5px;
+  border-radius: 5px;
+}
+
+/* ── Study Header ── */
+.intro { max-width: 1040px; margin-bottom: 20px; }
+.eyebrow {
+  font: 600 12px/1.4 var(--condensed);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--brand);
+}
+h1 {
+  font: 600 clamp(26px, 3.4vw, 38px)/1.12 var(--heading);
+  color: var(--brand);
+  letter-spacing: -0.02em;
+  margin: 8px 0 12px;
+}
+.intro p { color: var(--muted); margin-top: 8px; }
+.intro p strong { color: var(--ink); }
+.boundary-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 10px 16px;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  font-size: 13px;
+}
+.boundary-grid dt {
+  font: 600 11.5px/1.3 var(--condensed);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--brand);
+  margin-bottom: 2px;
+}
+.boundary-grid dd { margin: 0; color: var(--muted); }
+.links { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 12px; font-size: 13px; }
+
+/* ── Control Workbench ── */
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 16px 18px;
+  box-shadow: 0 1px 2px rgba(15, 24, 42, 0.03);
+  margin-bottom: 16px;
+}
+.controls-grid { display: flex; flex-wrap: wrap; align-items: end; gap: 12px 14px; }
+.ctl { display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: var(--ink); }
+.ctl select {
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: #fff;
+  font-size: 13px;
+  font-weight: 500;
+}
+.action-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.bar-label {
+  font: 600 11.5px/1.2 var(--condensed);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--muted);
+  margin-right: 4px;
+}
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 5px 11px;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.btn:hover { background: var(--surface-alt); border-color: var(--muted); }
+.btn--primary { background: var(--brand); border-color: var(--brand); color: #fff; }
+.btn--primary:hover { background: #00456b; border-color: #00456b; }
+.btn--star { background: #ebf6ff; border-color: #93cef9; color: #055a9c; }
+.btn--star:hover { background: #dbefff; border-color: var(--brand-blue); }
+.help-line {
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  align-items: baseline;
+}
+#live-status {
+  min-height: 20px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--brand);
+  margin: 0 0 14px;
+}
+
+/* ── Specimen Grid ── */
+.studies {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--phone-w)), 1fr));
+  gap: 28px 20px;
+  justify-items: center;
+  align-items: start;
+}
+.study {
+  width: var(--phone-w);
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.study-head { display: flex; flex-direction: column; gap: 4px; min-height: 98px; }
+.study-head-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.study-head h2 { font: 600 17px/1.2 var(--heading); color: var(--ink); }
+.study-head p { font-size: 12.5px; color: var(--muted); line-height: 1.42; }
+.tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font: 600 10.5px/1.3 var(--condensed);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.tag--browse { background: #e6f6ec; color: var(--ok); }
+.tag--words  { background: var(--gray-100); color: var(--muted); }
+.tag--cards  { background: #e8f3fa; color: var(--brand); }
+
+.study-foot {
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 9px 12px;
+  line-height: 1.45;
+}
+.study-foot strong { color: var(--ink); }
+
+/* ── Phone Shell ── */
+.phone {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: var(--phone-h);
+  border-radius: 38px;
+  overflow: hidden;
+  background: #fff;
+  border: 1px solid var(--gray-300);
+  box-shadow: 0 10px 26px rgba(15, 24, 42, 0.11), 0 0 0 5px rgba(255, 255, 255, 0.78);
+  font-family: var(--sans);
+  color: var(--gray-900);
+  display: flex;
+  flex-direction: column;
+}
+
+/* ── Phrasebook Minibar & Tabs (Content Layer) ── */
+.pb-chrome {
+  flex: 0 0 auto;
+  background: #fff;
+  z-index: 10;
+}
+.pb-minibar {
+  height: 54px;
+  padding: 6px 12px 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.pb-icon-btn {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--textbook-icon);
+  display: grid;
+  place-items: center;
+}
+.pb-icon-btn[disabled] { opacity: 0.55; cursor: default; }
+.pb-minibar-title {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font: 400 20px/24px var(--condensed);
+  color: var(--gray-900);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pb-lang-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pb-accent);
+  vertical-align: middle;
+  margin-right: 6px;
+}
+
+.book-tabs {
+  display: flex;
+  border-bottom: 1px solid var(--textbook-rule);
+  background: #fff;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.book-tabs::-webkit-scrollbar { display: none; }
+.book-tab {
+  flex: 1 0 auto;
+  min-height: 40px;
+  padding: 9px 9px 7px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--gray-500);
+  font: 500 13.5px/18px var(--condensed);
+  text-transform: uppercase;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.book-tab[aria-selected="true"] {
+  color: var(--pb-accent);
+  border-bottom-color: var(--pb-accent);
+}
+
+/* ── Dedicated Card Scroller ── */
+.book-pages {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  background: #fff;
+}
+.book-pages::-webkit-scrollbar { display: none; }
+.book-page {
+  padding: 14px 10px 44px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.phone[data-has-stars="true"] .book-page { padding-bottom: 94px; }
+
+/* ── Groups & Sticky Headings ── */
+.book-group { min-width: 0; }
+.book-group-heading {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 36px;
+  padding: 2px 6px;
+  margin-bottom: 6px;
+  background: #fff;
+}
+.book-group-label {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--pb-accent);
+  font: 500 13.5px/17px var(--condensed);
+  text-transform: uppercase;
+  text-align: left;
+}
+.book-group-label span { overflow-wrap: anywhere; }
+.book-group-chevron {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--textbook-icon);
+  transition: transform 150ms ease;
+}
+.book-group[data-state="peek"] .book-group-chevron { transform: rotate(-90deg); }
+.book-group[data-state="expanded"] .book-group-chevron { transform: rotate(-180deg); }
+.book-group[data-state="collapsed"] .book-group-body { display: none; }
+.book-group[data-state="collapsed"] .book-group-heading { margin-bottom: 0; }
+
+.book-group-actions {
+  display: none;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+.book-group[data-state="expanded"] .book-group-actions { display: flex; }
+.group-icon-btn {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--textbook-icon);
+  display: grid;
+  place-items: center;
+}
+.group-icon-btn[aria-pressed="true"] { color: var(--pb-accent); }
+
+.book-group-more {
+  width: 100%;
+  margin-top: 3px;
+  padding: 9px 14px;
+  border: 0;
+  background: var(--textbook-card);
+  color: var(--pb-accent);
+  font: 400 16px/20px var(--condensed);
+  text-align: right;
+  border-radius: 0 0 20px 20px;
+}
+
+/* ── Card Stacks & Square Starred Top-Right Corner ── */
+.card-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow: hidden;
+  border-radius: 20px;
+  transition: border-top-right-radius 140ms ease;
+}
+/* A starred corner is always square, never rounded */
+.book-pages .card-stack:has(> .card-row-wrapper:first-child[data-starred="true"]),
+.book-pages .card-stack:has(> .card-turn:first-child > .card-row-wrapper:first-child[data-starred="true"]) {
+  border-top-right-radius: 0;
+}
+.book-group[data-state="peek"][data-has-more="true"] .card-stack {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.card-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.card-row-wrapper {
+  position: relative;
+  overflow: hidden;
+  background: var(--pb-accent-soft);
+}
+.card-row {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 15px 10px 11px 16px;
+  background: var(--textbook-card);
+  transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  touch-action: pan-y;
+}
+.card-row[data-dragging="true"] { transition: none; }
+.card-row-wrapper[data-speaker="partner"] .card-row {
+  border-left: 3px solid var(--textbook-speaker-edge);
+}
+.card-row-wrapper[data-speaker="you"] .card-row {
+  border-right: 3px solid var(--textbook-speaker-edge);
+}
+.card-row-wrapper.is-swiped .card-row,
+.card-row-wrapper:has(.card-row-tray :focus-visible) .card-row {
+  transform: translateX(calc(-1 * var(--card-tray-width)));
+}
+
+/* ── Settled Starred Card Indicator: Square Top-Right Corner Tab (gray-100 bg, caption fg) ── */
+.card-corner-tab {
+  display: none;
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 34px;
+  height: 34px;
+  pointer-events: none;
+  z-index: 2;
+  background: var(--gray-100);
+  color: var(--fg-caption);
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+.card-corner-tab svg {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 11px;
+  height: 11px;
+  color: var(--fg-caption);
+}
+.book-pages .card-row-wrapper[data-starred="true"] .card-corner-tab {
+  display: block;
+}
+
+/* ── Phrasebook Swipe Tray (Star / Unstar) ── */
+.card-row-tray {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--card-tray-width);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--pb-accent-soft);
+}
+.card-star-btn {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--pb-accent);
+  display: grid;
+  place-items: center;
+}
+
+/* ── Stars Action Pane Swipe Tray (In context + Remove) ── */
+.sheet-card-wrapper {
+  background: var(--gray-200);
+}
+.sheet-card-wrapper .card-row {
+  background: #fff;
+}
+.sheet-card-wrapper.is-swiped .card-row,
+.sheet-card-wrapper:has(.card-row-tray :focus-visible) .card-row {
+  transform: translateX(calc(-1 * var(--sheet-tray-width)));
+}
+.sheet-card-wrapper .card-row-tray {
+  width: var(--sheet-tray-width);
+  display: flex;
+  align-items: stretch;
+  justify-content: stretch;
+  background: transparent;
+}
+.tray-action-btn {
+  flex: 1 1 50%;
+  min-width: 74px;
+  border: 0;
+  padding: 6px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font: 600 11px/1.1 var(--condensed);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+.tray-action-btn--context {
+  background: var(--pb-accent-soft);
+  color: var(--pb-accent);
+}
+.tray-action-btn--remove {
+  background: #fde8e6;
+  color: #b52416;
+}
+.tray-action-btn:hover { filter: brightness(0.96); }
+
+/* ── Card Typography & Controls ── */
+.card-term {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+.card-term-target {
+  color: var(--gray-900);
+  font-family: var(--sans);
+  font-size: calc(19.5px * var(--text-scale));
+  line-height: calc(25px * var(--text-scale));
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.card-term-reading {
+  color: var(--gray-500);
+  font-family: var(--sans);
+  font-size: calc(13.5px * var(--text-scale));
+  line-height: calc(17px * var(--text-scale));
+  overflow-wrap: anywhere;
+}
+.card-term-english {
+  color: var(--gray-500);
+  font-family: var(--translation);
+  font-size: calc(15.5px * var(--text-scale));
+  line-height: calc(20px * var(--text-scale));
+  font-style: italic;
+  font-weight: 300;
+  overflow-wrap: anywhere;
+}
+.card-term-def {
+  color: var(--gray-500);
+  font-family: var(--translation);
+  font-size: calc(12.5px * var(--text-scale));
+  line-height: calc(17px * var(--text-scale));
+  font-weight: 300;
+  overflow-wrap: anywhere;
+}
+.card-term-warning {
+  color: var(--danger);
+  font-size: calc(12px * var(--text-scale));
+  line-height: 1.3;
+  font-weight: 500;
+}
+.card-term ruby { ruby-align: center; ruby-position: over; }
+.card-term rt {
+  font-family: var(--sans);
+  font-size: 0.52em;
+  line-height: 1.15;
+  color: var(--gray-500);
+}
+.card-term ruby[data-mismatch="true"] rt {
+  color: var(--danger);
+  text-decoration: underline dotted;
+}
+.card-term mark {
+  background: var(--pb-accent-soft);
+  color: inherit;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+.card-speak-btn {
+  position: relative;
+  z-index: 3;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--textbook-icon);
+  display: grid;
+  place-items: center;
+}
+.card-speak-btn:hover { background: rgba(111, 127, 159, 0.1); }
+.card-flash { animation: card-flash 1.5s ease-out; }
+@keyframes card-flash {
+  0%, 40% { box-shadow: inset 0 0 0 3px var(--pb-accent); }
+  100% { box-shadow: inset 0 0 0 3px transparent; }
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ── Phone-internal toast ── */
+.phone-toast {
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  top: 62px;
+  z-index: 60;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(15, 24, 42, 0.9);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: center;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-6px);
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+.phone-toast.is-visible { opacity: 1; transform: translateY(0); }
+
+/* ── Star FAB: Uses Phrasebook Emphasis Color (--pb-accent) ── */
+.cart-fab {
+  position: absolute;
+  right: 16px;
+  bottom: 18px;
+  z-index: 22;
+  min-width: 58px;
+  height: 56px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--pb-accent);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-weight: 700;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--pb-accent) 36%, transparent), 0 2px 6px rgba(15, 24, 42, 0.16);
+  transform: scale(1) translateY(0);
+  opacity: 1;
+  transition: transform 240ms cubic-bezier(0.22, 1.35, 0.36, 1), opacity 180ms ease, box-shadow 180ms ease, background-color 180ms ease;
+}
+.cart-fab:hover {
+  box-shadow: 0 10px 26px color-mix(in srgb, var(--pb-accent) 46%, transparent), 0 2px 8px rgba(15, 24, 42, 0.2);
+}
+.cart-fab[data-empty="true"] {
+  opacity: 0;
+  transform: scale(0.65) translateY(18px);
+  pointer-events: none;
+}
+.cart-fab.is-bumped { animation: cart-bump 360ms cubic-bezier(0.22, 1.4, 0.36, 1); }
+@keyframes cart-bump {
+  0%   { transform: scale(1); }
+  38%  { transform: scale(1.16) translateY(-3px); }
+  100% { transform: scale(1); }
+}
+.cart-fab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.22);
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+/* ── Stars Action Pane Overlay ── */
+.overlay-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  visibility: hidden;
+}
+.overlay-layer[data-open="true"] {
+  pointer-events: auto;
+  visibility: visible;
+}
+.overlay-scrim {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: var(--textbook-scrim);
+  opacity: 0;
+  transition: opacity 200ms ease;
+}
+.overlay-layer[data-open="true"] .overlay-scrim { opacity: 1; }
+
+.action-sheet {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 92%;
+  border-radius: 30px 30px 0 0;
+  background: var(--textbook-sheet);
+  box-shadow: 0 -8px 28px rgba(15, 24, 42, 0.22);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transform: translateY(100%);
+  transition: transform 260ms cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+.overlay-layer[data-open="true"] .action-sheet { transform: translateY(0); }
+
+.sheet-grabber-zone {
+  padding: 8px 0 2px;
+  display: flex;
+  justify-content: center;
+  cursor: pointer;
+  flex: none;
+}
+.sheet-grabber {
+  width: 38px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--gray-400);
+}
+.sheet-header {
+  flex: none;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 10px;
+}
+.sheet-header-left { display: flex; justify-content: flex-start; }
+.sheet-header-right { display: flex; justify-content: flex-end; }
+.sheet-back-btn {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--gray-900);
+  display: grid;
+  place-items: center;
+}
+.sheet-back-btn:hover { background: rgba(15, 24, 42, 0.06); }
+.sheet-title {
+  font: 600 18px/1.2 var(--heading);
+  color: var(--gray-900);
+  text-align: center;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Words ↔ Cards Icon Switch Toggle (Gray/Off on Words, Accent/On on Cards) ── */
+.mode-switch {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  width: 78px;
+  height: 40px;
+  padding: 3px;
+  border: 0;
+  border-radius: 999px;
+  background: #d3d9e5; /* OFF: neutral gray */
+  transition: background-color 200ms ease;
+}
+.mode-switch[aria-checked="true"] {
+  background: var(--pb-accent); /* ON: phrasebook emphasis color */
+}
+.mode-switch:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+.mode-switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 36px;
+  height: 34px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(15, 24, 42, 0.18);
+  transform: translateX(0);
+  transition: transform 200ms cubic-bezier(0.2, 0.85, 0.28, 1);
+  pointer-events: none;
+}
+.mode-switch[aria-checked="true"] .mode-switch-thumb {
+  transform: translateX(36px);
+}
+.mode-switch-icon {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  transition: color 180ms ease;
+}
+/* OFF (Words active): gray tone on left active icon, muted gray on right inactive icon */
+.mode-switch[aria-checked="false"] .mode-switch-icon--words { color: #475569; }
+.mode-switch[aria-checked="false"] .mode-switch-icon--cards { color: #7c8aa3; }
+/* ON (Cards active): soft white on left inactive icon, phrasebook accent on right active icon */
+.mode-switch[aria-checked="true"] .mode-switch-icon--words  { color: rgba(255, 255, 255, 0.78); }
+.mode-switch[aria-checked="true"] .mode-switch-icon--cards  { color: var(--pb-accent); }
+
+.sheet-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 12px 12px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  scrollbar-width: none;
+}
+.sheet-scroll::-webkit-scrollbar { display: none; }
+.sheet-scroll .book-group-heading {
+  background: var(--textbook-sheet);
+  padding-inline: 4px;
+}
+.starred-context {
+  font: 500 11px/14px var(--condensed);
+  color: var(--gray-500);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sheet-empty {
+  padding: 40px 18px;
+  text-align: center;
+  color: var(--gray-500);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.sheet-empty strong { color: var(--gray-900); font-size: 15px; }
+.undo-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: var(--gray-900);
+  color: #fff;
+  font-size: 12.5px;
+}
+.undo-strip button {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: var(--gray-900);
+  font-weight: 700;
+  font-size: 12px;
+}
+
+/* ── Inline Review Cards Mode ── */
+.review-stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  gap: 12px;
+}
+.review-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--gray-500);
+}
+.sheet-pill-btn {
+  min-height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--gray-300);
+  border-radius: 999px;
+  background: #fff;
+  color: var(--gray-900);
+  font-size: 12px;
+  font-weight: 600;
+}
+.review-card {
+  flex: 1;
+  background: #fff;
+  border-radius: 22px;
+  padding: 20px 18px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  box-shadow: 0 2px 10px rgba(15, 24, 42, 0.06);
+  text-align: center;
+}
+.review-kind {
+  font: 600 11px/1.2 var(--condensed);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--pb-accent);
+}
+.review-prompt {
+  font-size: calc(21px * var(--text-scale));
+  line-height: 1.4;
+  color: var(--gray-900);
+  overflow-wrap: anywhere;
+}
+.review-answer {
+  padding: 14px 12px;
+  border-radius: 14px;
+  background: var(--gray-50);
+  color: var(--gray-500);
+  font-size: calc(16px * var(--text-scale));
+  line-height: 1.4;
+  min-height: 58px;
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--gray-300);
+}
+.review-answer[data-revealed="true"] {
+  background: var(--pb-accent-wash);
+  border-style: solid;
+  border-color: var(--pb-accent-soft);
+  color: var(--gray-900);
+}
+.review-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* ── Notes, Spec Tables & Decision Record ── */
+.notes {
+  margin-top: 44px;
+  padding-top: 26px;
+  border-top: 1px solid var(--border);
+  max-width: 1120px;
+}
+.notes h2 {
+  font: 600 22px/1.2 var(--heading);
+  color: var(--ink);
+  margin: 4px 0 12px;
+}
+.notes p { color: var(--muted); margin-top: 8px; }
+.notes p strong { color: var(--ink); }
+.notes ul, .notes ol { margin: 8px 0 0; padding-left: 20px; color: var(--muted); }
+.notes li { margin: 6px 0; }
+.notes li strong { color: var(--ink); }
+
+.table-wrap { overflow-x: auto; margin-top: 14px; }
+table.spec {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+  font-size: 13.5px;
+}
+table.spec th, table.spec td {
+  text-align: left;
+  vertical-align: top;
+  padding: 11px 13px;
+  border-bottom: 1px solid var(--border);
+}
+table.spec th {
+  background: var(--surface-alt);
+  font: 600 12px/1.3 var(--condensed);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink);
+}
+table.spec tr:last-child td { border-bottom: 0; }
+
+.callout {
+  margin-top: 16px;
+  padding: 13px 16px;
+  border-left: 4px solid var(--brand);
+  border-radius: 0 12px 12px 0;
+  background: #edf5fa;
+  font-size: 13.5px;
+  color: var(--ink);
+}
+.callout p { color: var(--ink); margin-top: 6px; }
+.callout p:first-child { margin-top: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .card-row, .card-stack, .book-group-chevron, .cart-fab,
+  .overlay-scrim, .action-sheet, .mode-switch, .mode-switch-thumb,
+  .mode-switch-icon, .phone-toast {
+    transition: none !important;
+    animation: none !important;
+  }
+  .card-flash { animation: none; box-shadow: inset 0 0 0 3px var(--pb-accent); }
+}
+@media (max-width: 520px) {
+  main { padding: 20px 10px 64px; }
+  .panel { padding: 12px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header class="intro">
+    <div class="eyebrow">HatchPhrase · UI exploration · Iteration 3</div>
+    <h1>Accent Star FAB, square corner tabs, and Words ↔ Cards switch.</h1>
+    <p>
+      <strong>Settled direction:</strong> the bottom-right <strong>Star FAB</strong> uses the phrasebook's own emphasis color (<code>--phrasebook-accent</code>), and starred cards carry a quiet top-right triangular corner tab (<code>gray-100</code> background, <code>caption</code> star foreground) whose starred corner is <strong>always square, never rounded</strong>.
+    </p>
+    <p>
+      <strong>Action Pane refinements:</strong> header titled <strong><code>${count} Stars</code></strong> (<code>1 Star</code> singular) with a <code>‹</code> Back chevron on the left and a tactile <strong>Words ↔ Cards icon toggle switch</strong> on the right—muted gray (OFF) when browsing starred words/phrases, and lit in the phrasebook's emphasis color (ON) when practicing Review cards—plus swipe-left <em>In context</em> and <em>Remove</em> actions.
+    </p>
+    <dl class="boundary-grid">
+      <div>
+        <dt>Surface &amp; task</dt>
+        <dd>Stored phrasebook card rows (square corner star tab), emphasis-colored Star FAB, and the <code>${count} Stars</code> Action Pane (Words list ↔ Review cards).</dd>
+      </div>
+      <div>
+        <dt>Specimen layout</dt>
+        <dd>Three synced, fully interactive phones showing the three key states at once: Phrasebook browsing (1), Stars pane in Words mode / switch OFF (2), and Stars pane in Cards mode / switch ON (3).</dd>
+      </div>
+      <div>
+        <dt>Settled choices</dt>
+        <dd>Corner FAB (Iteration 1), neutral <code>#f9fafb</code> cards with top-right corner star tab, swipe-only <em>In context</em> / <em>Remove</em>, and headerless-footer Action Pane (Iterations 2–3).</dd>
+      </div>
+      <div>
+        <dt>Non-goals</dt>
+        <dd>Does not alter persisted schema, memberships, Review study rules, or language-wide read-only Starred cards. No production imports.</dd>
+      </div>
+    </dl>
+    <nav class="links" aria-label="Study sections">
+      <a href="#specimens">Live specimens</a>
+      <a href="#spec">Visual &amp; interaction spec</a>
+      <a href="#record">Observations &amp; decisions</a>
+      <a href="#handoff">Implementation handoff</a>
+    </nav>
+  </header>
+
+  <section class="panel" aria-label="Shared experiment controls">
+    <div class="controls-grid">
+      <label class="ctl">Phrasebook accent
+        <select id="ctl-color">
+          <option value="forest">Forest (default)</option>
+          <option value="cobalt">Cobalt</option>
+          <option value="terracotta">Terracotta</option>
+          <option value="plum">Plum</option>
+        </select>
+      </label>
+      <label class="ctl">Language &amp; reading
+        <select id="ctl-lang">
+          <option value="zh">Chinese · pinyin</option>
+          <option value="ja">Japanese · furigana</option>
+          <option value="ja-romaji">Japanese · romaji</option>
+          <option value="es">Spanish</option>
+        </select>
+      </label>
+      <label class="ctl">Readings visibility
+        <select id="ctl-readings">
+          <option value="show">Shown</option>
+          <option value="hide">Hidden (no empty rows)</option>
+        </select>
+      </label>
+      <label class="ctl">Content stress
+        <select id="ctl-content">
+          <option value="normal">Everyday · Dinner with friends</option>
+          <option value="stress">Stress · Long text + mismatch mark</option>
+        </select>
+      </label>
+      <label class="ctl">Phone width
+        <select id="ctl-width">
+          <option value="375">375 px (iPhone)</option>
+          <option value="320">320 px (Compact SE)</option>
+          <option value="412">412 px (Large)</option>
+        </select>
+      </label>
+      <label class="ctl">Text scale
+        <select id="ctl-scale">
+          <option value="1">100% (Default)</option>
+          <option value="1.25">125% (Enlarged)</option>
+        </select>
+      </label>
+    </div>
+    <div class="action-bar">
+      <span class="bar-label">Starred set:</span>
+      <button type="button" class="btn" id="btn-stars-0">Clear all (0)</button>
+      <button type="button" class="btn" id="btn-stars-default">Default (5)</button>
+      <button type="button" class="btn" id="btn-stars-heavy">Heavy cart (10)</button>
+      <button type="button" class="btn btn--star" id="btn-star-next">★ Star next card</button>
+      <button type="button" class="btn" id="btn-peek-sheet-swipe">Toggle swipe tray in Phone 2</button>
+      <button type="button" class="btn btn--primary" id="btn-reset">Reset all</button>
+    </div>
+    <div class="help-line">
+      <span><strong>Try it:</strong> switch <em>Phrasebook accent</em> above to see the Star FAB &amp; ON Cards switch re-theme together; unstar the first card in Phone 1 to watch its top-right corner switch cleanly between square and <code>20 px</code> round; click the Words ↔ Cards switch in Phone 2 or 3.</span>
+      <span><strong>Simulated / omitted:</strong> TTS speech and Phrase Breakdown show an in-phone notice; header detent collapse and IndexedDB persistence are omitted.</span>
+    </div>
+  </section>
+
+  <p id="live-status" role="status" aria-live="polite">Loaded 5 Stars across Words, Chunks, Phrases, and Exchanges.</p>
+
+  <section id="specimens" class="studies" aria-label="Iteration 3 live specimens">
+    <article class="study">
+      <header class="study-head">
+        <div class="study-head-top">
+          <h2>1 · Browsing &amp; Star FAB</h2>
+          <span class="tag tag--browse">Content layer</span>
+        </div>
+        <p>Phrasebook-accent Star FAB (<code>★ N</code>) bottom right. Starred cards show a square top-right corner tab (<code>gray-100</code> fill, <code>caption</code> star); unstarred top corners stay rounded.</p>
+      </header>
+      <div class="phone" id="phone-browse" data-pb-color="forest" aria-label="Specimen 1: Phrasebook browsing with accent Star FAB and square corner tabs"></div>
+      <div class="study-foot"><strong>Check:</strong> Compare the square top-right corner on the starred first phrase against the rounded top-right corner on unstarred <em>At the table</em> below (or unstar the first phrase!).</div>
+    </article>
+
+    <article class="study">
+      <header class="study-head">
+        <div class="study-head-top">
+          <h2>2 · Stars Pane · Words (OFF)</h2>
+          <span class="tag tag--words">Switch OFF · Gray</span>
+        </div>
+        <p>Header shows <code>‹</code> Back, <strong><code>5 Stars</code></strong>, and the Words ↔ Cards toggle in its neutral gray <strong>OFF (Words)</strong> position. Swipe any card left for <em>In context</em> or <em>Remove</em>.</p>
+      </header>
+      <div class="phone" id="phone-words" data-pb-color="forest" aria-label="Specimen 2: Stars Action Pane in Words list mode with toggle off"></div>
+      <div class="study-foot"><strong>Try it:</strong> Drag a card left (or click <em>Toggle swipe tray in Phone 2</em>) to test <strong>In context</strong> &amp; <strong>Remove</strong>, or flip the top-right switch to Cards.</div>
+    </article>
+
+    <article class="study">
+      <header class="study-head">
+        <div class="study-head-top">
+          <h2>3 · Stars Pane · Cards (ON)</h2>
+          <span class="tag tag--cards">Switch ON · Accent</span>
+        </div>
+        <p>Same <strong><code>5 Stars</code></strong> Action Pane with the top-right switch flipped <strong>ON (Cards)</strong> in the phrasebook emphasis color, revealing the Review flashcard deck in place.</p>
+      </header>
+      <div class="phone" id="phone-cards" data-pb-color="forest" aria-label="Specimen 3: Stars Action Pane in Review Cards mode with toggle on"></div>
+      <div class="study-foot"><strong>Try it:</strong> Flip the top-right switch back to Words (gray/off), tap the card to reveal answers, flip direction, or tap <code>‹</code> to return to the phrasebook.</div>
+    </article>
+  </section>
+
+  <section class="notes" id="spec">
+    <div class="eyebrow">Iteration 3 specification</div>
+    <h2>Finalized visual tokens &amp; behaviors</h2>
+    <div class="table-wrap">
+      <table class="spec">
+        <thead>
+          <tr>
+            <th>Surface</th>
+            <th>Specification</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th>Star FAB</th>
+            <td>Bottom-right floating pill (<code>56 px</code> tall, <code>right: 16px; bottom: calc(18px + env(safe-area-inset-bottom))</code>), filled with the phrasebook emphasis color <code>var(--phrasebook-accent)</code>, white star + translucent count pill. Springs in at <code>0 → 1</code>, bumps on each star, hides at <code>0</code> stars, while an overlay is open, or during reorder mode.</td>
+          </tr>
+          <tr>
+            <th>Starred card corner tab</th>
+            <td>Top-right <code>34×34 px</code> right triangle (<code>clip-path: polygon(0 0, 100% 0, 100% 100%)</code>) inside <code>.card-row</code> with <code>gray-100</code> (<code>#f1f4f9</code>) background and <code>--fg-caption</code> (<code>#64718b</code>) star foreground (<code>11×11 px</code> at <code>top: 4px; right: 4px</code>, <code>pointer-events: none</code>). Card rows stay neutral <code>gray-50</code> (<code>#f9fafb</code>).</td>
+          </tr>
+          <tr>
+            <th>Square starred corner rule</th>
+            <td>A starred top-right corner is <strong>always square (<code>0 px</code>), never rounded</strong>. When the first card in a <code>20 px</code>-rounded <code>.card-stack</code> is starred, the stack drops only <code>border-top-right-radius: 0</code> (preserving the other three rounded corners) so every starred corner tab has identical crisp right-angle geometry.</td>
+          </tr>
+          <tr>
+            <th>Action Pane header</th>
+            <td>3-column grid: <code>44×44 px</code> <code>‹</code> Back chevron on left (closes pane), centered title <strong><code>${count} Stars</code></strong> (<code>1 Star</code> when <code>count === 1</code>, <code>0 Stars</code> when empty), and the <strong>Words ↔ Cards switch</strong> on the right. No bottom footer button.</td>
+          </tr>
+          <tr>
+            <th>Words ↔ Cards switch</th>
+            <td><code>role="switch"</code> (<code>78×40 px</code> pill track, sliding <code>36×34 px</code> white thumb). Left icon = stacked word-list lines; right icon = overlapping review flashcards. <strong>OFF (Words, <code>aria-checked="false"</code>):</strong> neutral gray track (<code>#d3d9e5</code>) with thumb on left. <strong>ON (Cards, <code>aria-checked="true"</code>):</strong> phrasebook emphasis color track (<code>var(--phrasebook-accent)</code>) with thumb on right and emphasis-colored Cards icon. Disabled when 0 individual reviewable cards are starred.</td>
+          </tr>
+          <tr>
+            <th>Swipe-left sheet actions</th>
+            <td>No inline links below starred cards. Dragging a card left inside the Stars Action Pane (including drags starting over the trailing speaker button) or keyboard Tabbing reveals the <code>148 px</code> two-action tray: <strong>In context</strong> (closes sheet, switches tab, expands group, scrolls &amp; flashes card) and <strong>Remove</strong> (unstars card, shows inline <strong>Undo</strong> strip).</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout">
+      <strong>Subtlety to inspect closely on real screens:</strong>
+      <p>
+        <code>gray-100</code> (<code>#f1f4f9</code>) over <code>gray-50</code> (<code>#f9fafb</code>) is a very quiet tonal step (lightness 96% vs. 98%). The <code>caption</code> (<code>#64718b</code>) star provides the primary contrast anchor, while the <code>gray-100</code> corner fold adds a whisper-soft paper-tab boundary. Inspect it on a bright laptop and phone display—if the triangle edge ever vanishes on a bright screen, stepping the triangle fill one notch to <code>gray-200</code> (<code>#e2e7f0</code>) or adding a hairline diagonal crease is an easy tweak without introducing color.
+      </p>
+    </div>
+  </section>
+
+  <section class="notes" id="record">
+    <div class="eyebrow">Decision record</div>
+    <h2>Observations, decisions &amp; open checks</h2>
+    <div class="table-wrap">
+      <table class="spec">
+        <tbody>
+          <tr>
+            <th style="width: 150px;">Iteration</th>
+            <td>Iteration 3 (2026-12-13) — Accent Star FAB, square <code>gray-100</code>/<code>caption</code> corner star tab, <code>${count} Stars</code> header, and Words ↔ Cards icon toggle switch (status tracked in <a href="../../docs/explorations/index.md">explorations ledger</a>).</td>
+          </tr>
+          <tr>
+            <th>Question</th>
+            <td>Does the complete integrated package—phrasebook-accent Star FAB, square <code>gray-100</code>/<code>caption</code> corner star tab, <code>${count} Stars</code> Action Pane header, Words ↔ Cards icon switch, and swipe-left <em>In context</em>/<em>Remove</em> tray—read clearly across accents, languages, and narrow screens?</td>
+          </tr>
+          <tr>
+            <th>Observation</th>
+            <td id="observation-cell">
+              Verified Iteration 3 on 2026-12-13 in desktop headless Chromium (Playwright, 1360×1120 viewport) across Forest and Terracotta accents, 320/375 px widths, and 100%/125% text scale (<code>0</code> console/page errors; <code>0 px</code> overflow in main and sheet scrollers).<br>
+              <strong>Concrete findings:</strong>
+              <ul>
+                <li><strong>Theme cohesion:</strong> Star FAB background and the ON state of the Words ↔ Cards switch both matched the active phrasebook accent token exactly (<code>oklch(0.445 0.1081 156)</code> Forest; <code>oklch(0.445 0.1214 48)</code> Terracotta).</li>
+                <li><strong>Square starred corner &amp; <code>gray-100</code>/<code>caption</code> tab:</strong> Computed <code>border-top-right-radius</code> was <code>0px</code> on stacks starting with a starred card, returned to <code>20px</code> once unstarred, and stayed <code>20px</code> on unstarred stacks. The <code>rgb(241, 244, 249)</code> (<code>gray-100</code>) triangle with <code>rgb(100, 113, 139)</code> (<code>caption</code>) star read cleanly and quietly; as noted above, the triangle edge itself is very subtle against <code>#f9fafb</code>, with the caption star providing the main visual landmark.</li>
+                <li><strong>Header &amp; Words ↔ Cards switch:</strong> Title rendered <code>5 Stars</code>, <code>10 Stars</code>, <code>1 Star</code>, and <code>0 Stars</code> cleanly; the <code>78×40 px</code> switch showed clear visual separation between OFF (<code>rgb(211, 217, 229)</code> gray, Words icon left) and ON (phrasebook accent, Cards icon right) and toggled smoothly at both 375 px and 320 px.</li>
+              </ul>
+            </td>
+          </tr>
+          <tr>
+            <th>Decisions</th>
+            <td>
+              <ul>
+                <li><strong>Iteration 1:</strong> Accepted <strong>Corner Cart FAB</strong>; rejected <em>5th Category Tab</em> (poor reach, leaves active tab, off-screen at 320 px), <em>Docked Cart Bar</em> (heavy bottom footprint), and <em>Right-Edge Bookmark Ribbon</em> (non-standard drawer geometry).</li>
+                <li><strong>Iteration 2:</strong> Dropped light-blue starred row background; moved Review to top right and removed bottom footer; replaced below-card links with swipe-left <em>In context</em> + <em>Remove</em> tray.</li>
+                <li><strong>Iteration 3:</strong> Selected <strong>top-right corner star tab</strong> over rejected <em>B1 Inline <code>★</code></em>; locked corner star styling to square top-right corner (never rounded), <code>gray-100</code> background, <code>caption</code> foreground; tinted Star FAB with <code>--phrasebook-accent</code>; titled Action Pane <code>${count} Stars</code>; styled Review control as a gray-OFF (Words) ↔ accent-ON (Cards) icon switch.</li>
+              </ul>
+            </td>
+          </tr>
+          <tr>
+            <th>Open checks</th>
+            <td>
+              <ul>
+                <li><strong><code>gray-100</code> triangle legibility on physical screens:</strong> Confirm in daylight on a phone display whether the <code>#f1f4f9</code> corner fill over <code>#f9fafb</code> reads distinctly enough or wants <code>gray-200</code> (<code>#e2e7f0</code>).</li>
+                <li><strong>Singular count wording:</strong> Confirm whether 1 starred item should read <code>1 Star</code> (currently rendered) or strictly <code>1 Stars</code>.</li>
+                <li><strong>Phrase tap inside Stars Action Pane:</strong> Confirm quick-speak on tap vs. dismissing to Phrase Breakdown.</li>
+                <li><strong>Physical-device verification (unverified):</strong> iPhone Safari thumb reach, <code>env(safe-area-inset-bottom)</code>, horizontal swipe vs. vertical scroll arbitration, VoiceOver switch announcements, and native SwiftUI Dynamic Type.</li>
+              </ul>
+            </td>
+          </tr>
+          <tr>
+            <th>Handoff</th>
+            <td>
+              Existing contracts: <a href="../../docs/design.md#phrasebook-view">interaction design</a>, <a href="../../docs/journeys.md#journey-2--browsing-and-prioritizing-a-phrasebook">user journeys</a>, <a href="../../docs/card-schema.md">card schema</a>, <a href="../../docs/library-lifecycle.md">library lifecycle</a>, <a href="../../docs/ios/architecture.md#pane-protocol-mapping">iOS Pane Protocol</a>.<br>
+              Web integration points: <a href="../../web/app/src/panes/content-pane-render.ts">content-pane-render.ts</a>, <a href="../../web/app/src/js/phrasebook-tabs.ts">phrasebook-tabs.ts</a>, <a href="../../web/app/src/panes/action-pane.ts">action-pane.ts</a>, <a href="../../web/app/src/styles/components.css">components.css</a>, <a href="../../web/app/src/styles/textbook-content.css">textbook-content.css</a>.
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="notes" id="handoff">
+    <div class="eyebrow">Implementation handoff notes</div>
+    <h2>What transfers cleanly when adopted</h2>
+    <ul>
+      <li><strong>Zero schema or storage changes:</strong> Reuses existing memberships, exchange <code>starredAt</code>, conversation <code>conversationStarredAt</code>, and <code>getDeckTabs()</code> starred sections.</li>
+      <li><strong>Square starred top-right corner:</strong> On web, <code>.card-stack:has(> .card-row-wrapper:first-child[data-starred="true"]) { border-top-right-radius: 0; }</code> (plus exchange turn variant); on SwiftUI, use <code>UnevenRoundedRectangle(topLeadingRadius: 20, bottomLeadingRadius: 20, bottomTrailingRadius: 20, topTrailingRadius: firstRowIsStarred ? 0 : 20)</code>.</li>
+      <li><strong>Action Pane &amp; Words ↔ Cards switch:</strong> Host <code>kind: "starred"</code> in <code>ActionPane</code> (and <code>PaneRouter.Action.starred</code> on iOS) with internal <code>reviewMode: boolean</code> controlled by the top-right <code>role="switch"</code> toggle.</li>
+      <li><strong>Reorder mode &amp; safe areas:</strong> Hide the Star FAB during <code>[data-edit-mode]</code> or while an overlay is open; keep <code>94 px</code> bottom list clearance while ≥1 item is starred.</li>
+    </ul>
+  </section>
+</main>
+
+<script>
+(() => {
+'use strict';
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const ICONS = {
+  menu: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>',
+  settings: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.08a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.08a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.08a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg>',
+  starFill: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.8 2.9 5.9 6.5.95-4.7 4.58 1.1 6.47L12 17.65l-5.8 3.05 1.1-6.47-4.7-4.58 6.5-.95Z"/></svg>',
+  starTiny: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m12 2.5 3 6.1 6.7 1-4.85 4.72 1.15 6.68L12 17.85 6 21l1.15-6.68L2.3 9.6l6.7-1Z"/></svg>',
+  starOutline: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.06 6.2L12 17.3 6.44 20.2 7.5 14 3 9.6l6.2-.9Z"/></svg>',
+  sound: '<svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.8 5.8a9 9 0 0 1 0 12.4"/></svg>',
+  chevronDown: '<svg class="book-group-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
+  back: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>',
+  /* Words (list of text rows) vs Cards (stacked flashcards) icons for the header switch */
+  wordsIcon: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h12"/><path d="M4 18h14"/></svg>',
+  cardsIcon: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="14" height="14" rx="2.8"/><path d="M8 3.5h9.5A2.5 2.5 0 0 1 20 6v9.5"/></svg>',
+  context: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>',
+  remove: '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>',
+};
+
+const CARDS = {
+  'w-meat': {
+    id: 'w-meat', type: 'word', tab: 'words', section: 'fam-table', context: 'Words · Table & dishes',
+    meaning: 'meat', def: 'Animal flesh used as food.',
+    es: 'la carne', zh: '肉|ròu', ja: '肉|にく', romaji: 'niku',
+  },
+  'w-chopsticks': {
+    id: 'w-chopsticks', type: 'word', tab: 'words', section: 'fam-table', context: 'Words · Table & dishes',
+    meaning: 'chopsticks', def: 'Pair of sticks used for eating.',
+    es: 'los palillos', zh: '筷|kuài 子|zi', ja: '箸|はし', romaji: 'hashi',
+  },
+  'w-allergy': {
+    id: 'w-allergy', type: 'word', tab: 'words', section: 'fam-table', context: 'Words · Table & dishes',
+    meaning: 'allergy', def: 'Immune reaction to a food or substance.',
+    es: 'la alergia', zh: '过|guò 敏|mǐn', ja: 'アレルギー', romaji: 'arerugī',
+  },
+  'w-delicious': {
+    id: 'w-delicious', type: 'word', tab: 'words', section: 'fam-table', context: 'Words · Table & dishes',
+    meaning: 'delicious', def: 'Very pleasant to taste.',
+    es: 'delicioso', zh: '好|hǎo 吃|chī', ja: 'おいしい', romaji: 'oishii',
+  },
+  'c-little': {
+    id: 'c-little', type: 'chunk', tab: 'words', section: 'fam-chunks', context: 'Words · Saved chunks',
+    meaning: 'just a little',
+    es: 'Gracias, solo un poco.',
+    zh: '谢|xiè 谢|xie ， 一|yì 点|diǎn 就|jiù 好|hǎo 。',
+    ja: 'ありがとうございます。 少|すこ しだけ。',
+    romaji: 'Arigatō gozaimasu. Sukoshi dake.',
+    highlights: { es: 'un poco', zh: '一点', ja: '少し' },
+  },
+  'p-invite': {
+    id: 'p-invite', type: 'phrase', tab: 'phrases', section: 'ph-arrive', context: 'Phrases · Arriving & ordering',
+    meaning: 'Thank you for inviting me!',
+    es: '¡Gracias por invitarme!',
+    zh: '谢|xiè 谢|xie 你|nǐ 们|men 邀|yāo 请|qǐng 我|wǒ ！',
+    ja: '招|まね いてくれてありがとうございます！',
+    romaji: 'Maneite kurete arigatō gozaimasu!',
+  },
+  'p-meat': {
+    id: 'p-meat', type: 'phrase', tab: 'phrases', section: 'ph-arrive', context: 'Phrases · Arriving & ordering',
+    meaning: 'Does this dish contain meat?',
+    es: '¿Este plato lleva carne?',
+    zh: '这|zhè 道|dào 菜|cài 有|yǒu 肉|ròu 吗|ma ？',
+    ja: 'この 料理|りょうり に 肉|にく が 入|はい っていますか。',
+    romaji: 'Kono ryōri ni niku ga haitte imasu ka.',
+    stress: {
+      meaning: 'I have a severe peanut allergy — could you check whether the sauce or broth contains any peanuts?',
+      es: 'Tengo una alergia grave a los cacahuetes. ¿Podría comprobar si la salsa o el caldo llevan cacahuetes?',
+      zh: '我|wǒ 对|duì 花|huā 生|shēng 严|yán 重|zhòng 过|guò 敏|mǐn ， 可|kě 以|yǐ 帮|bāng 我|wǒ 确|què 认|rèn 酱|jiàng 汁|zhī 里|lǐ 有|yǒu 没|méi 有|yǒu 花|huā 生|shēng 吗|ma ？',
+      ja: '重いピーナッツアレルギーがあります。ソースや出汁にピーナッツが入っているか 確認|かくにん していただけますか。',
+      romaji: 'Omoi pīnattsu arerugī ga arimasu. Sōsu ya dashi ni pīnattsu ga haitte iru ka kakunin shite itadakemasu ka.',
+    },
+  },
+  'p-recommend': {
+    id: 'p-recommend', type: 'phrase', tab: 'phrases', section: 'ph-arrive', context: 'Phrases · Arriving & ordering',
+    meaning: 'What do you recommend here?',
+    es: '¿Qué me recomiendas aquí?',
+    zh: '这|zhè 里|li 有|yǒu 什|shén 么|me 推|tuī 荐|jiàn ？',
+    ja: 'おすすめは 何|なに ですか。',
+    romaji: 'Osusume wa nan desu ka.',
+    stressMismatchZh: '这|zhè 里|li 很高|hěn 推|tuī 荐|jiàn 什|shén 么|me ？',
+  },
+  'p-water': {
+    id: 'p-water', type: 'phrase', tab: 'phrases', section: 'ph-arrive', context: 'Phrases · Arriving & ordering',
+    meaning: 'Could I have some water, please?',
+    es: '¿Me traes un poco de agua, por favor?',
+    zh: '请|qǐng 给|gěi 我|wǒ 一|yì 杯|bēi 水|shuǐ 。',
+    ja: 'お 水|みず をいただけますか。',
+    romaji: 'Omizu o itadakemasu ka.',
+  },
+  'p-tasty': {
+    id: 'p-tasty', type: 'phrase', tab: 'phrases', section: 'ph-table', context: 'Phrases · At the table',
+    meaning: 'This is really delicious!',
+    es: '¡Esto está buenísimo!',
+    zh: '这|zhè 个|ge 真|zhēn 好|hǎo 吃|chī ！',
+    ja: 'これ、本当においしいです！',
+    romaji: 'Kore, hontō ni oishii desu!',
+  },
+  'p-help': {
+    id: 'p-help', type: 'phrase', tab: 'phrases', section: 'ph-table', context: 'Phrases · At the table',
+    meaning: 'Can I help clear the table?',
+    es: '¿Puedo ayudar a recoger la mesa?',
+    zh: '我|wǒ 可|kě 以|yǐ 帮|bāng 忙|máng 收|shōu 拾|shi 吗|ma ？',
+    ja: '片付|かたづ けを手伝いましょうか。',
+    romaji: 'Katazuke o tetsudaimashō ka.',
+  },
+  'p-full': {
+    id: 'p-full', type: 'phrase', tab: 'phrases', section: 'ph-table', context: 'Phrases · At the table',
+    meaning: 'I am completely full, thank you.',
+    es: 'Estoy lleno, muchas gracias.',
+    zh: '我|wǒ 吃|chī 饱|bǎo 了|le ， 谢|xiè 谢|xie 。',
+    ja: 'お 腹|なか いっぱいです、ありがとうございます。',
+    romaji: 'Onaka ippai desu, arigatō gozaimasu.',
+  },
+  'x-yes': {
+    id: 'x-yes', type: 'phrase', tab: 'exchanges', section: 'ex-diet', context: 'Exchanges · Checking ingredients',
+    meaning: 'Yes, a little.', es: 'Sí, un poco.', zh: '有|yǒu 一|yì 点|diǎn 。', ja: 'はい、 少|すこ し。', romaji: 'Hai, sukoshi.',
+  },
+  'x-no': {
+    id: 'x-no', type: 'phrase', tab: 'exchanges', section: 'ex-diet', context: 'Exchanges · Checking ingredients',
+    meaning: 'No.', es: 'No.', zh: '没|méi 有|yǒu 。', ja: 'いいえ。', romaji: 'Iie.',
+  },
+  'x-more': {
+    id: 'x-more', type: 'phrase', tab: 'exchanges', section: 'ex-more', context: 'Exchanges · Another serving',
+    meaning: 'Have some more!', es: '¡Toma un poco más!', zh: '再|zài 吃|chī 一|yì 点|diǎn ！', ja: 'もっとどうぞ！', romaji: 'Motto dōzo!',
+  },
+  'x-thanks': {
+    id: 'x-thanks', type: 'phrase', tab: 'exchanges', section: 'ex-more', context: 'Exchanges · Another serving',
+    meaning: 'Thank you, just a little.', es: 'Gracias, solo un poco.', zh: '谢|xiè 谢|xie ， 一|yì 点|diǎn 就|jiù 好|hǎo 。', ja: 'ありがとうございます、 少|すこ しだけ。', romaji: 'Arigatō gozaimasu, sukoshi dake.',
+  },
+  'cv-welcome': {
+    id: 'cv-welcome', type: 'phrase', tab: 'conversation', section: 'conv-arrive', context: 'Conversation · Arriving home',
+    meaning: 'Welcome! Come on in.', es: '¡Bienvenido! Pasa.', zh: '欢|huān 迎|yíng ！ 请|qǐng 进|jìn 。', ja: 'ようこそ！どうぞ。', romaji: 'Yōkoso! Dōzo.',
+  },
+  'cv-brought': {
+    id: 'cv-brought', type: 'phrase', tab: 'conversation', section: 'conv-arrive', context: 'Conversation · Arriving home',
+    meaning: 'I brought a little dessert.', es: 'Traje un pequeño postre.', zh: '我|wǒ 带|dài 了|le 一|yì 点|diǎn 甜|tián 点|diǎn 。', ja: '少|すこ しですがデザートを 持|も ってきました。', romaji: 'Sukoshi desu ga dezāto o motte kimashita.',
+  },
+};
+
+const SECTIONS = {
+  words: [
+    { key: 'fam-table', title: 'Table & dishes', kind: 'list', unit: ['word', 'words'], items: ['w-meat', 'w-chopsticks', 'w-allergy', 'w-delicious'] },
+    { key: 'fam-chunks', title: 'Saved chunks', kind: 'list', unit: ['chunk', 'chunks'], items: ['c-little'] },
+  ],
+  phrases: [
+    { key: 'ph-arrive', title: 'Arriving & ordering', kind: 'list', unit: ['phrase', 'phrases'], items: ['p-invite', 'p-meat', 'p-recommend', 'p-water'] },
+    { key: 'ph-table', title: 'At the table', kind: 'list', unit: ['phrase', 'phrases'], items: ['p-tasty', 'p-help', 'p-full'] },
+  ],
+  exchanges: [
+    {
+      key: 'ex-diet', title: 'Checking ingredients', kind: 'exchange', unit: ['turn', 'turns'],
+      turns: [
+        { speaker: 'you', options: ['p-meat'] },
+        { speaker: 'partner', options: ['x-yes', 'x-no'] },
+      ],
+    },
+    {
+      key: 'ex-more', title: 'Another serving', kind: 'exchange', unit: ['turn', 'turns'],
+      turns: [
+        { speaker: 'partner', options: ['x-more'] },
+        { speaker: 'you', options: ['x-thanks'] },
+      ],
+    },
+  ],
+  conversation: [
+    {
+      key: 'conv-arrive', title: 'Arriving at their home', kind: 'conversation', unit: ['line', 'lines'],
+      lines: [
+        { speaker: 'partner', id: 'cv-welcome' },
+        { speaker: 'you', id: 'p-invite' },
+        { speaker: 'you', id: 'cv-brought' },
+        { speaker: 'partner', id: 'x-more' },
+      ],
+    },
+  ],
+};
+
+const DEFAULT_STARS = {
+  cards: ['w-meat', 'c-little', 'p-invite', 'p-meat'],
+  groups: ['ex-diet'],
+};
+const HEAVY_STARS = {
+  cards: ['w-meat', 'w-chopsticks', 'w-allergy', 'c-little', 'p-invite', 'p-meat', 'p-recommend', 'p-tasty'],
+  groups: ['ex-diet', 'conv-arrive'],
+};
+const STAR_SEQUENCE = ['p-recommend', 'p-water', 'w-chopsticks', 'p-tasty', 'w-allergy', 'p-help', 'p-full', 'w-meat', 'p-invite', 'p-meat', 'c-little'];
+
+const shared = {
+  lang: 'zh',
+  readings: 'show',
+  content: 'normal',
+  color: 'forest',
+  width: '375',
+  scale: '1',
+  starredCards: new Set(DEFAULT_STARS.cards),
+  starredGroups: new Set(DEFAULT_STARS.groups),
+  lastRemoved: null,
+};
+
+const SPECIMENS = [
+  { id: 'phone-browse', defaultOpen: false, defaultMode: 'list' },
+  { id: 'phone-words',  defaultOpen: true,  defaultMode: 'list' },
+  { id: 'phone-cards',  defaultOpen: true,  defaultMode: 'review' },
+];
+
+const phoneState = {};
+function freshPhoneState(spec) {
+  return {
+    activeTab: 'phrases',
+    open: spec.defaultOpen,
+    mode: spec.defaultMode, // 'list' (Words / OFF) | 'review' (Cards / ON)
+    reviewIdx: 0,
+    reviewRevealed: false,
+    reviewDir: 'en-to-target',
+    swipedKey: null,
+    flashCardId: null,
+    groupStates: {
+      'fam-table': 'peek',
+      'fam-chunks': 'collapsed',
+      'ph-arrive': 'expanded',
+      'ph-table': 'peek',
+      'ex-diet': 'expanded',
+      'ex-more': 'collapsed',
+      'conv-arrive': 'expanded',
+    },
+    toastTimer: null,
+    toastMsg: '',
+  };
+}
+for (const s of SPECIMENS) phoneState[s.id] = freshPhoneState(s);
+
+function totalStarCount() {
+  return shared.starredCards.size + shared.starredGroups.size;
+}
+function starsHeading(count) {
+  return count === 1 ? '1 Star' : `${count} Stars`;
+}
+
+function getCardData(id) {
+  const base = CARDS[id];
+  if (!base) return null;
+  if (shared.content === 'stress' && base.stress) return { ...base, ...base.stress };
+  return base;
+}
+
+function highlightText(text, hl) {
+  if (!hl) return esc(text);
+  const idx = text.indexOf(hl);
+  if (idx < 0) return esc(text);
+  return `${esc(text.slice(0, idx))}<mark>${esc(hl)}</mark>${esc(text.slice(idx + hl.length))}`;
+}
+
+function renderTargetHTML(card) {
+  const lang = shared.lang;
+  const hideReadings = shared.readings === 'hide';
+  if (lang === 'es') return highlightText(card.es, card.highlights?.es);
+  if (lang === 'ja-romaji' && card.type !== 'chunk') return esc(card.romaji);
+  const raw = (lang === 'zh' && shared.content === 'stress' && card.stressMismatchZh)
+    ? card.stressMismatchZh
+    : card[lang === 'zh' ? 'zh' : 'ja'];
+  const tokens = raw.split(' ').map((tok) => {
+    const [base, reading] = tok.split('|');
+    const isMismatch = lang === 'zh' && reading && base.length > 1 && !reading.includes(' ');
+    return { base, reading: reading || null, isMismatch };
+  });
+  const plain = tokens.map((t) => t.base).join('');
+  const hl = card.highlights?.[lang === 'zh' ? 'zh' : 'ja'];
+  const start = hl ? plain.indexOf(hl) : -1;
+  const end = start >= 0 ? start + hl.length : -1;
+  let offset = 0;
+  return tokens.map(({ base, reading, isMismatch }) => {
+    const left = offset;
+    offset += base.length;
+    const cuts = [left, Math.max(left, Math.min(offset, start)), Math.max(left, Math.min(offset, end)), offset].sort((a, b) => a - b);
+    return cuts.slice(1).map((right, idx) => {
+      const from = cuts[idx];
+      if (right === from) return '';
+      const frag = esc(base.slice(from - left, right - left));
+      const whole = from === left && right === offset;
+      const body = (reading && whole && !hideReadings)
+        ? `<ruby${isMismatch ? ' data-mismatch="true"' : ''}>${frag}<rt>${esc(reading)}</rt></ruby>`
+        : frag;
+      return (start >= 0 && from >= start && right <= end) ? `<mark>${body}</mark>` : body;
+    }).join('');
+  }).join('');
+}
+
+function hasMismatchWarning(card) {
+  return shared.lang === 'zh' && shared.readings === 'show' && shared.content === 'stress' && Boolean(card.stressMismatchZh);
+}
+
+function renderCardRow(cardId, opts = {}) {
+  const c = getCardData(cardId);
+  const starred = shared.starredCards.has(cardId);
+  const inSheet = Boolean(opts.inStarred);
+  const key = opts.rowKey || `${inSheet ? 'st' : 'main'}:${cardId}`;
+  const isSwiped = phoneState[opts.phoneId]?.swipedKey === key;
+  const isFlashing = !inSheet && phoneState[opts.phoneId]?.flashCardId === cardId;
+  const langAttr = shared.lang === 'ja-romaji' && c.type !== 'chunk' ? 'ja-Latn' : shared.lang === 'es' ? 'es' : shared.lang === 'zh' ? 'zh' : 'ja';
+  const showReadingLine = shared.lang === 'ja-romaji' && c.type === 'chunk' && shared.readings === 'show';
+
+  const trayHTML = inSheet
+    ? `
+      <div class="card-row-tray">
+        <button type="button" class="tray-action-btn tray-action-btn--context" data-action="in-context" data-card-id="${esc(cardId)}" aria-label="View in context: ${esc(c.meaning)}">
+          ${ICONS.context}
+          <span>In context</span>
+        </button>
+        <button type="button" class="tray-action-btn tray-action-btn--remove" data-action="toggle-card-star" data-card-id="${esc(cardId)}" aria-label="Remove from stars: ${esc(c.meaning)}">
+          ${ICONS.remove}
+          <span>Remove</span>
+        </button>
+      </div>`
+    : `
+      <div class="card-row-tray">
+        <button type="button" class="card-star-btn" data-action="toggle-card-star" data-card-id="${esc(cardId)}" aria-pressed="${starred}" aria-label="${starred ? 'Unstar' : 'Star'}: ${esc(c.meaning)}">
+          ${starred ? ICONS.starFill : ICONS.starOutline}
+        </button>
+      </div>`;
+
+  return `
+    ${opts.isAlternative ? '<span class="sr-only">or</span>' : ''}
+    <div class="card-row-wrapper${inSheet ? ' sheet-card-wrapper' : ''}${isSwiped ? ' is-swiped' : ''}" data-row-key="${esc(key)}" data-card-id="${esc(cardId)}" data-starred="${starred}" data-tray-width="${inSheet ? 148 : 64}"${opts.speaker ? ` data-speaker="${opts.speaker}"` : ''}>
+      ${trayHTML}
+      <div class="card-row${isFlashing ? ' card-flash' : ''}" data-swipe-row="${esc(key)}">
+        ${!inSheet ? `<span class="card-corner-tab" aria-hidden="true">${ICONS.starTiny}</span>` : ''}
+        <button type="button" class="card-term" data-action="${inSheet ? 'speak-card' : (c.type === 'phrase' ? 'open-breakdown' : 'speak-card')}" data-card-id="${esc(cardId)}">
+          ${inSheet && opts.showContextEyebrow ? `<span class="starred-context">${esc(c.context)}</span>` : ''}
+          <span class="card-term-target" lang="${langAttr}">${renderTargetHTML(c)}</span>
+          ${hasMismatchWarning(c) ? '<span class="card-term-warning">Pronunciation may be incomplete</span>' : ''}
+          ${showReadingLine ? `<span class="card-term-reading">${esc(c.romaji)}</span>` : ''}
+          <span class="card-term-english">${esc(c.meaning)}</span>
+          ${c.def ? `<span class="card-term-def">${esc(c.def)}</span>` : ''}
+        </button>
+        <button type="button" class="card-speak-btn" data-action="speak-card" data-card-id="${esc(cardId)}" aria-label="Speak ${esc(c.meaning)}">
+          ${ICONS.sound}
+        </button>
+      </div>
+    </div>`;
+}
+
+function renderGroupSection(section, tab, phoneId, forceExpanded = false, inStarred = false) {
+  const st = phoneState[phoneId];
+  const state = forceExpanded ? 'expanded' : (st.groupStates[section.key] || 'expanded');
+  const isGroupStarred = shared.starredGroups.has(section.key);
+  const showGroupControls = section.kind === 'exchange' || section.kind === 'conversation';
+
+  let bodyHTML = '';
+  let hasMore = false;
+  let moreText = '';
+
+  if (section.kind === 'list') {
+    const visible = (state === 'peek' && section.items.length > 2) ? section.items.slice(0, 2) : section.items;
+    const rem = section.items.length - visible.length;
+    hasMore = rem > 0;
+    moreText = hasMore ? `+ ${rem} more ${rem === 1 ? section.unit[0] : section.unit[1]}` : '';
+    bodyHTML = `<div class="card-stack">${visible.map((id) => renderCardRow(id, { phoneId, rowKey: `${inStarred ? 'st' : tab}:${section.key}:${id}`, inStarred })).join('')}</div>`;
+  } else if (section.kind === 'exchange') {
+    bodyHTML = `<div class="card-stack">${section.turns.map((turn, ti) => `
+      <div class="card-turn" data-speaker="${turn.speaker}">
+        ${turn.options.map((id, oi) => renderCardRow(id, {
+          phoneId,
+          rowKey: `${inStarred ? 'st' : tab}:${section.key}:t${ti}:${id}`,
+          speaker: turn.speaker,
+          isAlternative: oi > 0,
+          inStarred,
+        })).join('')}
+      </div>`).join('')}</div>`;
+  } else if (section.kind === 'conversation') {
+    const visible = (state === 'peek' && section.lines.length > 2) ? section.lines.slice(0, 2) : section.lines;
+    const rem = section.lines.length - visible.length;
+    hasMore = rem > 0;
+    moreText = hasMore ? `+ ${rem} more ${rem === 1 ? 'line' : 'lines'}` : '';
+    bodyHTML = `<div class="card-stack">${visible.map((line, li) => renderCardRow(line.id, {
+      phoneId,
+      rowKey: `${inStarred ? 'st' : tab}:${section.key}:l${li}:${line.id}`,
+      speaker: line.speaker,
+      inStarred,
+    })).join('')}</div>`;
+  }
+
+  return `
+    <section class="book-group" data-section-key="${esc(section.key)}" data-state="${state}" data-has-more="${hasMore}">
+      <div class="book-group-heading">
+        <button type="button" class="book-group-label" data-action="toggle-group" data-section-key="${esc(section.key)}" aria-expanded="${state !== 'collapsed'}">
+          <span>${esc(section.title)}</span>
+          ${ICONS.chevronDown}
+        </button>
+        ${showGroupControls ? `
+          <div class="book-group-actions">
+            <button type="button" class="group-icon-btn" data-action="toggle-group-star" data-section-key="${esc(section.key)}" aria-pressed="${isGroupStarred}" aria-label="${isGroupStarred ? 'Unstar' : 'Star'} ${esc(section.title)}">
+              ${isGroupStarred ? ICONS.starFill : ICONS.starOutline}
+            </button>
+            <button type="button" class="group-icon-btn" data-action="speak-group" data-section-key="${esc(section.key)}" aria-label="Play ${esc(section.title)}">
+              ${ICONS.sound}
+            </button>
+          </div>` : ''}
+      </div>
+      <div class="book-group-body">
+        ${bodyHTML}
+        ${hasMore ? `<button type="button" class="book-group-more" data-action="expand-group" data-section-key="${esc(section.key)}">${esc(moreText)}</button>` : ''}
+      </div>
+    </section>`;
+}
+
+function getReviewableCards() {
+  const ordered = [];
+  for (const id of Object.keys(CARDS)) {
+    if (shared.starredCards.has(id)) ordered.push(getCardData(id));
+  }
+  return ordered;
+}
+
+function renderStarredListBody(phoneId) {
+  const reviewable = getReviewableCards();
+  const starredWords = reviewable.filter((c) => c.type === 'word' || c.type === 'chunk');
+  const starredPhrases = reviewable.filter((c) => c.type === 'phrase');
+  const starredExchanges = SECTIONS.exchanges.filter((s) => shared.starredGroups.has(s.key));
+  const starredConvs = SECTIONS.conversation.filter((s) => shared.starredGroups.has(s.key));
+  const isEmpty = totalStarCount() === 0;
+
+  const undoHTML = shared.lastRemoved
+    ? `<div class="undo-strip"><span>Removed “${esc(shared.lastRemoved.label)}”</span><button type="button" data-action="undo-remove">Undo</button></div>`
+    : '';
+
+  if (isEmpty) {
+    return `
+      ${undoHTML}
+      <div class="sheet-empty">
+        <strong>No stars left</strong>
+        <span>Swipe left on any card while browsing—or star an exchange—to keep it close at hand.</span>
+      </div>`;
+  }
+
+  const renderCardStack = (list, heading) => {
+    if (!list.length) return '';
+    return `
+      <section class="book-group" data-state="expanded">
+        <div class="book-group-heading">
+          <div class="book-group-label" style="cursor:default"><span>${heading} (${list.length})</span></div>
+        </div>
+        <div class="card-stack">
+          ${list.map((c) => renderCardRow(c.id, {
+            phoneId,
+            rowKey: `st-item:${c.id}`,
+            inStarred: true,
+            showContextEyebrow: true,
+          })).join('')}
+        </div>
+      </section>`;
+  };
+
+  return `
+    ${undoHTML}
+    ${renderCardStack(starredWords, 'Words & Chunks')}
+    ${renderCardStack(starredPhrases, 'Phrases')}
+    ${starredExchanges.map((sec) => renderGroupSection(sec, 'starred', phoneId, true, true)).join('')}
+    ${starredConvs.map((sec) => renderGroupSection(sec, 'starred', phoneId, true, true)).join('')}`;
+}
+
+function renderReviewView(phoneId) {
+  const st = phoneState[phoneId];
+  const deck = getReviewableCards();
+  if (!deck.length) {
+    return `<div class="sheet-empty"><strong>No individual starred cards to review</strong><span>Star a Word, Chunk, or Phrase to practice it as flashcards.</span></div>`;
+  }
+  const idx = Math.min(st.reviewIdx, deck.length - 1);
+  st.reviewIdx = idx;
+  const c = deck[idx];
+  const isEnPrompt = st.reviewDir === 'en-to-target';
+  const promptHTML = isEnPrompt ? esc(c.meaning) : renderTargetHTML(c);
+  const answerHTML = isEnPrompt ? renderTargetHTML(c) : esc(c.meaning);
+
+  return `
+    <div class="review-stage">
+      <div class="review-topbar">
+        <span>Card ${idx + 1} of ${deck.length}</span>
+        <button type="button" class="sheet-pill-btn" data-action="review-flip-dir">
+          ${isEnPrompt ? 'EN → Target' : 'Target → EN'}
+        </button>
+      </div>
+      <div class="review-card">
+        <div class="review-kind">${esc(c.type)} · ${esc(c.context.split('·')[1]?.trim() || '')}</div>
+        <div class="review-prompt">${promptHTML}</div>
+        <button type="button" class="review-answer" data-action="review-reveal" data-revealed="${st.reviewRevealed}">
+          ${st.reviewRevealed ? answerHTML : 'Tap to reveal answer'}
+        </button>
+        <div style="display:flex;justify-content:center">
+          <button type="button" class="sheet-pill-btn" data-action="speak-card" data-card-id="${esc(c.id)}">🔊 Speak target</button>
+        </div>
+      </div>
+      <div class="review-controls">
+        <button type="button" class="btn" data-action="review-prev"${idx === 0 ? ' disabled' : ''}>← Prev</button>
+        <button type="button" class="btn" data-action="review-next"${idx === deck.length - 1 ? ' disabled' : ''}>Next →</button>
+      </div>
+    </div>`;
+}
+
+function renderPhone(spec) {
+  const phone = $(spec.id);
+  const st = phoneState[spec.id];
+  const count = totalStarCount();
+  const hasStars = count > 0;
+  const reviewableCount = getReviewableCards().length;
+  if (st.mode === 'review' && reviewableCount === 0) st.mode = 'list';
+  const inReview = st.mode === 'review';
+  const titleText = starsHeading(count);
+
+  const bookTitle = shared.content === 'stress'
+    ? 'Dinner with friends & dietary allergies at a crowded izakaya'
+    : 'Dinner with friends';
+
+  const prevMainScroll = phone.querySelector('.book-pages')?.scrollTop || 0;
+  const prevSheetScroll = phone.querySelector('.sheet-scroll')?.scrollTop || 0;
+
+  phone.dataset.pbColor = shared.color;
+  phone.dataset.hasStars = String(hasStars);
+
+  const tabs = [
+    { key: 'words', label: 'Words' },
+    { key: 'phrases', label: 'Phrases' },
+    { key: 'exchanges', label: 'Exchanges' },
+    { key: 'conversation', label: 'Conversation' },
+  ];
+
+  const pageHTML = (SECTIONS[st.activeTab] || []).map((sec) => renderGroupSection(sec, st.activeTab, spec.id)).join('');
+
+  phone.innerHTML = `
+    <div class="pb-chrome">
+      <div class="pb-minibar">
+        <button type="button" class="pb-icon-btn" disabled aria-label="Library (omitted in study)">${ICONS.menu}</button>
+        <div class="pb-minibar-title"><span class="pb-lang-dot"></span>${esc(bookTitle)}</div>
+        <button type="button" class="pb-icon-btn" disabled aria-label="Settings (omitted in study)">${ICONS.settings}</button>
+      </div>
+      <div class="book-tabs" role="tablist" aria-label="Phrasebook categories">
+        ${tabs.map((t) => `
+          <button type="button" role="tab" class="book-tab" data-action="set-tab" data-tab="${t.key}"
+            aria-selected="${st.activeTab === t.key}" tabindex="${st.activeTab === t.key ? '0' : '-1'}">
+            ${esc(t.label)}
+          </button>`).join('')}
+      </div>
+    </div>
+    <div class="book-pages" role="tabpanel" aria-label="${esc(st.activeTab)}">
+      <div class="book-page">${pageHTML}</div>
+    </div>
+    <button type="button" class="cart-fab" data-action="open-starred" data-empty="${!hasStars}"
+      ${!hasStars || st.open ? 'tabindex="-1" aria-hidden="true"' : ''}
+      aria-label="Open ${esc(titleText)}">
+      ${ICONS.starFill}
+      <span class="cart-fab-count">${count}</span>
+    </button>
+    <div class="overlay-layer" data-open="${st.open}" role="dialog" aria-modal="true" aria-label="${esc(titleText)}">
+      <button type="button" class="overlay-scrim" data-action="close-overlay" aria-label="Close ${esc(titleText)}" tabindex="${st.open ? '0' : '-1'}"></button>
+      <div class="action-sheet">
+        <div class="sheet-grabber-zone" data-action="close-overlay" title="Close ${esc(titleText)}"><span class="sheet-grabber"></span></div>
+        <div class="sheet-header">
+          <div class="sheet-header-left">
+            <button type="button" class="sheet-back-btn" data-action="close-overlay" aria-label="Back to phrasebook">${ICONS.back}</button>
+          </div>
+          <h3 class="sheet-title">${esc(titleText)}</h3>
+          <div class="sheet-header-right">
+            <button type="button" class="mode-switch" role="switch" data-action="toggle-review"
+              aria-checked="${inReview}" aria-label="${inReview ? 'Review cards on — switch to words list' : 'Words list — switch to review cards'}"
+              title="${inReview ? 'Cards (Review ON) — tap for Words' : 'Words (OFF) — tap for Review Cards'}"${reviewableCount === 0 ? ' disabled' : ''}>
+              <span class="mode-switch-thumb" aria-hidden="true"></span>
+              <span class="mode-switch-icon mode-switch-icon--words" aria-hidden="true">${ICONS.wordsIcon}</span>
+              <span class="mode-switch-icon mode-switch-icon--cards" aria-hidden="true">${ICONS.cardsIcon}</span>
+            </button>
+          </div>
+        </div>
+        ${inReview ? renderReviewView(spec.id) : `<div class="sheet-scroll">${renderStarredListBody(spec.id)}</div>`}
+      </div>
+    </div>
+    <div class="phone-toast${st.toastMsg ? ' is-visible' : ''}" aria-live="polite">${esc(st.toastMsg)}</div>
+  `;
+
+  const mainScroller = phone.querySelector('.book-pages');
+  if (mainScroller) mainScroller.scrollTop = prevMainScroll;
+  const sheetScroller = phone.querySelector('.sheet-scroll');
+  if (sheetScroller) sheetScroller.scrollTop = prevSheetScroll;
+}
+
+function renderAll() {
+  document.documentElement.style.setProperty('--phone-w', `${shared.width}px`);
+  document.documentElement.style.setProperty('--text-scale', shared.scale);
+  for (const s of SPECIMENS) renderPhone(s);
+}
+
+function pulseFabs() {
+  for (const s of SPECIMENS) {
+    const el = $(s.id).querySelector('.cart-fab');
+    if (!el) continue;
+    el.classList.remove('is-bumped');
+    void el.offsetWidth;
+    el.classList.add('is-bumped');
+  }
+}
+
+function announce(msg) { $('live-status').textContent = msg; }
+
+function showPhoneToast(phoneId, msg) {
+  const st = phoneState[phoneId];
+  st.toastMsg = msg;
+  const toast = $(phoneId).querySelector('.phone-toast');
+  if (toast) { toast.textContent = msg; toast.classList.add('is-visible'); }
+  clearTimeout(st.toastTimer);
+  st.toastTimer = setTimeout(() => {
+    st.toastMsg = '';
+    const el = $(phoneId).querySelector('.phone-toast');
+    if (el) el.classList.remove('is-visible');
+  }, 1900);
+}
+
+function toggleCardStar(cardId, sourcePhoneId) {
+  const c = getCardData(cardId);
+  if (!c) return;
+  let added = false;
+  if (shared.starredCards.has(cardId)) {
+    shared.starredCards.delete(cardId);
+    shared.lastRemoved = { kind: 'card', id: cardId, label: c.meaning };
+    announce(`Removed “${c.meaning}”. ${starsHeading(totalStarCount())}.`);
+  } else {
+    shared.starredCards.add(cardId);
+    shared.lastRemoved = null;
+    added = true;
+    announce(`Starred “${c.meaning}”. ${starsHeading(totalStarCount())}.`);
+  }
+  if (sourcePhoneId) phoneState[sourcePhoneId].swipedKey = null;
+  renderAll();
+  if (added) pulseFabs();
+}
+
+function toggleGroupStar(sectionKey) {
+  const sec = [...SECTIONS.exchanges, ...SECTIONS.conversation].find((s) => s.key === sectionKey);
+  if (!sec) return;
+  let added = false;
+  if (shared.starredGroups.has(sectionKey)) {
+    shared.starredGroups.delete(sectionKey);
+    shared.lastRemoved = { kind: 'group', id: sectionKey, label: sec.title };
+    announce(`Unstarred ${sec.title}. ${starsHeading(totalStarCount())}.`);
+  } else {
+    shared.starredGroups.add(sectionKey);
+    shared.lastRemoved = null;
+    added = true;
+    announce(`Starred ${sec.title}. ${starsHeading(totalStarCount())}.`);
+  }
+  renderAll();
+  if (added) pulseFabs();
+}
+
+function jumpInContext(phoneId, cardId) {
+  const c = CARDS[cardId];
+  if (!c) return;
+  const st = phoneState[phoneId];
+  st.open = false;
+  st.mode = 'list';
+  st.activeTab = c.tab;
+  st.groupStates[c.section] = 'expanded';
+  st.flashCardId = cardId;
+  st.swipedKey = null;
+  renderPhone(SPECIMENS.find((s) => s.id === phoneId));
+  requestAnimationFrame(() => {
+    const targetRow = $(phoneId).querySelector(`.book-pages .card-row-wrapper[data-card-id="${CSS.escape(cardId)}"]`);
+    if (targetRow) targetRow.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  });
+  setTimeout(() => { st.flashCardId = null; }, 1500);
+  announce(`Jumped to “${c.meaning}” in ${c.tab}.`);
+}
+
+/* ── Swipe & Click Handlers ── */
+for (const spec of SPECIMENS) {
+  const phone = $(spec.id);
+  let drag = null;
+
+  phone.addEventListener('pointerdown', (e) => {
+    const row = e.target.closest('[data-swipe-row]');
+    if (!row) return;
+    const wrapper = row.closest('.card-row-wrapper');
+    const trayW = Number(wrapper?.dataset.trayWidth || 64);
+    drag = {
+      row,
+      wrapper,
+      key: row.dataset.swipeRow,
+      trayW,
+      startX: e.clientX,
+      startY: e.clientY,
+      moved: false,
+      locked: false,
+      wasSwiped: wrapper?.classList.contains('is-swiped'),
+    };
+  });
+
+  phone.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.locked) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      if (Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
+      drag.locked = true;
+      drag.row.dataset.dragging = 'true';
+    }
+    drag.moved = true;
+    const base = drag.wasSwiped ? -drag.trayW : 0;
+    const offset = Math.max(-(drag.trayW + 12), Math.min(0, base + dx));
+    drag.row.style.transform = `translateX(${offset}px)`;
+  });
+
+  const endDrag = (e) => {
+    if (!drag) return;
+    const d = drag;
+    drag = null;
+    if (!d.moved) return;
+    d.row.removeAttribute('data-dragging');
+    d.row.style.transform = '';
+    const dx = (e.clientX ?? d.startX) - d.startX;
+    const threshold = d.trayW > 100 ? 36 : 22;
+    const openTray = d.wasSwiped ? dx < threshold : dx < -threshold;
+    if (openTray && phoneState[spec.id].swipedKey && phoneState[spec.id].swipedKey !== d.key) {
+      phone.querySelector('.card-row-wrapper.is-swiped')?.classList.remove('is-swiped');
+    }
+    phoneState[spec.id].swipedKey = openTray ? d.key : null;
+    d.wrapper.classList.toggle('is-swiped', openTray);
+    phone.dataset.suppressClick = '1';
+    setTimeout(() => delete phone.dataset.suppressClick, 60);
+  };
+  phone.addEventListener('pointerup', endDrag);
+  phone.addEventListener('pointercancel', endDrag);
+
+  phone.addEventListener('click', (e) => {
+    if (phone.dataset.suppressClick) return;
+    const btn = e.target.closest('[data-action]');
+    const st = phoneState[spec.id];
+
+    if (st.swipedKey && !e.target.closest('.card-row-tray')) {
+      const openWrapper = phone.querySelector(`.card-row-wrapper[data-row-key="${CSS.escape(st.swipedKey)}"]`);
+      st.swipedKey = null;
+      if (openWrapper) openWrapper.classList.remove('is-swiped');
+      if (e.target.closest('.card-row')) return;
+    }
+
+    if (!btn) return;
+    const action = btn.dataset.action;
+
+    if (action === 'set-tab') {
+      st.activeTab = btn.dataset.tab;
+      st.swipedKey = null;
+      renderPhone(spec);
+      const scroller = phone.querySelector('.book-pages');
+      if (scroller) scroller.scrollTop = 0;
+    } else if (action === 'toggle-group') {
+      const key = btn.dataset.sectionKey;
+      st.groupStates[key] = (st.groupStates[key] || 'expanded') === 'expanded' ? 'collapsed' : 'expanded';
+      renderPhone(spec);
+    } else if (action === 'expand-group') {
+      st.groupStates[btn.dataset.sectionKey] = 'expanded';
+      renderPhone(spec);
+    } else if (action === 'toggle-card-star') {
+      toggleCardStar(btn.dataset.cardId, spec.id);
+    } else if (action === 'toggle-group-star') {
+      toggleGroupStar(btn.dataset.sectionKey);
+    } else if (action === 'speak-card') {
+      const c = getCardData(btn.dataset.cardId);
+      showPhoneToast(spec.id, `🔊 Audio (simulated): “${c.meaning}”`);
+    } else if (action === 'speak-group') {
+      showPhoneToast(spec.id, '🔊 Sequential group audio (simulated)');
+    } else if (action === 'open-breakdown') {
+      const c = getCardData(btn.dataset.cardId);
+      showPhoneToast(spec.id, `Breakdown (simulated) for “${c.meaning}” · Drag left to star`);
+    } else if (action === 'open-starred') {
+      if (totalStarCount() === 0) return;
+      st.open = true;
+      st.mode = 'list';
+      st.swipedKey = null;
+      shared.lastRemoved = null;
+      renderPhone(spec);
+      phone.querySelector('.sheet-back-btn')?.focus();
+    } else if (action === 'close-overlay') {
+      st.open = false;
+      st.mode = 'list';
+      st.swipedKey = null;
+      shared.lastRemoved = null;
+      renderPhone(spec);
+    } else if (action === 'toggle-review') {
+      if (getReviewableCards().length === 0) return;
+      st.mode = st.mode === 'review' ? 'list' : 'review';
+      st.reviewIdx = 0;
+      st.reviewRevealed = false;
+      st.swipedKey = null;
+      renderPhone(spec);
+      announce(st.mode === 'review' ? 'Switched to Review Cards (ON).' : 'Switched to Words list (OFF).');
+    } else if (action === 'review-reveal') {
+      st.reviewRevealed = !st.reviewRevealed;
+      renderPhone(spec);
+    } else if (action === 'review-flip-dir') {
+      st.reviewDir = st.reviewDir === 'en-to-target' ? 'target-to-en' : 'en-to-target';
+      st.reviewRevealed = false;
+      renderPhone(spec);
+    } else if (action === 'review-prev') {
+      if (st.reviewIdx > 0) { st.reviewIdx -= 1; st.reviewRevealed = false; renderPhone(spec); }
+    } else if (action === 'review-next') {
+      if (st.reviewIdx < getReviewableCards().length - 1) { st.reviewIdx += 1; st.reviewRevealed = false; renderPhone(spec); }
+    } else if (action === 'in-context') {
+      jumpInContext(spec.id, btn.dataset.cardId);
+    } else if (action === 'undo-remove') {
+      if (!shared.lastRemoved) return;
+      const item = shared.lastRemoved;
+      shared.lastRemoved = null;
+      if (item.kind === 'card') shared.starredCards.add(item.id);
+      else shared.starredGroups.add(item.id);
+      announce(`Restored “${item.label}”. ${starsHeading(totalStarCount())}.`);
+      renderAll();
+    }
+  });
+
+  phone.addEventListener('keydown', (e) => {
+    const st = phoneState[spec.id];
+    if (e.key === 'Escape' && st.open) {
+      e.preventDefault();
+      st.open = false;
+      st.mode = 'list';
+      st.swipedKey = null;
+      renderPhone(spec);
+      return;
+    }
+    const tab = e.target.closest('.book-tab');
+    if (tab && (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Home' || e.key === 'End')) {
+      e.preventDefault();
+      const allTabs = [...phone.querySelectorAll('.book-tab')];
+      let idx = allTabs.indexOf(tab);
+      if (e.key === 'ArrowRight') idx = Math.min(allTabs.length - 1, idx + 1);
+      else if (e.key === 'ArrowLeft') idx = Math.max(0, idx - 1);
+      else if (e.key === 'Home') idx = 0;
+      else if (e.key === 'End') idx = allTabs.length - 1;
+      const next = allTabs[idx];
+      if (next) {
+        st.activeTab = next.dataset.tab;
+        renderPhone(spec);
+        phone.querySelector(`.book-tab[data-tab="${next.dataset.tab}"]`)?.focus();
+      }
+    }
+  });
+}
+
+/* ── Shared Workbench Controls ── */
+$('ctl-color').addEventListener('change', (e) => { shared.color = e.target.value; renderAll(); announce(`Switched phrasebook accent to ${e.target.selectedOptions[0].text}.`); });
+$('ctl-lang').addEventListener('change', (e) => { shared.lang = e.target.value; renderAll(); announce(`Switched language to ${e.target.selectedOptions[0].text}.`); });
+$('ctl-readings').addEventListener('change', (e) => { shared.readings = e.target.value; renderAll(); announce(`Readings ${shared.readings === 'show' ? 'shown' : 'hidden'}.`); });
+$('ctl-content').addEventListener('change', (e) => { shared.content = e.target.value; renderAll(); announce(`Content set to ${e.target.selectedOptions[0].text}.`); });
+$('ctl-width').addEventListener('change', (e) => { shared.width = e.target.value; renderAll(); announce(`Phone width set to ${shared.width} px.`); });
+$('ctl-scale').addEventListener('change', (e) => { shared.scale = e.target.value; renderAll(); announce(`Text scale set to ${Math.round(Number(shared.scale) * 100)}%.`); });
+
+$('btn-stars-0').addEventListener('click', () => {
+  shared.starredCards = new Set();
+  shared.starredGroups = new Set();
+  shared.lastRemoved = null;
+  renderAll();
+  announce('Cleared all stars (0 Stars).');
+});
+
+$('btn-stars-default').addEventListener('click', () => {
+  shared.starredCards = new Set(DEFAULT_STARS.cards);
+  shared.starredGroups = new Set(DEFAULT_STARS.groups);
+  shared.lastRemoved = null;
+  renderAll();
+  pulseFabs();
+  announce('Loaded default 5 Stars.');
+});
+
+$('btn-stars-heavy').addEventListener('click', () => {
+  shared.starredCards = new Set(HEAVY_STARS.cards);
+  shared.starredGroups = new Set(HEAVY_STARS.groups);
+  shared.lastRemoved = null;
+  renderAll();
+  pulseFabs();
+  announce('Loaded heavy cart (10 Stars).');
+});
+
+$('btn-star-next').addEventListener('click', () => {
+  const nextId = STAR_SEQUENCE.find((id) => !shared.starredCards.has(id));
+  if (!nextId) { announce('All sample cards are already starred.'); return; }
+  toggleCardStar(nextId, null);
+});
+
+$('btn-peek-sheet-swipe').addEventListener('click', () => {
+  const st = phoneState['phone-words'];
+  if (!st.open) st.open = true;
+  st.mode = 'list';
+  const firstCard = getReviewableCards()[0];
+  if (!firstCard) { announce('Star at least one card to preview the swipe tray.'); return; }
+  const key = `st-item:${firstCard.id}`;
+  st.swipedKey = st.swipedKey === key ? null : key;
+  renderPhone(SPECIMENS[1]);
+  announce(st.swipedKey ? 'Revealed In context + Remove swipe tray on first card in Phone 2.' : 'Closed swipe tray.');
+});
+
+$('btn-reset').addEventListener('click', () => {
+  shared.lang = 'zh';
+  shared.readings = 'show';
+  shared.content = 'normal';
+  shared.color = 'forest';
+  shared.width = '375';
+  shared.scale = '1';
+  shared.starredCards = new Set(DEFAULT_STARS.cards);
+  shared.starredGroups = new Set(DEFAULT_STARS.groups);
+  shared.lastRemoved = null;
+  $('ctl-lang').value = 'zh';
+  $('ctl-readings').value = 'show';
+  $('ctl-content').value = 'normal';
+  $('ctl-color').value = 'forest';
+  $('ctl-width').value = '375';
+  $('ctl-scale').value = '1';
+  for (const s of SPECIMENS) phoneState[s.id] = freshPhoneState(s);
+  renderAll();
+  announce('Reset all specimens and controls to Iteration 3 defaults.');
+});
+
+renderAll();
+})();
+</script>
+</body>
+</html>

@@ -1,13 +1,13 @@
 import type { Group, LibraryEntry } from "./library-types";
 
 /**
- * Phrasebook view model. The page is organized by category tabs; each tab
+ * Phrasebook view model. The page is organized by four category tabs; each tab
  * lists every topic's content for that category as sections. Unplaced
- * collections join the Words and Phrases tabs, and Starred is a tab of its own
- * while anything is starred.
+ * collections join the Words and Phrases tabs, while starred items are gathered
+ * into the Stars action pane via `getStarredCollection`.
  */
 export type CategoryKey = "words" | "phrases" | "exchanges" | "conversation";
-export type TabKey = CategoryKey | "starred";
+export type TabKey = CategoryKey;
 
 export const CATEGORIES: readonly { key: CategoryKey; title: string; empty: string }[] = [
   { key: "words", title: "Words", empty: "No words in this phrasebook." },
@@ -137,30 +137,73 @@ export function starredEntries(entries: readonly LibraryEntry[]): LibraryEntry[]
   });
 }
 
-/** Number of starred items (individual cards + starred exchanges + starred conversations) in a Starred tab. */
-export function starredTabCount(tab: DeckTab | undefined): number {
-  if (!tab) return 0;
-  return tab.sections.reduce(
-    (sum, section) => sum + (section.kind === "exchange" || section.kind === "conversation" ? 1 : section.entries.length),
-    0,
-  );
+export interface StarredCollection {
+  sections: TabSection[];
+  count: number;
+  reviewableCards: LibraryEntry[];
 }
 
-/** Whether a Starred tab has individual starred cards eligible for flashcard Review. */
-export function hasReviewableStarred(tab: DeckTab | undefined): boolean {
-  if (!tab) return false;
-  return tab.sections.some((section) => section.kind === "list" && section.entries.length > 0);
+/** Human-readable heading for the Stars action pane and FAB accessible label. */
+export function starsLabel(count: number): string {
+  return `${count} ${count === 1 ? "Star" : "Stars"}`;
 }
 
 /**
- * The four category tabs (always, possibly empty), then Starred while anything
- * is starred. `keepStarred` keeps an open Starred tab after its last star goes,
- * so the page does not vanish under the reader. Empty sections are omitted.
+ * Starred items for one stored phrasebook: unique starred card memberships
+ * (Words, then Phrases/Chunks), followed by starred exchanges and starred
+ * conversations. Reused by both the phrasebook Star FAB and the Stars action pane.
+ */
+export function getStarredCollection(
+  entries: readonly LibraryEntry[] = [],
+  groups: readonly Group[] = [],
+): StarredCollection {
+  const topics = getTopics(entries, groups);
+  const reviewableCards = starredEntries(entries);
+  const starredExchanges: TabSection[] = topics.flatMap((topic) =>
+    topic.likelyExchanges
+      .filter((exchange) => exchange.starredAt != null && exchange.turns.length > 0)
+      .map((exchange): TabSection => ({
+        kind: "exchange",
+        key: `starred:exchange:${exchange.id}`,
+        title: exchange.title,
+        groupId: topic.groupId,
+        exchangeId: exchange.id,
+        deckId: topic.deckId,
+        starredAt: exchange.starredAt,
+        turns: exchange.turns,
+      })));
+  const starredConversations: TabSection[] = topics
+    .filter((topic) => topic.conversationStarredAt != null && topic.exampleConversation.length > 0)
+    .map((topic): TabSection => ({
+      kind: "conversation",
+      key: `starred:conversation:${topic.groupId}`,
+      title: topic.title,
+      groupId: topic.groupId,
+      deckId: topic.deckId,
+      starredAt: topic.conversationStarredAt,
+      entries: topic.exampleConversation,
+    }));
+  const sections: TabSection[] = [
+    ...[
+      { kind: "list" as const, key: "starred:words", title: "Words", entries: reviewableCards.filter((entry) => entry.card.type === "word") },
+      { kind: "list" as const, key: "starred:phrases", title: "Phrases", entries: reviewableCards.filter((entry) => entry.card.type !== "word") },
+    ].filter((section) => section.entries.length > 0),
+    ...starredExchanges,
+    ...starredConversations,
+  ];
+  const count = sections.reduce(
+    (sum, section) => sum + (section.kind === "exchange" || section.kind === "conversation" ? 1 : section.entries.length),
+    0,
+  );
+  return { sections, count, reviewableCards };
+}
+
+/**
+ * The four category tabs (always present, possibly empty). Empty sections are omitted.
  */
 export function getDeckTabs(
   entries: readonly LibraryEntry[] = [],
   groups: readonly Group[] = [],
-  { keepStarred = false }: { keepStarred?: boolean } = {},
 ): DeckTab[] {
   const topics = getTopics(entries, groups);
   const unplaced = {
@@ -203,50 +246,10 @@ export function getDeckTabs(
       region: `exampleConversation:${topic.groupId}`,
     })),
   };
-  const tabs: DeckTab[] = CATEGORIES.map(({ key, title, empty }) => ({
+  return CATEGORIES.map(({ key, title, empty }) => ({
     key, title, empty,
     sections: sections[key].filter((section) => section.kind === "exchange" ? section.turns.length : section.entries.length),
   }));
-  const starred = starredEntries(entries);
-  const starredExchanges: TabSection[] = topics.flatMap((topic) =>
-    topic.likelyExchanges
-      .filter((exchange) => exchange.starredAt != null && exchange.turns.length > 0)
-      .map((exchange): TabSection => ({
-        kind: "exchange",
-        key: `starred:exchange:${exchange.id}`,
-        title: exchange.title,
-        groupId: topic.groupId,
-        exchangeId: exchange.id,
-        deckId: topic.deckId,
-        starredAt: exchange.starredAt,
-        turns: exchange.turns,
-      })));
-  const starredConversations: TabSection[] = topics
-    .filter((topic) => topic.conversationStarredAt != null && topic.exampleConversation.length > 0)
-    .map((topic): TabSection => ({
-      kind: "conversation",
-      key: `starred:conversation:${topic.groupId}`,
-      title: topic.title,
-      groupId: topic.groupId,
-      deckId: topic.deckId,
-      starredAt: topic.conversationStarredAt,
-      entries: topic.exampleConversation,
-    }));
-  const starredSections: TabSection[] = [
-    ...[
-      { kind: "list" as const, key: "starred:words", title: "Words", entries: starred.filter((entry) => entry.card.type === "word") },
-      { kind: "list" as const, key: "starred:phrases", title: "Phrases", entries: starred.filter((entry) => entry.card.type !== "word") },
-    ].filter((section) => section.entries.length > 0),
-    ...starredExchanges,
-    ...starredConversations,
-  ];
-  if (starredSections.length || keepStarred) {
-    tabs.push({
-      key: "starred", title: "Starred", empty: "No starred cards.",
-      sections: starredSections,
-    });
-  }
-  return tabs;
 }
 
 /**
@@ -344,9 +347,10 @@ export function getLanguageStarredTabs(
   }));
 }
 
-/** The requested tab while this phrasebook has it; Starred falls back to Words once its last star goes. */
-export function resolveTab(tabs: readonly DeckTab[], requested: TabKey): TabKey {
-  return tabs.some((tab) => tab.key === requested) ? requested : "words";
+/** The requested category tab when present; falls back to Words. */
+export function resolveTab(tabs: readonly DeckTab[], requested: TabKey | string): TabKey {
+  const match = tabs.find((tab) => tab.key === requested);
+  return match ? match.key : "words";
 }
 
 /** The category tab that shows an entry in context. */

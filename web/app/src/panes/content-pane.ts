@@ -17,9 +17,10 @@ import {
   entryTab,
   getDeckTabs,
   getLanguageStarredTabs,
+  getStarredCollection,
   getTopics,
   resolveTab,
-  starredTabCount,
+  starsLabel,
   type DeckTab,
   type TabKey,
   type TabSection,
@@ -92,6 +93,7 @@ export interface ContentSlice {
   tab: TabKey;
   starPatch: ContentStarPatch | null;
   groupStarPatch: ContentGroupStarPatch | null;
+  revealRequest: { entryKey: string; nonce: number } | null;
   reload: number;
   browse: ContentBrowse | null;
 }
@@ -112,6 +114,7 @@ const initialState: ContentSlice = {
   tab: "words",
   starPatch: null,
   groupStarPatch: null,
+  revealRequest: null,
   reload: 0,
   browse: null,
 };
@@ -128,8 +131,7 @@ const transitions = {
         groups: [],
         starPatch: null,
         groupStarPatch: null,
-        // Preserve a restored Starred tab on initial boot (when slice.deckId is still null).
-        tab: slice.deckId !== null && slice.tab === "starred" ? "words" : slice.tab,
+        revealRequest: null,
       }
       : {}),
   }),
@@ -218,7 +220,12 @@ const transitions = {
 
   "content/set-tab": (slice, { tab }) => tab === slice.tab ? slice : { ...slice, tab },
 
-  "content/enter-edit": (slice) => isStoredDeck(slice.deck) && slice.tab !== "starred"
+  "content/reveal-entry": (slice, { entryKey }) => ({
+    ...slice,
+    revealRequest: { entryKey, nonce: (slice.revealRequest?.nonce ?? 0) + 1 },
+  }),
+
+  "content/enter-edit": (slice) => isStoredDeck(slice.deck)
     ? {
         ...slice,
         editMode: true,
@@ -290,7 +297,7 @@ export function nextGroupState(state: string | undefined): GroupState {
 /** Syncs a section group's transient collapse state and its heading button's ARIA state. */
 export function setGroupState(group: HTMLElement, state: GroupState): void {
   group.dataset.groupState = state;
-  const label = group.querySelector<HTMLElement>('[data-action="content/toggle-section"]');
+  const label = group.querySelector<HTMLElement>(".book-group-label");
   if (!label) return;
   label.setAttribute("aria-expanded", String(state !== "collapsed"));
   const title = label.querySelector('[data-region="section-title"]')?.textContent ?? "";
@@ -355,7 +362,7 @@ const contentPane = {
       activePage?.querySelectorAll<HTMLElement>(".book-group[data-section-key]").forEach((group, index) => {
         const key = group.dataset.sectionKey;
         const state = group.dataset.groupState;
-        const def = defaultGroupState(index);
+        const def = defaultGroupState(index, activeTab);
         if (key && (state === "expanded" || state === "collapsed") && state !== def) {
           groupStates[key] = state;
         }
@@ -396,7 +403,7 @@ const contentPane = {
 
     const tabsFor = (slice: ContentSlice): DeckTab[] => isSystemDeck(slice.deck)
       ? getLanguageStarredTabs(visibleEntries(slice), slice.groups)
-      : getDeckTabs(visibleEntries(slice), slice.groups, { keepStarred: slice.tab === "starred" });
+      : getDeckTabs(visibleEntries(slice), slice.groups);
 
     const region = (name: string): HTMLElement | null => meatEl.querySelector<HTMLElement>(`[data-region="${name}"]`);
 
@@ -410,6 +417,11 @@ const contentPane = {
     const patchStar = (patch: ContentStarPatch, entries: readonly LibraryEntry[]): void => {
       if (!entries.some((candidate) => candidate.cardId === patch.cardId)) return;
       const starred = patch.starredAt !== null;
+      meatEl.querySelectorAll<HTMLElement>(".card-row-wrapper[data-card-id]")
+        .forEach((wrapper) => {
+          if (wrapper.dataset.cardId !== patch.cardId) return;
+          wrapper.dataset.starred = String(starred);
+        });
       meatEl.querySelectorAll<HTMLButtonElement>(".card-star[data-card-id]")
         .forEach((button) => {
           if (button.dataset.cardId !== patch.cardId) return;
@@ -424,6 +436,32 @@ const contentPane = {
           );
           button.innerHTML = icon(starred ? "star-fill" : "star");
         });
+    };
+
+    const syncStarsFab = (slice: ContentSlice, bump = false): void => {
+      const reader = region("textbook-reader");
+      const fab = region("stars-fab") as HTMLButtonElement | null;
+      const countEl = region("stars-fab-count");
+      const status = region("starred-status");
+      if (!reader) return;
+      const count = isStoredDeck(slice.deck) ? getStarredCollection(slice.cards, slice.groups).count : 0;
+      const prevCount = Number(countEl?.textContent ?? "0");
+      setAttrSafe(reader, "hasStars", String(count > 0));
+      if (fab) {
+        const empty = count === 0;
+        fab.dataset.empty = String(empty);
+        fab.setAttribute("aria-label", `Open ${starsLabel(count)}`);
+        fab.tabIndex = empty ? -1 : 0;
+        if (empty) fab.setAttribute("aria-hidden", "true");
+        else fab.removeAttribute("aria-hidden");
+        if (countEl) countEl.textContent = String(count);
+        if (bump && count > prevCount) {
+          fab.classList.remove("phrasebook-stars-fab--bump");
+          void fab.offsetWidth;
+          fab.classList.add("phrasebook-stars-fab--bump");
+        }
+      }
+      if (status) status.textContent = `${starsLabel(count)} in this phrasebook.`;
     };
 
     const patchGroupStar = (patch: ContentGroupStarPatch, groups: readonly Group[]): void => {
@@ -506,7 +544,7 @@ const contentPane = {
         if (!page) {
           template.innerHTML = renderPage(tab, options);
           page = template.content.firstElementChild as HTMLElement;
-        } else if (!starOnly || tab.key === "starred") {
+        } else if (!starOnly) {
           const container = page.querySelector<HTMLElement>('[data-region="page-sections"]')!;
           const existing = new Map([...container.children].map((element) =>
             [(element as HTMLElement).dataset.sectionKey, element as HTMLElement]));
@@ -515,7 +553,7 @@ const contentPane = {
             if (!key || !keys.has(key)) element.remove();
           }
           tab.sections.forEach((section, sectionIndex) => {
-            template.innerHTML = renderSection(section, tab.key, options, defaultGroupState(sectionIndex));
+            template.innerHTML = renderSection(section, tab.key, options, defaultGroupState(sectionIndex, tab.key, options.readOnly));
             const fresh = template.content.firstElementChild as HTMLElement;
             let current = existing.get(section.key);
             const previousState = current?.dataset.groupState;
@@ -551,9 +589,7 @@ const contentPane = {
         if (pages.children[index] !== page) pages.insertBefore(page, pages.children[index] ?? null);
       });
       syncActiveTab(next, tabs);
-      const count = starredTabCount(tabs.find((tab) => tab.key === "starred"));
-      const status = region("starred-status");
-      if (status) status.textContent = `${count} cards starred in this phrasebook.`;
+      syncStarsFab(next, starOnly);
       pages.scrollTop = top;
 
       if (!active || active.isConnected) return;
@@ -668,12 +704,8 @@ const contentPane = {
         persistReadingState();
       }
 
-      if (cardsChanged || deckChanged || browseChanged) {
-        const reviewButton = meatEl.querySelector<HTMLButtonElement>('[data-action="content/review"]');
-        if (reviewButton) {
-          reviewButton.disabled = !isStoredDeck(next.deck)
-            || !next.cards.some((entry) => entry.membership?.starredAt != null);
-        }
+      if (!next.browse && next.revealRequest && next.revealRequest !== previous.revealRequest) {
+        revealEntryInContext(next.revealRequest.entryKey);
       }
 
       setAttrSafe(rootEl, "editMode", next.editMode ? "" : null);
@@ -772,8 +804,8 @@ const contentPane = {
       else if (section?.kind === "conversation") speakAll(section.entries.map((entry) => ttsText(entry.card)), slice.deck.lang);
     });
 
-    delegate.register("content/open-in-context", (_event, element) => {
-      const entry = ui.get("content").cards.find((candidate) => candidate.key === element.dataset.entryKey);
+    const revealEntryInContext = (entryKey: string | undefined): void => {
+      const entry = ui.get("content").cards.find((candidate) => candidate.key === entryKey);
       if (!entry) return;
       ui.transition("content/set-tab", { tab: entryTab(entry) });
       const reader = region("textbook-reader");
@@ -791,6 +823,20 @@ const contentPane = {
       void row.offsetWidth;
       row.classList.add(FLASH_CLASS);
       row.querySelector<HTMLElement>(".card-speak")?.focus({ preventScroll: true });
+    };
+
+    delegate.register("content/open-in-context", (_event, element) => {
+      revealEntryInContext(element.dataset.entryKey);
+    });
+
+    delegate.register("content/open-stars", () => {
+      const slice = ui.get("content");
+      if (!isStoredDeck(slice.deck) || slice.editMode) return;
+      if (getStarredCollection(slice.cards, slice.groups).count === 0) return;
+      ui.transition("action/open", {
+        kind: "stars",
+        payload: { deck: slice.deck, cards: slice.cards, groups: slice.groups },
+      });
     });
 
     delegate.register("content/done", (_event, element) => {
@@ -875,6 +921,7 @@ const contentPane = {
       "content/expand-section",
       "content/speak-section",
       "content/open-in-context",
+      "content/open-stars",
       "content/done",
       "content/review",
       "content/browse-back",

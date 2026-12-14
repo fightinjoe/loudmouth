@@ -75,8 +75,7 @@ export const SectionAndBrowseAncestors: Story = { render: () => {
   const options = sectionOptions(book);
   const words = bookTab(book, 'words').sections[0]!;
   const exchange = bookTab(book, 'exchanges').sections[0]!;
-  const starred = bookTab(book, 'starred').sections.at(-1)!;
-  return mount(`<p class="workbench-caption">Actual renderSection: a word family</p>${renderSection(words, 'words', options)}<p class="workbench-caption">Actual renderSection: an exchange, turn by turn</p>${renderSection(exchange, 'exchanges', options)}<p class="workbench-caption">Actual renderSection: Starred items with context and In context</p>${renderSection(starred, 'starred', options)}<p class="workbench-caption">Actual renderSection (readOnly): language Starred cards without membership</p>${renderSection(words, 'words', { ...options, readOnly: true })}`);
+  return mount(`<p class="workbench-caption">Actual renderSection: a word family (starred top card gets square top-right corner)</p>${renderSection(words, 'words', options)}<p class="workbench-caption">Actual renderSection: an exchange, turn by turn</p>${renderSection(exchange, 'exchanges', options)}<p class="workbench-caption">Actual renderSection (readOnly): language Starred cards without membership</p>${renderSection(words, 'words', { ...options, readOnly: true })}`);
 } };
 export const ReadingWarning: Story = { render: () => {
   const base = fixtureEntry('phrase', 'zh');

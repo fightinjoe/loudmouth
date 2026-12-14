@@ -183,7 +183,7 @@ test('groups default to peek on the first section and collapsed on others, toggl
   await expect(second.locator('.book-group-body')).toBeHidden()
 })
 
-test('a left swipe reveals the star; Starred appears and In context returns to the entry’s category', async ({ page }) => {
+test('a left swipe reveals the star; Star FAB opens Stars pane and swipe In context returns to the entry’s category', async ({ page }) => {
   await tab(page, 'Phrases').click()
   const readerBox = await reader(page).boundingBox()
   const cx = readerBox.x + readerBox.width / 2
@@ -202,17 +202,35 @@ test('a left swipe reveals the star; Starred appears and In context returns to t
   await expect(wrapper).toHaveClass(/card-row-wrapper--swiped/)
   await expect.poll(() => page.evaluate(() => window.__loudmouth.ui.get('shell').exposed)).toBe('foreground')
   await wrapper.getByRole('button', { name: 'Star: Hello 2-5' }).click()
-  await expect(tab(page, 'Starred, 1 card')).toBeVisible()
+  const fab = page.locator('[data-region="stars-fab"]')
+  await expect(fab).toHaveAttribute('data-empty', 'false')
+  await expect(fab).toHaveAccessibleName('Open 1 Star')
   await expect(wrapper.locator('.card-star')).toHaveAttribute('aria-pressed', 'true')
   // Collapse group again so In context proves it expands directly to expanded.
   await group.locator('.book-group-label').click()
   await expect(group).toHaveAttribute('data-group-state', 'collapsed')
 
-  await tab(page, 'Starred, 1 card').click()
-  const starred = bookPage(page, 'starred')
-  await expect(starred.getByRole('button', { name: 'Review starred cards' })).toBeEnabled()
-  await expect(starred.locator('.starred-context')).toHaveText('Asking for directions around town')
-  await starred.getByRole('button', { name: 'In context ›' }).click()
+  await fab.click()
+  const panel = page.locator('.stars-panel')
+  await expect(panel).toBeVisible()
+  await expect(panel.locator('[data-region="stars-title"]')).toHaveText('1 Star')
+  await expect(panel.locator('[data-region="stars-mode-switch"]')).toBeEnabled()
+  await expect(panel.locator('.starred-context')).toHaveText('Asking for directions around town')
+  // Toggle Words <-> Cards review switch ON and confirm existing Review card mounts, then back OFF.
+  await panel.locator('[data-region="stars-mode-switch"]').click()
+  await expect(panel.locator('[data-region="stars-mode-switch"]')).toHaveAttribute('aria-checked', 'true')
+  await expect(panel.locator('.review-card')).toBeVisible()
+  await panel.locator('[data-region="stars-mode-switch"]').click()
+  await expect(panel.locator('[data-region="stars-mode-switch"]')).toHaveAttribute('aria-checked', 'false')
+
+  // Swipe the starred card left inside the Stars action pane to reveal In context & Remove.
+  const sheetCard = panel.locator('.card-row-wrapper--stars-actions').first()
+  const sheetBox = await sheetCard.boundingBox()
+  const sy = sheetBox.y + sheetBox.height / 2
+  await swipe(page, [sheetBox.x + sheetBox.width - 30, sy], [sheetBox.x + sheetBox.width - 180, sy])
+  await expect(sheetCard).toHaveClass(/card-row-wrapper--swiped/)
+  await sheetCard.locator('[data-action="stars/in-context"]').click()
+  await expect(panel).toHaveCount(0)
   await expect(tab(page, 'Phrases')).toHaveAttribute('aria-selected', 'true')
   await expect(group).toHaveAttribute('data-group-state', 'expanded')
   const row = bookPage(page, 'phrases').locator(`.card-row-wrapper[data-entry-key="${key}"]`)

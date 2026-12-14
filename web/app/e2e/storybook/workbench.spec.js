@@ -126,8 +126,8 @@ test('Review close during peek leaves the replacement answer hidden', async ({ p
 test('Review masks Chunks and retains finite navigation through direction changes', async ({ page }) => {
   await openStory(page, 'interactions-panels--review')
   await expect(page.locator('.review-card-wrap')).toHaveAttribute('data-revealed', 'false')
-  await page.locator('[data-action="review/close"]').click()
-  await expect(page.locator('.review-panel')).toHaveCount(0)
+  await page.locator('[data-action="stars/close"]').click()
+  await expect(page.locator('.stars-panel')).toHaveCount(0)
   await expect(page.locator('.book-tab[aria-selected="true"]')).toBeVisible()
 })
 
@@ -182,7 +182,8 @@ test('real keyboard focus reveals the star tray and Enter stars the card', async
   await expect.poll(() => row.locator('.card-row').evaluate(element => getComputedStyle(element).transform)).not.toBe('none')
   await page.keyboard.press('Enter')
   await expect(star).toHaveAttribute('aria-pressed', 'true')
-  await expect(page.locator('.book-tab[data-tab="starred"]')).toBeVisible()
+  await expect(page.locator('[data-region="stars-fab"]')).toHaveAttribute('data-empty', 'false')
+  await expect(page.locator('[data-region="stars-fab"]')).toHaveAccessibleName('Open 1 Star')
 })
 
 test('switching stories resets only sandbox storage and cancels pending requests', async ({ page }) => {

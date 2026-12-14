@@ -10,7 +10,7 @@ export const CREATION_LANGUAGE_KEY = `${PREFERENCE_PREFIX}creationLanguage`;
 export const LANGUAGE_ABILITY_PREFIX = `${PREFERENCE_PREFIX}languageAbility.`;
 export const SESSION_STATE_KEY = `${PREFERENCE_PREFIX}sessionState`;
 
-export type SavedReadingTab = "words" | "phrases" | "exchanges" | "conversation" | "starred";
+export type SavedReadingTab = "words" | "phrases" | "exchanges" | "conversation";
 export type SavedNavTab = "phrasebooks" | "languages";
 export type SavedShell = "foreground" | "background";
 export type SavedGroupState = "expanded" | "collapsed";
@@ -20,7 +20,6 @@ const VALID_TABS: Record<SavedReadingTab, true> = {
   phrases: true,
   exchanges: true,
   conversation: true,
-  starred: true,
 };
 const VALID_NAV_TABS: Record<SavedNavTab, true> = {
   phrasebooks: true,
@@ -54,7 +53,13 @@ function parseReadingState(value: unknown): ReadingSessionState | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   const raw = value as Record<string, unknown>;
   if (typeof raw.deckId !== "string" || !raw.deckId) return undefined;
-  if (typeof raw.tab !== "string" || !Object.hasOwn(VALID_TABS, raw.tab)) return undefined;
+  if (typeof raw.tab !== "string") return undefined;
+  const tab: SavedReadingTab | undefined = raw.tab === "starred"
+    ? "words"
+    : Object.hasOwn(VALID_TABS, raw.tab)
+      ? (raw.tab as SavedReadingTab)
+      : undefined;
+  if (!tab) return undefined;
   const scrollTop = parseNonNegativeNumber(raw.scrollTop) ?? 0;
   const headerCollapsed = raw.headerCollapsed === true ? true : undefined;
   let groupStates: Record<string, SavedGroupState> | undefined;
@@ -67,7 +72,7 @@ function parseReadingState(value: unknown): ReadingSessionState | undefined {
   }
   return {
     deckId: raw.deckId,
-    tab: raw.tab as SavedReadingTab,
+    tab,
     scrollTop,
     ...(headerCollapsed ? { headerCollapsed } : {}),
     ...(groupStates ? { groupStates } : {}),

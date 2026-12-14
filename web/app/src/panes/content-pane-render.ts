@@ -3,13 +3,12 @@ import type { DeckIllustration, Group, LibraryEntry } from "../js/library-types"
 import { escapeHTML } from "../js/utils";
 import { LANG_NAMES, LANG_FLAGS } from "../js/lang";
 import {
-  entryContextLabel,
   getDeckTabs,
   getLanguageStarredTabs,
+  getStarredCollection,
   getTopics,
-  hasReviewableStarred,
   resolveTab,
-  starredTabCount,
+  starsLabel,
   type DeckTab,
   type TabKey,
   type TabSection,
@@ -46,7 +45,7 @@ export interface SectionRenderOptions {
   readingDisplay: ContentDeck["readingDisplay"];
   /** Starred rows name their topic and link back to it. */
   topics: readonly Topic[];
-  /** Language-wide Starred view omits phrasebook star trays, group stars, and reorder handles. */
+  /** Language-wide Starred view omits phrasebook star trays, group stars, and reorder handles, and expands all groups by default. */
   readOnly?: boolean;
 }
 
@@ -73,7 +72,7 @@ export function peekMoreLabel(section: TabSection, tab: TabKey): string {
   } else if (section.key === "chunks") {
     singular = "chunk";
     plural = "chunks";
-  } else if (section.key === "starred:words" || tab === "words") {
+  } else if (tab === "words") {
     singular = "word";
     plural = "words";
   } else {
@@ -83,20 +82,12 @@ export function peekMoreLabel(section: TabSection, tab: TabKey): string {
   return `+ ${remaining} more ${remaining === 1 ? singular : plural}`;
 }
 
-function renderStarredRow(entry: LibraryEntry, { readingDisplay, topics }: SectionRenderOptions, peekOverflow = false): string {
-  return `<div class="starred-item" data-entry-key="${escapeHTML(entry.key)}"${peekOverflow ? " data-peek-overflow" : ""}>
-    <p class="starred-context">${escapeHTML(entryContextLabel(entry, topics))}</p>
-    ${renderCardRow(entry, readingDisplay, { conversation: false })}
-    <button type="button" class="starred-in-context" data-action="content/open-in-context" data-entry-key="${escapeHTML(entry.key)}">In context ›</button>
-  </div>`;
-}
-
 /** The cards of one section. Exchange turns are reorder buckets; their later options are announced as "or". */
-export function renderSectionCards(section: TabSection, tab: TabKey, options: SectionRenderOptions): string {
+export function renderSectionCards(section: TabSection, _tab: TabKey, options: SectionRenderOptions): string {
   const rowEntry = (entry: LibraryEntry): LibraryEntry =>
     options.readOnly ? { ...entry, membership: undefined } : entry;
   if (section.kind === "exchange") {
-    const reorderable = !options.readOnly && tab !== "starred";
+    const reorderable = !options.readOnly;
     let cardIndex = 0;
     return section.turns.map((turn) => {
       const turnOverflow = cardIndex >= PEEK_CARD_LIMIT;
@@ -117,9 +108,6 @@ export function renderSectionCards(section: TabSection, tab: TabKey, options: Se
       return `<div class="card-turn" data-speaker="${speaker}" role="group" aria-label="${label}"${reorderAttr}${overflowAttr}>${rowsHtml}</div>`;
     }).join("");
   }
-  if (tab === "starred" && section.kind === "list") {
-    return section.entries.map((entry, index) => renderStarredRow(entry, options, index >= PEEK_CARD_LIMIT)).join("");
-  }
   return section.entries.map((entry, index) => renderCardRow(rowEntry(entry), options.readingDisplay, {
     conversation: section.kind === "conversation",
     peekOverflow: index >= PEEK_CARD_LIMIT,
@@ -132,8 +120,9 @@ export function isGroupState(value: string | undefined): value is GroupState {
   return value === "collapsed" || value === "peek" || value === "expanded";
 }
 
-/** First group on every tab opens in peek; subsequent groups start collapsed. */
-export function defaultGroupState(sectionIndex: number): GroupState {
+/** Read-only language Starred views open every group expanded; category tabs open group 0 in peek and later groups collapsed. */
+export function defaultGroupState(sectionIndex: number, _tab: TabKey = "words", readOnly = false): GroupState {
+  if (readOnly) return "expanded";
   return sectionIndex === 0 ? "peek" : "collapsed";
 }
 
@@ -174,11 +163,10 @@ export function renderSection(
   const key = escapeHTML(section.key);
   const title = escapeHTML(section.title);
   const cardsId = escapeHTML(`book-cards-${encodeURIComponent(section.key)}`);
-  const reorderable = !options.readOnly && tab !== "starred";
+  const reorderable = !options.readOnly;
   const region = reorderable && section.kind !== "exchange" && section.region
     ? ` data-reorder-region="${escapeHTML(section.region)}"`
     : "";
-  const starredList = tab === "starred" && section.kind === "list";
   const moreLabel = peekMoreLabel(section, tab);
   const hasMore = moreLabel !== "";
   const moreAria = hasMore ? `${moreLabel} in ${section.title}` : `Show all in ${section.title}`;
@@ -189,19 +177,16 @@ export function renderSection(
       ${renderGroupActions(section, options)}
     </div>
     <div class="book-group-body">
-      <div class="card-stack${starredList ? " card-stack--starred" : ""}" id="${cardsId}" data-region="section-cards"${region}>${renderSectionCards(section, tab, options)}</div>
+      <div class="card-stack" id="${cardsId}" data-region="section-cards"${region}>${renderSectionCards(section, tab, options)}</div>
       <button type="button" class="book-group-more" data-action="content/expand-section" aria-label="${escapeHTML(moreAria)}">${escapeHTML(moreLabel)}</button>
     </div>
   </section>`;
 }
 
-/** Starred is a compact star so all five tabs fit a phone width; its count is spoken, not shown. */
 export function renderTabButton(tab: DeckTab, active: TabKey): string {
   const selected = tab.key === active;
-  const count = starredTabCount(tab);
   return `<button type="button" role="tab" class="book-tab" id="book-tab-${tab.key}" data-tab="${tab.key}"
-    data-action="content/set-tab" aria-controls="book-page-${tab.key}" aria-selected="${selected}" tabindex="${selected ? 0 : -1}"
-    ${tab.key === "starred" ? `aria-label="Starred, ${count} ${count === 1 ? "card" : "cards"}"` : ""}>${tab.key === "starred" ? icon("star-fill") : escapeHTML(tab.title)}</button>`;
+    data-action="content/set-tab" aria-controls="book-page-${tab.key}" aria-selected="${selected}" tabindex="${selected ? 0 : -1}">${escapeHTML(tab.title)}</button>`;
 }
 
 export function renderTabs(tabs: readonly DeckTab[], active: TabKey): string {
@@ -209,12 +194,20 @@ export function renderTabs(tabs: readonly DeckTab[], active: TabKey): string {
 }
 
 export function renderPage(tab: DeckTab, options: SectionRenderOptions): string {
-  const canReview = hasReviewableStarred(tab);
   return `<section class="book-page" role="tabpanel" id="book-page-${tab.key}" aria-labelledby="book-tab-${tab.key}" data-tab="${tab.key}" tabindex="-1">
-    ${tab.key === "starred" ? `<div class="book-review"><button type="button" data-action="content/review"${canReview ? "" : " disabled"}>${icon("review")} Review starred cards</button></div>` : ""}
-    <div class="book-sections" data-region="page-sections">${tab.sections.map((section, index) => renderSection(section, tab.key, options, defaultGroupState(index))).join("")}</div>
+    <div class="book-sections" data-region="page-sections">${tab.sections.map((section, index) => renderSection(section, tab.key, options, defaultGroupState(index, tab.key, options.readOnly))).join("")}</div>
     <p class="book-page-empty fg-secondary">${tab.empty}</p>
   </section>`;
+}
+
+export function renderStarsFab(count: number): string {
+  const empty = count === 0;
+  const label = `Open ${starsLabel(count)}`;
+  return `<button type="button" class="phrasebook-stars-fab tappable" data-action="content/open-stars" data-region="stars-fab"
+    data-empty="${empty}" aria-label="${escapeHTML(label)}"${empty ? ' tabindex="-1" aria-hidden="true"' : ""}>
+    ${icon("star-fill", { size: "sm" })}
+    <span class="phrasebook-stars-fab-count" data-region="stars-fab-count">${count}</span>
+  </button>`;
 }
 
 /**
@@ -236,9 +229,10 @@ export function renderDeckBody(deck: ContentDeck | null, entries: readonly Libra
     includeBubble: false,
   });
   const tabs = stored
-    ? getDeckTabs(entries, groups, { keepStarred: requestedTab === "starred" })
+    ? getDeckTabs(entries, groups)
     : getLanguageStarredTabs(entries, groups);
   const active = resolveTab(tabs, requestedTab);
+  const starCount = stored ? getStarredCollection(entries, groups).count : 0;
   const options: SectionRenderOptions = {
     readingDisplay: deck.readingDisplay,
     topics: getTopics(entries, groups),
@@ -246,13 +240,14 @@ export function renderDeckBody(deck: ContentDeck | null, entries: readonly Libra
   };
   const color = phrasebookColor(deck);
   return `${title}
-    <div class="phrasebook-reader" data-region="textbook-reader" data-header-state="expanded" data-active-tab="${active}" data-phrasebook-color="${color}" aria-label="${escapeHTML(deck.name)}">
+    <div class="phrasebook-reader" data-region="textbook-reader" data-header-state="expanded" data-active-tab="${active}" data-phrasebook-color="${color}" data-has-stars="${starCount > 0}" aria-label="${escapeHTML(deck.name)}">
       ${renderLead(deck)}
       <div class="phrasebook-sheet" data-region="phrasebook-sheet">
         <div class="book-tabs" role="tablist" aria-label="Phrasebook categories" data-region="deck-tabs">${renderTabs(tabs, active)}</div>
         <div class="phrasebook-star-status" data-region="starred-status" role="status" aria-live="polite" aria-atomic="true"></div>
         <div class="book-pages" data-region="deck-pages">${tabs.map((tab) => renderPage(tab, options)).join("")}</div>
       </div>
+      ${stored ? renderStarsFab(starCount) : ""}
     </div>
     ${error}`;
 }

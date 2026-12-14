@@ -25,12 +25,14 @@ export interface BottomSheetHandle {
 const KIND_TO_PANEL_CLASS: Readonly<Record<string, string>> = {
   settings: "deck-settings-panel",
   review: "review-panel",
+  stars: "stars-panel",
   creation: "creation-panel",
 };
 
 const KIND_TO_SCRIM_CLASS: Readonly<Record<string, string>> = {
   settings: "deck-settings-scrim",
   review: "review-scrim",
+  stars: "stars-scrim",
   creation: "creation-scrim",
 };
 

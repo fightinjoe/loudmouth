@@ -53,10 +53,11 @@ export const Review: Story = {
     const { data, root } = getScenario();
     const entries = await getReviewCards(data.deck!.id);
     expect(new Set(entries.map((entry) => entry.cardId)).size).toBe(entries.length);
-    // Review leads the Starred tab's page.
-    await ready('.book-tab[data-tab="starred"]');
-    await click('.book-tab[data-tab="starred"]');
-    await click('[data-action="content/review"]');
+    // Review is toggled inside the Stars action pane opened from the Star FAB.
+    await ready('[data-region="stars-fab"][data-empty="false"]');
+    await click('[data-region="stars-fab"]');
+    await ready('[data-region="stars-mode-switch"]');
+    await click('[data-region="stars-mode-switch"]');
     await ready('.review-card-wrap');
     await assertCurrentSpeech(entries[0]);
     swipe('previous');
@@ -104,9 +105,11 @@ export const Review: Story = {
     swipe('previous');
     await assertCurrentSpeech(entries[entries.length - 2]);
     expectHidden();
-    await click('[data-action="review/close"]');
-    await waitFor(() => expect(root.querySelector('.review-panel')).toBeNull());
-    await click('[data-action="content/review"]');
+    await click('[data-action="stars/close"]');
+    await waitFor(() => expect(root.querySelector('.stars-panel')).toBeNull());
+    await click('[data-region="stars-fab"]');
+    await ready('[data-region="stars-mode-switch"]');
+    await click('[data-region="stars-mode-switch"]');
     await ready('.review-card-wrap');
     expectHidden();
     await assertCurrentSpeech(entries[0]);

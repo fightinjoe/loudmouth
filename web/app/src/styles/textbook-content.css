@@ -91,7 +91,6 @@
   font: 500 14px/18px var(--font-family-condensed); text-transform: uppercase; white-space: nowrap;
 }
 .book-tab[aria-selected="true"] { color: var(--phrasebook-accent); border-bottom-color: var(--phrasebook-accent); }
-.book-tab[data-tab="starred"] { flex-grow: 0; }
 .book-tab .icon { width: 18px; height: 18px; }
 #content-pane .book-tab:focus-visible { outline-offset: -4px; }
 
@@ -112,11 +111,11 @@
   touch-action: pan-y;
 }
 .book-page { display: none; padding: 20px 10px calc(48px + env(safe-area-inset-bottom)); }
+.phrasebook-reader[data-has-stars="true"] .book-page { padding-bottom: calc(94px + env(safe-area-inset-bottom)); }
 .phrasebook-reader[data-active-tab="words"] .book-page[data-tab="words"],
 .phrasebook-reader[data-active-tab="phrases"] .book-page[data-tab="phrases"],
 .phrasebook-reader[data-active-tab="exchanges"] .book-page[data-tab="exchanges"],
-.phrasebook-reader[data-active-tab="conversation"] .book-page[data-tab="conversation"],
-.phrasebook-reader[data-active-tab="starred"] .book-page[data-tab="starred"] { display: block; }
+.phrasebook-reader[data-active-tab="conversation"] .book-page[data-tab="conversation"] { display: block; }
 .book-page:focus { outline: none; }
 .book-sections { display: flex; flex-direction: column; gap: 16px; }
 .book-page-empty { margin: 0; padding: 10px; font-size: 15px; line-height: 1.5; }
@@ -145,7 +144,6 @@
   font: 400 18px/22px var(--font-family-condensed); text-align: right;
 }
 .book-group-more:focus-visible { outline-offset: -3px; }
-.card-stack--starred + .book-group-more { margin-top: 0; }
 .book-group[data-group-state="collapsed"] .book-group-body { display: none; }
 .book-group[data-group-state="collapsed"] .book-group-heading { margin-bottom: 0; }
 .book-group[data-group-state="peek"] [data-peek-overflow] { display: none; }
@@ -166,17 +164,67 @@
 #content-pane .card-term-reading { white-space: normal; overflow-wrap: anywhere; }
 #content-pane .source-context mark { background: var(--phrasebook-accent-soft); color: inherit; border-radius: 3px; }
 
-/* ── Starred: Review, then each item with its context and a link back ── */
-.book-review { padding: 0 0 16px; }
-.book-review button { display: flex; justify-content: center; align-items: center; gap: 8px; min-height: 44px; width: 100%; border: 0; border-radius: 24px; padding: 10px 16px; background: var(--phrasebook-accent); color: var(--bg-surface); font-weight: 600; }
-.book-review button:disabled { opacity: .45; }
-.card-stack--starred { gap: 0; border-radius: 0; overflow: visible; }
-.starred-item { display: flex; flex-direction: column; padding-bottom: 8px; }
-.starred-item .card-row-wrapper { border-radius: 20px; }
-.starred-context { margin: 0 4px 6px; font: 500 12px/16px var(--font-family-condensed); color: var(--fg-caption); text-transform: uppercase; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.starred-in-context { align-self: flex-start; min-height: 36px; margin-top: 2px; padding: 0 8px; border: 0; border-radius: 10px; background: none; color: var(--phrasebook-accent-2); font: 500 13px/1 var(--font-family-condensed); text-transform: uppercase; }
+/* ── Starred context eyebrow, card flash & Corner Star FAB ── */
+.starred-context { margin: 0 0 2px; font: 500 11.5px/15px var(--font-family-condensed); color: var(--fg-caption); text-transform: uppercase; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .card-flash { animation: card-flash 1.6s ease-out; }
 @keyframes card-flash { 0%, 40% { box-shadow: inset 0 0 0 3px var(--phrasebook-accent); } 100% { box-shadow: inset 0 0 0 3px transparent; } }
+
+.phrasebook-stars-fab {
+  position: absolute;
+  right: 16px;
+  bottom: calc(18px + env(safe-area-inset-bottom, 0px));
+  z-index: 22;
+  min-width: 58px;
+  height: 56px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--phrasebook-accent);
+  color: var(--bg-surface);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  font-family: var(--font-family-manrope);
+  font-size: 16px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--phrasebook-accent) 36%, transparent), 0 2px 6px hsl(var(--gray-900) / 0.16);
+  transform: scale(1) translateY(0);
+  opacity: 1;
+  transition: transform 240ms cubic-bezier(0.22, 1.35, 0.36, 1), opacity 180ms ease, box-shadow 180ms ease;
+}
+
+.phrasebook-stars-fab[data-empty="true"],
+#content-pane[data-edit-mode] .phrasebook-stars-fab,
+#app[data-action-state="open"] .phrasebook-stars-fab {
+  opacity: 0;
+  transform: scale(0.65) translateY(18px);
+  pointer-events: none;
+}
+
+.phrasebook-stars-fab--bump {
+  animation: stars-fab-bump 340ms cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+
+@keyframes stars-fab-bump {
+  0%   { transform: scale(1); }
+  38%  { transform: scale(1.16) translateY(-3px); }
+  100% { transform: scale(1); }
+}
+
+.phrasebook-stars-fab-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: hsl(var(--white) / 0.22);
+  font-size: 13.5px;
+  font-weight: 700;
+}
 
 /* ── Inline error ── */
 #content-pane .content-inline-error { position: relative; z-index: 2; flex-shrink: 0; margin: 0; padding: 10px 20px; background: var(--bg-surface); }
@@ -194,6 +242,8 @@
 @media (prefers-reduced-motion: reduce) {
   .phrasebook-art { transform: none !important; will-change: auto; }
   .phrasebook-controls .icon-button,
-  .book-group-chevron, .card-stack--reordering .card-row-wrapper { transition: none; }
+  .book-group-chevron, .card-stack--reordering .card-row-wrapper,
+  .phrasebook-stars-fab { transition: none; }
+  .phrasebook-stars-fab--bump { animation: none; }
   .card-flash { animation: none; box-shadow: inset 0 0 0 3px var(--phrasebook-accent); }
 }

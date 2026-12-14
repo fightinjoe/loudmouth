@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { ARTWORK_COLORS, ARTWORK_PALETTE, STAMP_PALETTE, STAMP_PALETTE_COLORS } from "@catchphrase/card-schema";
-import { entryContextLabel, entryTab, getDeckTabs, getLanguageStarredTabs, getTopics, resolveTab } from "../js/phrasebook-tabs";
+import { entryContextLabel, entryTab, getDeckTabs, getLanguageStarredTabs, getStarredCollection, getTopics, resolveTab, starsLabel } from "../js/phrasebook-tabs";
 import { peekMoreLabel, phrasebookColor, renderDeckBody } from "../panes/content-pane-render";
 import { renderCardRow } from "../components/card";
 import { STAMP_ARTWORK, STAMP_PLAN } from "../stories/support/stamp-artwork";
@@ -168,14 +168,17 @@ describe("phrasebook tabs", () => {
 
     const entries = restaurantEntries();
     entries[3] = star(entries[3]);
-    expect(tabKeys(getDeckTabs(entries, restaurant))).toEqual([...categories, "starred"]);
+    expect(tabKeys(getDeckTabs(entries, restaurant))).toEqual(categories);
 
-    const kept = getDeckTabs(restaurantEntries(), restaurant, { keepStarred: true });
-    expect(tabKeys(kept)).toEqual([...categories, "starred"]);
-    expect(kept.at(-1).sections).toEqual([]);
+    const collection = getStarredCollection(entries, restaurant);
+    expect(collection.count).toBe(1);
+    expect(collection.reviewableCards).toHaveLength(1);
+    expect(starsLabel(0)).toBe("0 Stars");
+    expect(starsLabel(1)).toBe("1 Star");
+    expect(starsLabel(4)).toBe("4 Stars");
   });
 
-  it("resolves a missing Starred tab to Words and keeps any tab the phrasebook has", () => {
+  it("resolves a missing or legacy Starred tab to Words and keeps any category tab the phrasebook has", () => {
     const tabs = getDeckTabs(restaurantEntries(), restaurant);
     expect(resolveTab(tabs, "starred")).toBe("words");
     expect(resolveTab(tabs, "conversation")).toBe("conversation");
@@ -266,21 +269,25 @@ describe("phrasebook tab rendering", () => {
     expect(root.querySelector(".book-review")).toBeNull();
   });
 
-  it("selects a requested category tab without adding an empty Starred tab", () => {
-    const root = render(restaurantEntries(), restaurant, "phrases");
-    expect(root.querySelector(".phrasebook-reader").dataset.activeTab).toBe("phrases");
-    expect(root.querySelector('.book-tab[data-tab="starred"]')).toBeNull();
-  });
+  it("renders a hidden Star FAB at zero stars and shows the phrasebook-accent count FAB once starred", () => {
+    const emptyRoot = render(restaurantEntries(), restaurant, "phrases");
+    expect(emptyRoot.querySelector(".phrasebook-reader").dataset.activeTab).toBe("phrases");
+    expect(emptyRoot.querySelector('.book-tab[data-tab="starred"]')).toBeNull();
+    const emptyFab = emptyRoot.querySelector('[data-region="stars-fab"]');
+    expect(emptyFab.dataset.empty).toBe("true");
+    expect(emptyFab.getAttribute("aria-label")).toBe("Open 0 Stars");
 
-  it("keeps an open Starred tab after its last star, with Review disabled and an empty note", () => {
-    const root = render(restaurantEntries(), restaurant, "starred");
-    expect(root.querySelector(".phrasebook-reader").dataset.activeTab).toBe("starred");
-    const tab = root.querySelector('.book-tab[data-tab="starred"]');
-    expect([tab.getAttribute("aria-selected"), tab.getAttribute("aria-label")]).toEqual(["true", "Starred, 0 cards"]);
-    const page = root.querySelector('.book-page[data-tab="starred"]');
-    expect(page.querySelector('.book-review [data-action="content/review"]').disabled).toBe(true);
-    expect(page.querySelector(".book-group")).toBeNull();
-    expect(page.querySelector(".book-page-empty").textContent).toBe("No starred cards.");
+    const entries = restaurantEntries();
+    entries[0] = star(entries[0]);
+    const starredRoot = render(entries, restaurant, "phrases");
+    const fab = starredRoot.querySelector('[data-region="stars-fab"]');
+    expect(fab.dataset.empty).toBe("false");
+    expect(fab.getAttribute("aria-label")).toBe("Open 1 Star");
+    expect(fab.querySelector('[data-region="stars-fab-count"]').textContent).toBe("1");
+    expect(starredRoot.querySelector(".phrasebook-reader").dataset.hasStars).toBe("true");
+    const starredWrapper = starredRoot.querySelector('.card-row-wrapper[data-entry-key="w-water"]');
+    expect(starredWrapper.dataset.starred).toBe("true");
+    expect(starredWrapper.querySelector(".card-corner-star")).not.toBeNull();
   });
 
   it("renders sections as collapsible groups with section-local reorder regions", () => {
@@ -397,12 +404,12 @@ describe("phrasebook tab rendering", () => {
     expect(smallDrinks.querySelector(".book-group-more").textContent).toBe("");
     expect(smallDrinks.querySelectorAll("[data-peek-overflow]").length).toBe(0);
 
-    // Chunk and starred sections use their own nouns.
+    // Chunk sections use their own noun.
     expect(peekMoreLabel({ kind: "list", key: "chunks", title: "Saved chunks", entries: [chunk, chunk, chunk] }, "words"))
       .toBe("+ 1 more chunk");
-    expect(peekMoreLabel({ kind: "list", key: "starred:words", title: "Words", entries: [word, word, word, word] }, "starred"))
+    expect(peekMoreLabel({ kind: "list", key: "words", title: "Saved words", entries: [word, word, word, word] }, "words"))
       .toBe("+ 2 more words");
-    expect(peekMoreLabel({ kind: "list", key: "starred:phrases", title: "Phrases", entries: [chunk, chunk, chunk] }, "starred"))
+    expect(peekMoreLabel({ kind: "list", key: "translations", title: "Translations", entries: [chunk, chunk, chunk] }, "phrases"))
       .toBe("+ 1 more phrase");
   });
 
@@ -426,7 +433,7 @@ describe("phrasebook tab rendering", () => {
     expect(render([], [], "words", deck).querySelector(".phrasebook-reader").dataset.phrasebookColor).toBe("green");
   });
 
-  it("shows starred exchanges and conversations in Starred while keeping Review disabled when no individual cards are starred", () => {
+  it("collects starred exchanges and conversations with count while keeping reviewableCards empty when no individual cards are starred", () => {
     const starredGroups = [
       {
         ...restaurant[0],
@@ -435,15 +442,15 @@ describe("phrasebook tab rendering", () => {
       },
     ];
     const entries = [...restaurantEntries(), ...conversationLines("g-order", 2)];
-    const root = render(entries, starredGroups, "starred");
-    expect(root.querySelector('.book-tab[data-tab="starred"]')?.getAttribute("aria-label")).toBe("Starred, 2 cards");
-    const page = root.querySelector('.book-page[data-tab="starred"]');
-    expect(page.querySelector('.book-review [data-action="content/review"]').disabled).toBe(true);
-    expect([...page.querySelectorAll(".book-group")].map((group) => group.dataset.sectionKey))
-      .toEqual(["starred:exchange:x-table", "starred:conversation:g-order"]);
-    expect(page.querySelector('[data-section-key="starred:exchange:x-table"] .book-group-star')?.getAttribute("aria-pressed")).toBe("true");
-    expect(page.querySelector('[data-section-key="starred:conversation:g-order"] .book-group-star')?.getAttribute("aria-pressed")).toBe("true");
-    expect(page.querySelector("[data-reorder-region]")).toBeNull();
+    const collection = getStarredCollection(entries, starredGroups);
+    expect(collection.count).toBe(2);
+    expect(collection.reviewableCards).toEqual([]);
+    expect(collection.sections.map((section) => section.key)).toEqual([
+      "starred:exchange:x-table",
+      "starred:conversation:g-order",
+    ]);
+    const root = render(entries, starredGroups, "exchanges");
+    expect(root.querySelector('[data-region="stars-fab"]').getAttribute("aria-label")).toBe("Open 2 Stars");
   });
 
   it("renders all 18 Words of a topic with three families", () => {
@@ -531,7 +538,7 @@ describe("phrasebook tab rendering", () => {
     expect(root.querySelector('[data-reorder-region="thingsToSay:group-first"] .card-row-wrapper').hasAttribute("data-speaker")).toBe(false);
   });
 
-  it("splits Starred into words and phrases with each entry's context and an in-context link", () => {
+  it("splits getStarredCollection into words and phrases sections with context labels", () => {
     const entries = [
       placed("placed-word", "group-first", "family-first", "water", 0, starredAt),
       star(phrase("said", "said-card", "please", { groupId: "group-first", section: "thingsToSay" })),
@@ -540,32 +547,22 @@ describe("phrasebook tab rendering", () => {
       star(chunk),
       phrase("unstarred", "unstarred", "not starred", { groupId: "group-first", section: "thingsToSay" }),
     ];
-    const root = render(entries, groups, "starred");
-
-    const tab = root.querySelector('.book-tab[data-tab="starred"]');
-    expect([tab.getAttribute("aria-selected"), tab.getAttribute("aria-label")]).toEqual(["true", "Starred, 5 cards"]);
-    const page = root.querySelector('.book-page[data-tab="starred"]');
-    expect(page.querySelector('.book-review [data-action="content/review"]').disabled).toBe(false);
-    const items = (key) => [...page.querySelectorAll(`[data-section-key="${key}"] .starred-item`)].map((item) => [
-      item.dataset.entryKey,
-      item.querySelector(".starred-context").textContent,
-      item.querySelector('.starred-in-context[data-action="content/open-in-context"]').dataset.entryKey,
+    const collection = getStarredCollection(entries, groups);
+    const topics = getTopics(entries, groups);
+    expect(collection.count).toBe(5);
+    expect(collection.sections.map((section) => [section.key, section.title])).toEqual([
+      ["starred:words", "Words"],
+      ["starred:phrases", "Phrases"],
     ]);
-    expect([...page.querySelectorAll(".book-group")].map((group) => [
-      group.dataset.sectionKey, group.querySelector('[data-region="section-title"]').textContent, group.dataset.groupState,
-    ])).toEqual([["starred:words", "Words", "peek"], ["starred:phrases", "Phrases", "collapsed"]]);
-    expect(items("starred:words")).toEqual([
-      ["placed-word", "Ordering · Drinks", "placed-word"],
-      [word.key, "Saved words", word.key],
+    expect(collection.sections[0].entries.map((entry) => [entry.key, entryContextLabel(entry, topics)])).toEqual([
+      ["placed-word", "Ordering · Drinks"],
+      [word.key, "Saved words"],
     ]);
-    expect(items("starred:phrases")).toEqual([
-      ["said", "Ordering", "said"],
-      ["line", "Ordering", "line"],
-      [chunk.key, "Saved chunks", chunk.key],
+    expect(collection.sections[1].entries.map((entry) => [entry.key, entryContextLabel(entry, topics)])).toEqual([
+      ["said", "Ordering"],
+      ["line", "Ordering"],
+      [chunk.key, "Saved chunks"],
     ]);
-    // Starred is a review list: no reorder buckets and no conversation speakers.
-    expect(page.querySelector("[data-reorder-region]")).toBeNull();
-    expect(page.querySelector(".card-row-wrapper[data-speaker]")).toBeNull();
   });
 
   it("uses decorative ready artwork and neutral patterned fallback without adding a flow image", () => {
@@ -615,6 +612,8 @@ describe("phrasebook tab rendering", () => {
     const entries = [
       placed("w-water", "g-order", "f-drinks", "water", 0, starredAt),
       placed("w-tea", "g-order", "f-drinks", "tea", 1, null),
+      placed("w-coffee", "g-order", "f-drinks", "coffee", 2, starredAt),
+      placed("w-juice", "g-order", "f-drinks", "juice", 3, starredAt),
       star(phrase("say-menu", "say-menu", "The menu, please", { groupId: "g-order", section: "thingsToSay", position: 0 })),
       phrase("say-water", "say-water", "Water, please", { groupId: "g-order", section: "thingsToSay", position: 1 }),
       phrase("table-ask", "table-ask", "A table for two", { groupId: "g-order", section: "likelyExchanges", exchangeId: "x-table", turnIndex: 0, speaker: "you" }),
@@ -636,7 +635,7 @@ describe("phrasebook tab rendering", () => {
     expect([...root.querySelectorAll('.book-tab[role="tab"]')].map((tab) => tab.textContent.trim()))
       .toEqual(["Words", "Phrases", "Exchanges", "Conversations"]);
     expect(pageSections(root, "words")).toEqual([
-      ["family:f-drinks", "Drinks", ["w-water"]],
+      ["family:f-drinks", "Drinks", ["w-water", "w-coffee", "w-juice"]],
       ["chunks", "Saved chunks", [chunk.key]],
     ]);
     expect(pageSections(root, "phrases")).toEqual([
@@ -651,6 +650,18 @@ describe("phrasebook tab rendering", () => {
     expect(root.querySelector(".card-star, .card-row-tray, .book-group-star, .book-review, .phrasebook-settings, [data-reorder-region]")).toBeNull();
     expect(root.querySelector('.book-page[data-tab="exchanges"] .book-group-speak')).not.toBeNull();
     expect(root.querySelector('.book-page[data-tab="conversation"] .book-group-speak')).not.toBeNull();
+    const groupStates = [...root.querySelectorAll(".book-group")].map((group) => [
+      group.dataset.sectionKey,
+      group.dataset.groupState,
+      group.querySelector(".book-group-label").getAttribute("aria-expanded"),
+    ]);
+    expect(groupStates).toEqual([
+      ["family:f-drinks", "expanded", "true"],
+      ["chunks", "expanded", "true"],
+      ["topic:g-order", "expanded", "true"],
+      ["exchange:x-table", "expanded", "true"],
+      ["conversation:g-order", "expanded", "true"],
+    ]);
   });
 });
 
@@ -738,10 +749,8 @@ describe("content rendering safety", () => {
     expect(root.querySelector(".phrasebook-minibar").textContent).toBe(injected);
     expect(root.querySelector(".phrasebook-reader").getAttribute("aria-label")).toBe(injected);
     expect(root.querySelector('[data-section-key="conversation:hostile-group"] [data-region="section-title"]').textContent).toBe(injected);
-    expect(root.querySelector('.starred-item .starred-context').textContent).toBe(injected);
-    expect(root.querySelector(".starred-in-context").dataset.entryKey).toBe(hostileKey);
     const rows = [...root.querySelectorAll(".card-row-wrapper")];
-    expect(rows).toHaveLength(2);
+    expect(rows).toHaveLength(1);
     for (const wrapper of rows) {
       expect(wrapper.dataset.entryKey).toBe(hostileKey);
       expect(wrapper.hasAttribute("onmouseover")).toBe(false);

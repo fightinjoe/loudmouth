@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SESSION_STATE_KEY, getSessionState, saveSessionState } from "../js/preferences";
+import { LAST_DECK_KEY, SESSION_STATE_KEY, getSessionState, saveSessionState } from "../js/preferences";
 
 const { loadDeckData, getDecks, getLangs, getCards, getCardsByLang } = vi.hoisted(() => ({
   loadDeckData: vi.fn(),
@@ -182,26 +182,22 @@ describe("remembered phrasebook state across app relaunch", () => {
     expect(reopenedSecondGroup.dataset.groupState).toBe("expanded");
   });
 
-  it("restores the Starred tab on cold reopen without resetting it to Words", async () => {
-    mount = mountApp(root);
-    mount.ui.transition("content/select-deck", { id: "deck-surf" });
-    await vi.waitFor(() => expect(root.querySelector(".phrasebook-reader")).not.toBeNull());
+  it("migrates a legacy saved Starred tab gracefully back to Words on cold reopen", async () => {
+    localStorage.setItem(
+      SESSION_STATE_KEY,
+      JSON.stringify({
+        shell: "foreground",
+        reading: { deckId: "deck-surf", tab: "starred", scrollTop: 0 },
+      }),
+    );
+    localStorage.setItem(LAST_DECK_KEY, "deck-surf");
 
-    mount.ui.transition("content/set-tab", { tab: "starred" });
-    const pages = root.querySelector('[data-region="deck-pages"]');
-    pages.scrollTop = 260;
-    pages.dispatchEvent(new Event("scroll"));
-    window.dispatchEvent(new Event("pagehide"));
-
-    mount.dispose();
     mount = mountApp(root);
     await vi.waitFor(() => expect(root.querySelector(".phrasebook-reader")).not.toBeNull());
 
     const reopenedReader = root.querySelector(".phrasebook-reader");
-    const reopenedPages = reopenedReader.querySelector('[data-region="deck-pages"]');
-    expect(reopenedReader.dataset.activeTab).toBe("starred");
-    expect(reopenedReader.dataset.headerState).toBe("collapsed");
-    expect(reopenedPages.scrollTop).toBe(260);
+    expect(reopenedReader.dataset.activeTab).toBe("words");
+    expect(reopenedReader.querySelector('[data-region="stars-fab"]').dataset.empty).toBe("false");
   });
 
   it("remembers when the learner exited on the home library screen (background shell)", async () => {

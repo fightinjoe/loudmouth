@@ -33,6 +33,7 @@ export interface AppPayloads {
   'content/group-star-changed': {deckId: string; groupId: string; exchangeId?: string; starredAt: string | null};
   'content/illustration-updated': {deckId: string; illustration: DeckIllustration};
   'content/set-tab': {tab: TabKey};
+  'content/reveal-entry': {entryKey: string};
   'content/enter-edit': undefined;
   'content/reorder': {pageOrder: string[]};
   'content/confirm-edit': undefined;

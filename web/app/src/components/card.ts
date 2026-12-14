@@ -11,6 +11,14 @@ export interface RenderCardRowOptions {
   optionSeparator?: boolean;
   /** Hidden while its parent group is in the initial peek preview state. */
   peekOverflow?: boolean;
+  /** Optional topic / word-family eyebrow rendered above the target (used in the Stars action pane). */
+  contextLabel?: string;
+  /** Swipe tray kind: default phrasebook star toggle or Stars action-pane In context + Remove actions. */
+  trayMode?: "star" | "starred-actions";
+  /** Click action on the card row itself. */
+  rowAction?: string;
+  /** Click action on the trailing speaker button. */
+  speakAction?: string;
 }
 
 export interface CardCopy {
@@ -51,7 +59,15 @@ export function renderCardCopy({ target, lang, translation, reading, description
 export function renderCardRow(
   entry: LibraryEntry,
   readingDisplay: ReadingDisplay = "reading",
-  { conversation = true, optionSeparator = false, peekOverflow = false }: RenderCardRowOptions = {},
+  {
+    conversation = true,
+    optionSeparator = false,
+    peekOverflow = false,
+    contextLabel,
+    trayMode = "star",
+    rowAction = "content/open-card",
+    speakAction = "content/speak-card",
+  }: RenderCardRowOptions = {},
 ): string {
   const { card, occurrence } = entry;
   const entryKey = escapeHTML(entry.key);
@@ -59,16 +75,21 @@ export function renderCardRow(
   const translation = escapeHTML(card.translation);
   const isStarred = entry.membership?.starredAt != null;
   const speaker = conversation ? occurrence?.speaker : undefined;
-  const copy = renderCardContent(entry, readingDisplay);
-  return `
-    <div
-      class="card-row-wrapper shrink-0 overflow-hidden"
-      ${speaker ? `data-speaker="${speaker}"` : ""}
-      ${peekOverflow ? "data-peek-overflow" : ""}
-      data-entry-key="${entryKey}"
-      data-card-id="${cardId}"
-    >
-      ${entry.membership === undefined ? "" : `<div class="card-row-tray flex items-center">
+  const contextHtml = contextLabel ? `<span class="starred-context">${escapeHTML(contextLabel)}</span>` : "";
+  const copy = `${contextHtml}${renderCardContent(entry, readingDisplay)}`;
+  const isStarsActions = trayMode === "starred-actions";
+  const trayHtml = isStarsActions
+    ? `<div class="card-row-tray card-row-tray--stars flex items-stretch">
+        <button type="button" class="stars-tray-action stars-tray-action--context tappable"
+          data-action="stars/in-context" data-entry-key="${entryKey}"
+          aria-label="In context: ${translation}">${icon("open-in-full", { size: "sm" })}<span>In context</span></button>
+        <button type="button" class="stars-tray-action stars-tray-action--remove tappable"
+          data-action="stars/remove-card" data-entry-key="${entryKey}" data-card-id="${cardId}"
+          aria-label="Remove from stars: ${translation}">${icon("delete", { size: "sm" })}<span>Remove</span></button>
+      </div>`
+    : entry.membership === undefined
+      ? ""
+      : `<div class="card-row-tray flex items-center">
         <button
           class="icon-button card-star tappable"
           data-action="content/star-card"
@@ -78,18 +99,29 @@ export function renderCardRow(
           aria-pressed="${isStarred}"
           data-selected="${isStarred}"
         >${icon(isStarred ? "star-fill" : "star")}</button>
-      </div>`}
+      </div>`;
+  return `
+    <div
+      class="card-row-wrapper shrink-0 overflow-hidden${isStarsActions ? " card-row-wrapper--stars-actions" : ""}"
+      ${speaker ? `data-speaker="${speaker}"` : ""}
+      ${peekOverflow ? "data-peek-overflow" : ""}
+      data-starred="${isStarred}"
+      data-entry-key="${entryKey}"
+      data-card-id="${cardId}"
+    >
+      ${trayHtml}
       <div class="card-row flex-row items-start tappable"
-        data-action="content/open-card"
+        data-action="${escapeHTML(rowAction)}"
         data-entry-key="${entryKey}"
         >
+        <span class="card-corner-star" aria-hidden="true">${icon("star-fill")}</span>
         ${optionSeparator ? '<span class="card-option-separator">or</span>' : ""}
-        ${card.type === "phrase"
+        ${card.type === "phrase" && rowAction === "content/open-card"
           ? `<button type="button" class="card-term flex-col flex-1 min-w-0"
               aria-label="Phrase details: ${translation}">${copy}</button>`
           : `<div class="card-term flex-col flex-1 min-w-0">${copy}</div>`}
         <button type="button" class="card-speak tappable shrink-0"
-          data-action="content/speak-card"
+          data-action="${escapeHTML(speakAction)}"
           data-entry-key="${entryKey}"
           aria-label="Play pronunciation: ${translation}"
         >${icon("sound")}</button>

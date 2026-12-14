@@ -71,46 +71,46 @@ export const MembershipStars: Story = {
     const first = page.querySelector<HTMLElement>('.card-star')!;
     const cardId = first.dataset.cardId!;
     const copies = () => [...root.querySelectorAll<HTMLElement>(`[data-region="deck-pages"] .card-star[data-card-id="${cardId}"]`)];
-    const starredTab = () => root.querySelector<HTMLElement>('.book-tab[data-tab="starred"]');
+    const starsFab = () => root.querySelector<HTMLButtonElement>('[data-region="stars-fab"]')!;
     await expect(copies().length).toBeGreaterThan(1);
-    await expect(starredTab()).toBeNull();
+    await expect(starsFab()).toHaveAttribute('data-empty', 'true');
     await starFromKeyboard(first);
     await waitFor(() => expect(copies().every((button) => button.getAttribute('aria-pressed') === 'true')).toBe(true));
-    await waitFor(() => expect(starredTab()).toHaveAccessibleName('Starred, 1 card'));
+    await waitFor(() => expect(starsFab()).toHaveAttribute('data-empty', 'false'));
+    await expect(starsFab()).toHaveAccessibleName('Open 1 Star');
     await expect(await getReviewCards(data.deck!.id)).toHaveLength(1);
-    await expect(element('.book-page[data-tab="starred"] [data-action="content/review"]')).toBeEnabled();
     const other = data.decks.find((deck) => deck.lang === data.deck!.lang && deck.id !== data.deck!.id)!;
     await expect((await db.memberships.get([other.id, cardId]))?.starredAt).toBeNull();
     app.ui.transition('content/select-deck', { id: other.id });
     await waitFor(() => expect(content().deck?.id).toBe(other.id));
     await expect(element('[data-region="textbook-reader"]')).toHaveAttribute('data-active-tab', 'phrases');
-    await expect(starredTab()).toBeNull();
+    await expect(starsFab()).toHaveAttribute('data-empty', 'true');
     await expect(activePage().querySelector(`.card-star[data-card-id="${cardId}"]`)).toHaveAttribute('aria-pressed', 'false');
     await starFromKeyboard(activePage().querySelector<HTMLElement>(`.card-star[data-card-id="${cardId}"]`)!);
     await waitFor(async () => expect(await getReviewCards(other.id)).toHaveLength(1));
     app.ui.transition('content/select-deck', { id: data.deck!.id });
     await waitFor(() => expect(content().deck?.id).toBe(data.deck!.id));
-    await userEvent.click(tabButton('starred'));
-    const starred = activePage();
-    await expect(starred).toHaveAttribute('data-tab', 'starred');
-    await expect(starred.querySelectorAll('.starred-item')).toHaveLength(1);
-    await starFromKeyboard(starred.querySelector<HTMLElement>('.card-star')!);
-    await waitFor(() => expect(starred.querySelectorAll('.starred-item')).toHaveLength(0));
-    await expect(content().tab).toBe('starred');
-    await expect(starredTab()).not.toBeNull();
-    await expect(starred).toHaveFocus();
-    await expect(element('.book-page[data-tab="starred"] [data-action="content/review"]')).toBeDisabled();
+    await userEvent.click(starsFab());
+    await waitFor(() => expect(root.querySelector('.stars-panel')).not.toBeNull());
+    const starsPanel = root.querySelector<HTMLElement>('.stars-panel')!;
+    await expect(starsPanel.querySelector('[data-region="stars-title"]')).toHaveTextContent('1 Star');
+    await expect(starsPanel.querySelectorAll('.card-row-wrapper--stars-actions')).toHaveLength(1);
+    await userEvent.click(starsPanel.querySelector<HTMLElement>('[data-action="stars/remove-card"]')!);
+    await waitFor(() => expect(starsPanel.querySelectorAll('.card-row-wrapper--stars-actions')).toHaveLength(0));
+    await expect(starsPanel.querySelector('[data-region="stars-title"]')).toHaveTextContent('0 Stars');
+    await expect(starsPanel.querySelector('[data-region="stars-mode-switch"]')).toBeDisabled();
     await expect(await getReviewCards(data.deck!.id)).toHaveLength(0);
     await expect(await getReviewCards(other.id)).toHaveLength(1);
-    await openTab('phrases');
-    await waitFor(() => expect(starredTab()).toBeNull());
+    await userEvent.click(starsPanel.querySelector<HTMLElement>('[data-action="stars/close"]')!);
+    await waitFor(() => expect(root.querySelector('.stars-panel')).toBeNull());
+    await expect(starsFab()).toHaveAttribute('data-empty', 'true');
     await expect(copies().every((button) => button.getAttribute('aria-pressed') === 'false')).toBe(true);
     app.ui.transition('content/select-deck', { id: `lang:${data.deck!.lang}` });
     await waitFor(() => expect(root.querySelector('.phrasebook-title')).toHaveTextContent('Starred cards'));
     await expect([...root.querySelectorAll('.book-tab')].map((button) => button.textContent?.trim()))
       .toEqual(['Words', 'Phrases', 'Exchanges', 'Conversations']);
     await expect(root.querySelectorAll('.card-star')).toHaveLength(0);
-    logScenarioEvent('Shared occurrences, independent books, persistent tab, last unstar in Starred and read-only browse completed');
+    logScenarioEvent('Shared occurrences, independent books, persistent tab, Stars action pane and read-only browse completed');
   },
 };
 
@@ -243,7 +243,7 @@ export const StarTray: Story = {
     await userEvent.click(star);
     await waitFor(() => expect(activePage().querySelector(`.card-star[data-card-id="${cardId}"]`)).toHaveAttribute('aria-pressed', 'true'));
     await expect((await db.memberships.get([data.deck!.id, cardId]))?.starredAt).not.toBeNull();
-    await waitFor(() => expect(tabButton('starred')).toHaveAccessibleName('Starred, 1 card'));
+    await waitFor(() => expect(element('[data-region="stars-fab"]')).toHaveAccessibleName('Open 1 Star'));
     logScenarioEvent('Swipe reveals the tray, row tap closes it, tray star persists');
   },
 };
@@ -251,27 +251,32 @@ export const StarTray: Story = {
 export const InContext: Story = {
   ...appStory({ library: 'single', initial: 'textbook', starred: true }),
   globals: { viewport: { value: 'mobile', isRotated: false } },
-  parameters: { docs: { description: { story: 'Each Starred item names its topic and family. "In context ›" switches to the entry\'s category tab, expands its section if collapsed, scrolls the row below the pinned tabs and heading, flashes it and focuses its speak button. The section is collapsed first through its own heading.' } } },
+  parameters: { docs: { description: { story: 'Inside the Stars action pane, each card names its topic and family. Swiping left reveals "In context", which closes the sheet, switches to the entry\'s category tab, expands its section if collapsed, scrolls the row below the pinned tabs and heading, flashes it and focuses its speak button.' } } },
   play: async () => {
     const reader = await phrasebookPage();
-    await userEvent.click(tabButton('starred'));
-    const link = [...activePage().querySelectorAll<HTMLElement>('.starred-in-context')]
+    const { root } = getScenario();
+    await userEvent.click(element('[data-region="stars-fab"]'));
+    await waitFor(() => expect(root.querySelector('.stars-panel')).not.toBeNull());
+    const panel = root.querySelector<HTMLElement>('.stars-panel')!;
+    const contextBtn = [...panel.querySelectorAll<HTMLElement>('[data-action="stars/in-context"]')]
       .find((button) => content().cards.find((entry) => entry.key === button.dataset.entryKey)?.occurrence?.groupId !== undefined)!;
-    const entry = content().cards.find((candidate) => candidate.key === link.dataset.entryKey)!;
+    const entry = content().cards.find((candidate) => candidate.key === contextBtn.dataset.entryKey)!;
     const tab = entryTab(entry);
-    await expect(link.closest('.starred-item')!.querySelector('.starred-context')).toHaveTextContent(topics().find((group) => group.id === entry.occurrence!.groupId)!.title);
+    await expect(contextBtn.closest('.card-row-wrapper')!.querySelector('.starred-context')).toHaveTextContent(topics().find((group) => group.id === entry.occurrence!.groupId)!.title);
     const target = () => reader.querySelector<HTMLElement>(`.book-page[data-tab="${tab}"] .card-row-wrapper[data-entry-key="${CSS.escape(entry.key)}"]`)!;
     const targetGroup = target().closest<HTMLElement>('.book-group')!;
     const toggle = targetGroup.querySelector<HTMLElement>('.book-group-label')!;
-    const starredGroup = link.closest<HTMLElement>('.book-group')!;
+    // Close pane briefly to collapse the target group first, then reopen Stars and trigger In context.
+    await userEvent.click(panel.querySelector<HTMLElement>('[data-action="stars/close"]')!);
+    await waitFor(() => expect(root.querySelector('.stars-panel')).toBeNull());
     await userEvent.click(tabButton(tab));
     while (targetGroup.dataset.groupState !== 'collapsed') await userEvent.click(toggle);
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    await userEvent.click(tabButton('starred'));
-    if (starredGroup.dataset.groupState === 'collapsed') {
-      await userEvent.click(starredGroup.querySelector<HTMLElement>('.book-group-label')!);
-    }
-    await userEvent.click(link);
+    await userEvent.click(element('[data-region="stars-fab"]'));
+    await waitFor(() => expect(root.querySelector('.stars-panel')).not.toBeNull());
+    const reopenedBtn = root.querySelector<HTMLElement>(`.stars-panel [data-action="stars/in-context"][data-entry-key="${CSS.escape(entry.key)}"]`)!;
+    await userEvent.click(reopenedBtn);
+    await waitFor(() => expect(root.querySelector('.stars-panel')).toBeNull());
     await waitFor(() => expect(reader).toHaveAttribute('data-active-tab', tab));
     await expect(targetGroup).toHaveAttribute('data-group-state', 'expanded');
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
@@ -281,7 +286,7 @@ export const InContext: Story = {
     await expect(top).toBeGreaterThanOrEqual(element('[data-region="deck-tabs"]').getBoundingClientRect().bottom);
     await expect(bottom).toBeLessThanOrEqual(reader.getBoundingClientRect().bottom);
     await expect(target().querySelector('.card-speak')).toHaveFocus();
-    logScenarioEvent('In context switched tab, expanded the section, revealed, flashed and focused the row');
+    logScenarioEvent('In context closed Stars pane, switched tab, expanded the section, revealed, flashed and focused the row');
   },
 };
 
@@ -452,9 +457,6 @@ export const ReorderBoundaries: Story = {
     await click('.phrasebook-done');
     await waitFor(() => expect(content().editMode).toBe(false));
     await expect((await getCards(getScenario().data.deck!.id)).map((entry) => entry.key)).toEqual(original);
-    await openTab('starred');
-    app.ui.transition('content/enter-edit');
-    await expect(content().editMode).toBe(false);
-    logScenarioEvent('Cross-section, cross-turn, cross-family and cross-topic moves rejected; Starred cannot be reordered');
+    logScenarioEvent('Cross-section, cross-turn, cross-family and cross-topic moves rejected');
   },
 };

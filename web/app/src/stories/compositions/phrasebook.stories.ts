@@ -46,31 +46,32 @@ export const WordsTab: Story = {
 export const PhrasesTab: Story = { ...scene({}, 'Phrases tab: one section per topic with its things to say, then the Translations collection. Tapping a phrase row opens its breakdown; its trailing button speaks it.'), play: async () => { await clickTab('phrases'); } };
 export const ExchangesTab: Story = { ...scene({}, 'Exchanges tab: one section per exchange. Turns align by speaker; alternatives stay inside their turn, announced as "or". The heading\'s speaker button plays the exchange turn by turn.'), play: async () => { await clickTab('exchanges'); } };
 export const ConversationTab: Story = { ...scene({}, 'Conversation tab: one section per topic with speaker-aligned lines.'), play: async () => { await clickTab('conversation'); } };
-export const StarredTab: Story = {
-  ...scene({ starred: true }, 'Every membership starred: the compact star-icon Starred tab (its accessible name carries the count) follows the categories. Its page starts with Review, then Words and Phrases sections; each item names its topic and family and links back "In context ›". Starred deduplicates repeated membership occurrences and retains mixed Phrase, Word and Chunk entries.'),
+export const StarsActionPane: Story = {
+  ...scene({ starred: true }, 'Every membership starred: the phrasebook-accent Star FAB appears bottom-right with the count. Tapping it opens the Stars action pane titled "${count} Stars" with a Back chevron left, a Words ↔ Cards toggle switch right, and swipe-left In context + Remove actions on each card.'),
   play: async () => {
-    await clickTab('starred');
-    await expect(sectionKeys(activePage())).toEqual(['starred:words', 'starred:phrases']);
-    await expect(activePage().querySelector('[data-action="content/review"]')).toBeEnabled();
+    const reader = await phrasebookPage();
+    const fab = reader.querySelector<HTMLButtonElement>('[data-region="stars-fab"]')!;
+    await expect(fab).toHaveAttribute('data-empty', 'false');
+    await userEvent.click(fab);
+    await waitFor(() => expect(getScenario().root.querySelector('.stars-panel')).not.toBeNull());
+    await expect(getScenario().root.querySelector('[data-region="stars-mode-switch"]')).toBeEnabled();
   },
 };
-export const EmptyStarredKeptOpen: Story = {
-  ...scene({ starred: true }, 'Starred stays open after its last star is removed: the page shows its empty message, Review is disabled and focus stays on the page. Leaving the tab removes it.'),
+export const EmptyStarsKeptOpen: Story = {
+  ...scene({ starred: true }, 'Removing the last star inside the Stars action pane keeps the sheet open at "0 Stars", shows the empty state, and disables the Cards review switch; closing hides the Star FAB.'),
   play: async () => {
-    const page = await openTab('starred');
-    for (let star = page.querySelector<HTMLElement>('.card-star'); star; star = page.querySelector<HTMLElement>('.card-star')) {
-      const group = star.closest<HTMLElement>('.book-group');
-      if (group?.dataset.groupState === 'collapsed') {
-        await userEvent.click(group.querySelector<HTMLElement>('.book-group-label')!);
-      }
-      const remaining = page.querySelectorAll('.starred-item').length;
-      star.focus();
-      await userEvent.keyboard('{Enter}');
-      await waitFor(() => expect(page.querySelectorAll('.starred-item').length).toBeLessThan(remaining));
+    const reader = await phrasebookPage();
+    await userEvent.click(reader.querySelector<HTMLButtonElement>('[data-region="stars-fab"]')!);
+    await waitFor(() => expect(getScenario().root.querySelector('.stars-panel')).not.toBeNull());
+    const panel = getScenario().root.querySelector<HTMLElement>('.stars-panel')!;
+    for (let btn = panel.querySelector<HTMLElement>('[data-action="stars/remove-card"]'); btn; btn = panel.querySelector<HTMLElement>('[data-action="stars/remove-card"]')) {
+      const remaining = panel.querySelectorAll('[data-action="stars/remove-card"]').length;
+      await userEvent.click(btn);
+      await waitFor(() => expect(panel.querySelectorAll('[data-action="stars/remove-card"]').length).toBeLessThan(remaining));
     }
-    await expect(getScenario().app.ui.get('content').tab).toBe('starred');
-    await expect(page.querySelector('.book-page-empty')).toBeVisible();
-    await expect(page.querySelector('[data-action="content/review"]')).toBeDisabled();
+    await expect(panel.querySelector('[data-region="stars-title"]')).toHaveTextContent('0 Stars');
+    await expect(panel.querySelector('.stars-empty')).toBeVisible();
+    await expect(panel.querySelector('[data-region="stars-mode-switch"]')).toBeDisabled();
   },
 };
 export const DuplicateTopicTitles: Story = {

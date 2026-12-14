@@ -268,6 +268,8 @@ ruby[data-reading-mismatch] rt {
 }
 
 .card-speak {
+  position: relative;
+  z-index: 3;
   display: grid;
   place-items: center;
   width: 40px;
@@ -289,13 +291,81 @@ ruby[data-reading-mismatch] rt {
   height: 24px;
 }
 
-/* Starred rows are tinted wherever they appear, except in the Starred list itself. */
-.card-row-wrapper:has(.card-star[data-selected="true"]) .card-row {
-  background: var(--textbook-blue-soft);
+/* Starred cards keep a neutral gray surface and mark their top-right corner with a
+   quiet square corner tab (gray-100 background, caption star foreground). */
+#content-pane .card-stack {
+  transition: border-top-right-radius 140ms ease;
 }
 
-.card-stack--starred .card-row-wrapper .card-row {
-  background: var(--textbook-card);
+#content-pane .card-stack:has(> .card-row-wrapper:first-child[data-starred="true"]),
+#content-pane .card-stack:has(> .card-turn:first-child > .card-row-wrapper:first-child[data-starred="true"]) {
+  border-top-right-radius: 0;
+}
+
+.card-corner-star {
+  display: none;
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 2;
+  width: 34px;
+  height: 34px;
+  pointer-events: none;
+  background: var(--bg-subtle);
+  color: var(--fg-caption);
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+
+.card-corner-star .icon {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 11px;
+  height: 11px;
+}
+
+#content-pane .card-row-wrapper[data-starred="true"] > .card-row > .card-corner-star {
+  display: block;
+}
+
+/* Stars action pane: swipe-left tray exposing In context + Remove. */
+.card-row-wrapper--stars-actions .card-row {
+  background: var(--bg-surface);
+}
+
+.card-row-tray--stars {
+  width: 148px;
+  background: transparent;
+}
+
+.card-row-wrapper--stars-actions.card-row-wrapper--swiped .card-row,
+.card-row-wrapper--stars-actions:has(.card-row-tray :focus-visible) .card-row {
+  transform: translateX(-148px);
+}
+
+.stars-tray-action {
+  flex: 1 1 50%;
+  min-width: 74px;
+  border: 0;
+  padding: 6px 4px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font: 600 11px/1.1 var(--font-family-condensed);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.stars-tray-action--context {
+  background: var(--phrasebook-accent-soft);
+  color: var(--phrasebook-accent);
+}
+
+.stars-tray-action--remove {
+  background: hsl(var(--red-500) / 0.14);
+  color: var(--fg-warning);
 }
 
 #content-pane[data-edit-mode] .card-speak,
@@ -553,6 +623,189 @@ ruby[data-reading-mismatch] rt {
 .review-panel {
   z-index: 151;
   padding-bottom: env(safe-area-inset-bottom, 24px);
+}
+
+.review-subbar {
+  padding: 4px 16px 4px;
+}
+
+/* ── Stars Action Pane ── */
+
+.stars-panel {
+  z-index: 151;
+  background: var(--textbook-sheet);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.stars-panel-inner[data-stars-mode="words"] .stars-review-view {
+  display: none;
+}
+
+.stars-panel-inner[data-stars-mode="review"] .stars-words-view {
+  display: none;
+}
+
+.stars-header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px 10px;
+}
+
+.stars-header-leading {
+  display: flex;
+  justify-content: flex-start;
+}
+
+.stars-header-trailing {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.stars-back-button {
+  color: var(--fg-body);
+}
+
+.stars-header-title {
+  margin: 0;
+  text-align: center;
+  font-family: var(--textbook-heading);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 24px;
+  color: var(--fg-body);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Words (OFF / gray) <-> Cards (ON / phrasebook emphasis color) icon switch. */
+.stars-mode-switch {
+  position: relative;
+  display: inline-grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  width: 78px;
+  height: 40px;
+  padding: 3px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--bg-disabled);
+  transition: background-color 200ms ease;
+}
+
+.stars-mode-switch[aria-checked="true"] {
+  background: var(--phrasebook-accent);
+}
+
+.stars-mode-switch:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.stars-mode-switch-thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 36px;
+  height: 34px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+  box-shadow: 0 1px 4px hsl(var(--gray-900) / 0.18);
+  transform: translateX(0);
+  transition: transform 200ms cubic-bezier(0.2, 0.85, 0.28, 1);
+  pointer-events: none;
+}
+
+.stars-mode-switch[aria-checked="true"] .stars-mode-switch-thumb {
+  transform: translateX(36px);
+}
+
+.stars-mode-switch-icon {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  transition: color 180ms ease;
+}
+
+.stars-mode-switch[aria-checked="false"] .stars-mode-switch-icon--words {
+  color: var(--fg-body);
+}
+
+.stars-mode-switch[aria-checked="false"] .stars-mode-switch-icon--cards {
+  color: var(--fg-caption);
+}
+
+.stars-mode-switch[aria-checked="true"] .stars-mode-switch-icon--words {
+  color: hsl(var(--white) / 0.78);
+}
+
+.stars-mode-switch[aria-checked="true"] .stars-mode-switch-icon--cards {
+  color: var(--phrasebook-accent);
+}
+
+.stars-inline-error {
+  margin: 0;
+  padding: 6px 16px;
+  font-size: 14px;
+}
+
+.stars-inline-error[hidden] {
+  display: none;
+}
+
+.stars-list-scroll {
+  padding: 8px 10px 28px;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.stars-list-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.stars-list-scroll .book-group-heading {
+  background: var(--textbook-sheet);
+}
+
+.stars-list-scroll .card-term-target,
+.stars-list-scroll .card-term-english,
+.stars-list-scroll .card-term-reading {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.stars-list-scroll .source-context mark {
+  background: var(--phrasebook-accent-soft);
+  color: inherit;
+  border-radius: 3px;
+}
+
+.stars-empty {
+  display: none;
+  margin: 0;
+  padding: 40px 16px;
+  text-align: center;
+  font-size: 15px;
+}
+
+.stars-panel-inner[data-empty="true"] .stars-empty {
+  display: block;
+}
+
+.stars-review-view {
+  padding-bottom: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #content-pane .card-stack,
+  .stars-mode-switch,
+  .stars-mode-switch-thumb,
+  .stars-mode-switch-icon {
+    transition: none;
+  }
 }
 
 .review-direction-toggle {

@@ -28,6 +28,173 @@ interface RenderedReviewEntry {
 }
 
 /**
+ * Mounts the existing Review interface (direction toggle, flashcard, skeleton
+ * press-and-hold peek, swipe advance, reveal & audio controls) into an embedded
+ * container such as the Stars action pane's Cards mode.
+ */
+export function mountEmbeddedReview(
+  container: HTMLElement,
+  deck: Deck,
+  cards: readonly LibraryEntry[],
+): () => void {
+  const ordered = applyCardOrder(cards, deck.order);
+  const state: ReviewState = {
+    index: 0,
+    revealed: false,
+    reversed: false,
+  };
+  let disposed = false;
+  let disposeBinding = (): void => {};
+  let entranceFrame: number | undefined;
+  let entranceVisibleFrame: number | undefined;
+
+  function stopBinding(): void {
+    disposeBinding();
+    if (entranceFrame !== undefined) cancelAnimationFrame(entranceFrame);
+    if (entranceVisibleFrame !== undefined) cancelAnimationFrame(entranceVisibleFrame);
+    entranceFrame = undefined;
+    entranceVisibleFrame = undefined;
+  }
+
+  function setRevealAppearance(wrap: HTMLElement, revealed: boolean): void {
+    wrap.dataset.revealed = String(revealed);
+    const entry = ordered[state.index];
+    if (!entry || entry.card.type !== "chunk" || state.reversed) return;
+    const context = wrap.querySelector<HTMLElement>(
+      '[data-region="review-chunk-context"]',
+    );
+    if (!context) return;
+    context.innerHTML = renderSourceContext(
+      entry.card.source.snapshot,
+      entry.card.source.span,
+      { mask: !revealed },
+    );
+  }
+
+  function wirePeekReveal(wrap: HTMLElement | null): () => void {
+    const skeleton = wrap?.querySelector<HTMLElement>(".review-answer-skeleton");
+    if (!wrap || !skeleton) return () => {};
+
+    let active = false;
+    const end = (): void => {
+      if (!active) return;
+      active = false;
+      if (!state.revealed) setRevealAppearance(wrap, false);
+      document.removeEventListener("touchend", end);
+      document.removeEventListener("touchcancel", end);
+      document.removeEventListener("mouseup", end);
+    };
+
+    const begin = (event: TouchEvent | MouseEvent): void => {
+      if (state.revealed) return;
+      if (event.cancelable) event.preventDefault();
+      active = true;
+      setRevealAppearance(wrap, true);
+      document.addEventListener("touchend", end);
+      document.addEventListener("touchcancel", end);
+      document.addEventListener("mouseup", end);
+    };
+
+    skeleton.addEventListener("touchstart", begin, { passive: false });
+    skeleton.addEventListener("mousedown", begin);
+    return () => {
+      end();
+      skeleton.removeEventListener("touchstart", begin);
+      skeleton.removeEventListener("mousedown", begin);
+    };
+  }
+
+  function bind(): void {
+    const listeners = new AbortController();
+    const options = { signal: listeners.signal };
+
+    container
+      .querySelector<HTMLElement>('[data-action="review/toggle-direction"]')
+      ?.addEventListener("click", () => {
+        cancelSpeech();
+        state.reversed = !state.reversed;
+        state.revealed = false;
+        rerender();
+      }, options);
+
+    container
+      .querySelector<HTMLElement>('[data-action="review/toggle-reveal"]')
+      ?.addEventListener("click", () => {
+        state.revealed = !state.revealed;
+        rerender();
+      }, options);
+
+    container
+      .querySelector<HTMLElement>('[data-action="review/play"]')
+      ?.addEventListener("click", () => {
+        const entry = ordered[state.index];
+        if (!entry) return;
+        if (entry.card.type === "chunk") {
+          speak(entry.card.source.snapshot.text, entry.card.source.snapshot.lang);
+          return;
+        }
+        speak(ttsText(entry.card), entry.card.lang);
+      }, options);
+
+    const disposePeek = wirePeekReveal(container.querySelector<HTMLElement>(".review-card-wrap"));
+    const disposeSwipe = wireSwipeAdvance(
+      container.querySelector<HTMLElement>(".review-card-wrap"),
+      (direction) => {
+        const next = state.index + (direction === "left" ? 1 : -1);
+        if (next < 0 || next >= ordered.length) return;
+        cancelSpeech();
+        state.index = next;
+        state.revealed = false;
+        rerender(direction);
+      },
+    );
+    disposeBinding = () => {
+      listeners.abort();
+      disposePeek();
+      disposeSwipe();
+    };
+  }
+
+  function rerender(enterDirection?: SwipeDirection): void {
+    if (disposed) return;
+    stopBinding();
+    container.innerHTML = renderEmbeddedBody(ordered, state, deck.lang);
+    bind();
+    if (!enterDirection) return;
+
+    const wrap = container.querySelector<HTMLElement>(".review-card-wrap");
+    if (!wrap) return;
+    wrap.classList.add(
+      enterDirection === "left"
+        ? "review-card-wrap--from-right"
+        : "review-card-wrap--from-left",
+    );
+    entranceFrame = requestAnimationFrame(() => {
+      entranceFrame = undefined;
+      if (disposed) return;
+      entranceVisibleFrame = requestAnimationFrame(() => {
+        entranceVisibleFrame = undefined;
+        if (disposed) return;
+        wrap.classList.remove(
+          "review-card-wrap--from-right",
+          "review-card-wrap--from-left",
+        );
+      });
+    });
+  }
+
+  rerender();
+
+  return () => {
+    if (disposed) return;
+    disposed = true;
+    cancelSpeech();
+    stopBinding();
+    container.innerHTML = "";
+  };
+}
+
+/**
  * Opens the full-height reviewer over an already ordered, unique starred set.
  * The deck's session order is applied exactly once here.
  */
@@ -343,23 +510,13 @@ function renderEntry(entry: LibraryEntry, state: ReviewState): RenderedReviewEnt
   };
 }
 
-function renderBody(
+function renderReviewContent(
   ordered: readonly LibraryEntry[],
   state: ReviewState,
   deckLang: Lang,
-): string {
+): { directionToggle: string; stageHTML: string } | null {
   const entry = ordered[state.index];
-  if (!entry) {
-    return `
-      ${renderPaneHeader({
-        leading: headerIconButton("close", { action: "review/close", label: "Close" }),
-        title: headerTitle("Review"),
-      })}
-      <div class="review-empty text-center fg-secondary flex-1 flex-col items-center justify-center">
-        <p>No cards to review.</p>
-      </div>
-    `;
-  }
+  if (!entry) return null;
 
   const flag = LANG_FLAGS[deckLang];
   const promptLanguage = state.reversed ? LANG_NAMES[deckLang] : "English";
@@ -367,16 +524,13 @@ function renderBody(
   const answerLanguage = state.reversed ? "English" : LANG_NAMES[deckLang];
   const rendered = renderEntry(entry, state);
 
-  return `
-    ${renderPaneHeader({
-      leading: headerIconButton("close", { action: "review/close", label: "Close" }),
-      title: '<span class="pane-header-title flex-1"></span>',
-      trailing: `<button class="review-direction-toggle flex items-center tappable" data-action="review/toggle-direction" aria-label="Toggle direction">
+  const directionToggle = `<button class="review-direction-toggle flex items-center tappable" data-action="review/toggle-direction" aria-label="Toggle direction">
         <span class="review-direction-flag">${escapeHTML(promptFlag)}</span>
         <span class="review-direction-lang text-body2 fg-secondary">${escapeHTML(promptLanguage)}</span>
         ${icon("swap-vert", { size: "sm", className: "review-direction-icon" })}
-      </button>`,
-    })}
+      </button>`;
+
+  const stageHTML = `
     <div class="review-card-wrap flex-1 flex-col items-center justify-center" data-revealed="${state.revealed}">
       <div class="review-card bg-surface flex-col items-center justify-center">
         <div class="review-prompt text-h2 fg-body">${rendered.promptHTML}</div>
@@ -396,5 +550,54 @@ function renderBody(
       </button>
       <button class="icon-button review-play" data-action="review/play" aria-label="Play audio">${icon("sound")}</button>
     </div>
+  `;
+
+  return { directionToggle, stageHTML };
+}
+
+function renderEmbeddedBody(
+  ordered: readonly LibraryEntry[],
+  state: ReviewState,
+  deckLang: Lang,
+): string {
+  const content = renderReviewContent(ordered, state, deckLang);
+  if (!content) {
+    return `
+      <div class="review-empty text-center fg-secondary flex-1 flex-col items-center justify-center">
+        <p>No cards to review.</p>
+      </div>
+    `;
+  }
+  return `
+    <div class="review-subbar flex items-center justify-end">${content.directionToggle}</div>
+    ${content.stageHTML}
+  `;
+}
+
+function renderBody(
+  ordered: readonly LibraryEntry[],
+  state: ReviewState,
+  deckLang: Lang,
+): string {
+  const content = renderReviewContent(ordered, state, deckLang);
+  if (!content) {
+    return `
+      ${renderPaneHeader({
+        leading: headerIconButton("close", { action: "review/close", label: "Close" }),
+        title: headerTitle("Review"),
+      })}
+      <div class="review-empty text-center fg-secondary flex-1 flex-col items-center justify-center">
+        <p>No cards to review.</p>
+      </div>
+    `;
+  }
+
+  return `
+    ${renderPaneHeader({
+      leading: headerIconButton("close", { action: "review/close", label: "Close" }),
+      title: '<span class="pane-header-title flex-1"></span>',
+      trailing: content.directionToggle,
+    })}
+    ${content.stageHTML}
   `;
 }

@@ -2,8 +2,8 @@
 kind: spec
 status: current
 summary: Step-by-step web user journeys — guided creation, browsing and starring a phrasebook, and starred-card Review.
-sources: [web/app/src/panes/action-pane.ts, web/app/src/panes/content-pane.ts, web/app/src/components/creation-panel.ts, web/app/src/panes/nav-pane.ts, web/app/src/panes/details-pane.ts, web/app/src/components/review-panel.ts, web/app/src/js/phrasebook-tabs.ts]
-verified: 2026-12-11
+sources: [web/app/src/panes/action-pane.ts, web/app/src/panes/content-pane.ts, web/app/src/components/creation-panel.ts, web/app/src/panes/nav-pane.ts, web/app/src/panes/details-pane.ts, web/app/src/components/review-panel.ts, web/app/src/components/stars-panel.ts, web/app/src/js/phrasebook-tabs.ts]
+verified: 2026-12-14
 ---
 
 # User journeys
@@ -17,7 +17,7 @@ These are the web client's journeys. Pane vocabulary is defined in [design](desi
 | **Navigation pane** | Shell layer, revealed when content slides aside | Landing page, library navigation |
 | **Content pane** | Main content layer; swaps screens in place | Phrasebook, browse list |
 | **Details pane** | Expands from a phrase card over a scrim | On-demand phrase breakdown (web) |
-| **Action pane** | Modal bottom sheet over a scrim | Creation, review, settings, JSON export |
+| **Action pane** | Modal bottom sheet over a scrim | Creation, stars (list + embedded review), review, settings, JSON export |
 
 Content names describe what a pane renders; they do not create new pane components. **Creation** and **Review**, for example, are two modes of the action pane.
 
@@ -90,12 +90,12 @@ Content names describe what a pane renders; they do not create new pane componen
 
 1. **Open a phrasebook.** Selecting a recent or language-grouped phrasebook opens its illustrated page, as does completing creation. The bubble title collapses to a slim bar as the page scrolls, and the category tabs pin beneath it.
 2. **Choose a category.**
-   - **Words**, **Phrases**, **Exchanges** and **Conversation** tabs are always present; a star **Starred** tab follows once the phrasebook has stars and is absent at zero. The selected tab carries over to the next phrasebook, except Starred.
+   - **Words**, **Phrases**, **Exchanges** and **Conversation** tabs are always present and carry over to the next phrasebook. Once the phrasebook has at least one starred item, a phrasebook-accent **Star FAB** (`★ N`) appears in the bottom right.
    - Each category gathers every topic: Words sections are word families, Phrases sections each topic's Things to say, Exchanges sections exchanges, and Conversation sections each topic's example conversation, including topics with equal titles. Section headings stay pinned while their section scrolls, and tapping one collapses or expands it.
    - Unplaced entries appear as **Saved words** and **Saved chunks** on Words and **Translations** on Phrases.
 3. **Read an exchange or example.** Exchanges read top to bottom; partner cards have a gray left edge and the learner's a gray right edge. Each titled exchange has explicit response options within a turn, and Example conversation is a separate linear sequence without alternatives. When an exchange or conversation group is expanded, its heading shows a star control (left) and a sound control (right) to star or play the whole group.
 4. **Use a card.** Every card's sound control speaks it, and tapping a Word or Chunk also speaks it. Tapping a phrase opens its breakdown. Select any phrase part to inspect its words, an optional grammar note and optional example sentences. The source stays visible during generation and errors, with Retry after a failure.
-5. **Prioritize.** Swipe a card left (or focus its star) to reveal the star, which changes the review set without opening details or speaking; expand an exchange or conversation to star the full group. Starred cards are tinted; the phrasebook Starred tab groups starred items under **Words**, **Phrases**, **Exchanges**, and **Conversation** (with **In context ›** on cards and **Review starred cards** when reviewable cards are starred), and a language's **Starred cards** view shows that language's starred items read-only under **Words**, **Phrases**, **Exchanges**, and **Conversations**.
+5. **Prioritize.** Swipe a card left (or focus its star) to reveal the star, which changes the review set without opening details or speaking; expand an exchange or conversation to star the full group. Starred cards show a square top-right corner star tab (`gray-100` fill, `caption` star) on neutral cards. Tapping the bottom-right **Star FAB** opens the `${count} Stars` action pane grouping starred **Words**, **Phrases**, **Exchanges**, and **Conversation** (swiping a card left inside the sheet reveals **In context** and **Remove**), while a language's **Starred cards** view shows that language's starred items read-only under **Words**, **Phrases**, **Exchanges**, and **Conversations**.
 6. **Return or maintain content.** Close, Escape, the scrim, or swiping the breakdown down from its top returns to the original card and scroll position. Settings open from the title bar and hold **Reorder cards**, which shows Cancel and Done in the title bar. Neither edits card content. Reorder stays within one topic's section, one exchange turn's response options, or one Word family. Opening another pane dismisses the breakdown rather than stacking task interfaces.
 
 ### Key rules
@@ -103,7 +103,7 @@ Content names describe what a pane renders; they do not create new pane componen
 - Occurrences retain group, section, speaker when applicable, and translation through persistence. Exchange options retain exchange ID and turn index; Word placements retain family ownership. Exchange/family titles and ordering survive reload and backup.
 - Conversation order and titled Word families come from generated groups; the learner is not asked to file generated cards. Shared Words keep their placements in every topic/family.
 - Starring is bounded binary emphasis, not a score or progress state.
-- **Review starred cards** heads the Starred tab. Extending an existing phrasebook is not part of the current flow.
+- **Review** is toggled via the top-right Words ↔ Cards switch in the Stars action pane. Extending an existing phrasebook is not part of the current flow.
 
 ## Journey 3 — Reviewing starred cards
 
@@ -113,7 +113,7 @@ Content names describe what a pane renders; they do not create new pane componen
 
 ### Entry
 
-The learner opens the Starred tab, which exists once at least one card is starred, and taps **Review starred cards**. Review receives every starred card ordered by the phrasebook's saved card order (`default`, `reverse`, or `random`). Removing the final star does not navigate away; the open Starred tab shows its empty state with Review disabled, and the tab disappears once the learner leaves it.
+The learner taps the bottom-right **Star FAB** (`★ N`), which appears once at least one item is starred, to open the `${count} Stars` action pane, then flips the top-right **Words ↔ Cards** switch ON to enter Review. Review receives every starred individual card ordered by the phrasebook's saved card order (`default`, `reverse`, or `random`). Removing the final star inside the Stars pane leaves the sheet open at `0 Stars` with the Cards switch disabled, and closing hides the Star FAB.
 
 ### Review states
 
