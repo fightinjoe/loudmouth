@@ -2,6 +2,7 @@ import { getCards, getCardsByLang, getDecks, getLangs, getStarredByLang, updateD
 import { LANG_FLAGS, LANG_NAMES, isContentLanguage } from '../js/lang';
 import { setAttrSafe, setListHTMLSafe } from '../js/uiState';
 import { getSessionState, saveSessionState } from '../js/preferences';
+import { HEADER_COLLAPSE_PX, headerMotion, prefersReducedMotion } from '../js/header-motion';
 import { renderPhrasebookRow } from '../components/phrasebook-row';
 import { renderBook, handleBookImageError } from '../components/book';
 import { renderLanguage } from '../components/language';
@@ -78,12 +79,6 @@ function overscrollRubberBand(raw:number,maxTravel = OVERSCROLL_MAX_TRAVEL):numb
   if (!raw) return 0;
   const abs = Math.abs(raw);
   return Math.sign(raw) * (abs * OVERSCROLL_SLOPE * maxTravel) / (maxTravel + abs * OVERSCROLL_SLOPE);
-}
-
-function prefersReducedMotion():boolean {
-  return typeof window !== 'undefined'
-    && typeof window.matchMedia === 'function'
-    && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
 function wireEmptyOverscroll(pane:HTMLElement,onRelease?:()=>void):{setEnabled:(enabled:boolean)=>void;dispose:()=>void} {
@@ -222,9 +217,6 @@ function wireEmptyOverscroll(pane:HTMLElement,onRelease?:()=>void):{setEnabled:(
 
 const NAV_BACKGROUND_URL = '/textbook/home-frogs.png';
 type NavVisualState = 'empty' | 'populated';
-const NAV_HEADER_COLLAPSE_PX = 150;
-const NAV_HEADER_EXPAND_PX = 110;
-const NAV_HEADER_FADE_SPAN = 120;
 
 const decodedBackgrounds = new Set<string>();
 
@@ -380,7 +372,7 @@ const navPane = {
       if (cachedSnapY !== null) return cachedSnapY;
       const leadHeight = leadEl?.offsetHeight ?? 0;
       const tabsTop = tabsEl ? (parseFloat(getComputedStyle(tabsEl).top) || 0) : 0;
-      cachedSnapY = Math.max(NAV_HEADER_COLLAPSE_PX, Math.round(leadHeight - tabsTop));
+      cachedSnapY = Math.max(HEADER_COLLAPSE_PX, Math.round(leadHeight - tabsTop));
       return cachedSnapY;
     };
     const updateScrollMotion = ():void => {
@@ -392,27 +384,12 @@ const navPane = {
         if (minibarEl) minibarEl.style.opacity = '';
         return;
       }
-      const y = Math.max(0, scrollEl.scrollTop);
-      const snapY = measureSnapY();
       const collapsed = pane.classList.contains('nav-pane--collapsed');
-      const collapseAt = Math.min(NAV_HEADER_COLLAPSE_PX, snapY);
-      const expandAt = Math.min(NAV_HEADER_EXPAND_PX, Math.max(0, collapseAt - 40));
-      const nextCollapsed = collapsed ? y >= expandAt : y > collapseAt;
-      if (nextCollapsed !== collapsed) pane.classList.toggle('nav-pane--collapsed', nextCollapsed);
-      if (leadArtEl) {
-        leadArtEl.style.transform = !prefersReducedMotion() && y > 0
-          ? `translate3d(0, ${(y * OVERSCROLL_PARALLAX).toFixed(1)}px, 0)`
-          : '';
-      }
-      const fadeStart = Math.max(0, snapY - NAV_HEADER_FADE_SPAN);
-      const progress = Math.max(0, Math.min(1, (y - fadeStart) / Math.max(1, snapY - fadeStart)));
-      // Fade the speech bubble out completely before bringing in the slim minibar so titles never overlap.
-      const bubbleOpacity = Math.max(0, Math.min(1, 1 - progress / 0.55));
-      const minibarOpacity = Math.max(0, Math.min(1, (progress - 0.5) / 0.5));
-      if (minibarEl) minibarEl.style.opacity = minibarOpacity <= 0 ? '0' : minibarOpacity >= 1 ? '1' : minibarOpacity.toFixed(3);
-      if (leadBubbleEl) {
-        leadBubbleEl.style.opacity = bubbleOpacity <= 0 ? '0' : bubbleOpacity >= 1 ? '1' : bubbleOpacity.toFixed(3);
-      }
+      const motion = headerMotion(scrollEl.scrollTop, measureSnapY(), collapsed, prefersReducedMotion());
+      if (motion.collapsed !== collapsed) pane.classList.toggle('nav-pane--collapsed', motion.collapsed);
+      if (leadArtEl) leadArtEl.style.transform = motion.artTransform;
+      if (minibarEl) minibarEl.style.opacity = motion.minibarOpacity;
+      if (leadBubbleEl) leadBubbleEl.style.opacity = motion.bubbleOpacity;
     };
     const onScroll = ():void => {
       if (!pane || pane.dataset.state !== 'populated') return;

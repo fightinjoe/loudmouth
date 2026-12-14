@@ -3,22 +3,22 @@ import type { Group, LibraryEntry } from "./library-types";
 /**
  * Phrasebook view model. The page is organized by four category tabs; each tab
  * lists every topic's content for that category as sections. Unplaced
- * collections join the Words and Phrases tabs, while starred items are gathered
+ * collections join the Phrases and Words tabs, while starred items are gathered
  * into the Stars action pane via `getStarredCollection`.
  */
 export type CategoryKey = "words" | "phrases" | "exchanges" | "conversation";
 export type TabKey = CategoryKey;
 
 export const CATEGORIES: readonly { key: CategoryKey; title: string; empty: string }[] = [
-  { key: "words", title: "Words", empty: "No words in this phrasebook." },
   { key: "phrases", title: "Phrases", empty: "No phrases in this phrasebook." },
+  { key: "words", title: "Words", empty: "No words in this phrasebook." },
   { key: "exchanges", title: "Exchanges", empty: "No exchanges in this phrasebook." },
   { key: "conversation", title: "Conversation", empty: "No conversation in this phrasebook." },
 ];
 
 export const LANGUAGE_STARRED_CATEGORIES: readonly { key: CategoryKey; title: string; empty: string }[] = [
-  { key: "words", title: "Words", empty: "No starred words." },
   { key: "phrases", title: "Phrases", empty: "No starred phrases." },
+  { key: "words", title: "Words", empty: "No starred words." },
   { key: "exchanges", title: "Exchanges", empty: "No starred exchanges." },
   { key: "conversation", title: "Conversations", empty: "No starred conversations." },
 ];
@@ -253,7 +253,7 @@ export function getDeckTabs(
 }
 
 /**
- * Language-wide Starred cards view: four category tabs (Words, Phrases, Exchanges, Conversations)
+ * Language-wide Starred cards view: four category tabs (Phrases, Words, Exchanges, Conversations)
  * showing only items starred in that language. Groups retain incoming deck-recency order.
  */
 export function getLanguageStarredTabs(
@@ -347,10 +347,10 @@ export function getLanguageStarredTabs(
   }));
 }
 
-/** The requested category tab when present; falls back to Words. */
+/** The requested category tab when present; falls back to Phrases. */
 export function resolveTab(tabs: readonly DeckTab[], requested: TabKey | string): TabKey {
   const match = tabs.find((tab) => tab.key === requested);
-  return match ? match.key : "words";
+  return match ? match.key : "phrases";
 }
 
 /** The category tab that shows an entry in context. */

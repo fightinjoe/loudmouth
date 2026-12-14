@@ -8,7 +8,7 @@ import { activePage, openTab, phrasebookPage, tabButton } from '../support/phras
 
 const meta = {
   title: 'Compositions/Phrasebook', tags: ['autodocs'], argTypes: {},
-  parameters: { layout: 'fullscreen', docs: { description: { component: 'src/panes/content-pane.ts and content-pane-render.ts: renderDeckBody under the real content owner, composing src/components/phrasebook-title.ts and card.ts. The title layer sits over a scroller whose cover and language pill give way to sticky category tabs (Words, Phrases, Exchanges, Conversation, then a star-icon Starred tab while anything is starred). Each tab is a page of sticky, collapsible section headings over rounded card stacks: word families then Saved words/chunks; each topic\'s phrases then Translations; one section per exchange with its speaker turns and a play-all button; each topic\'s conversation. The fixture has three topics, each with one word family, phrases, an exchange with alternative responses and a conversation, plus unplaced Translations, Saved words and Saved chunks. Stories select tabs by clicking them or through the production content/set-tab transition; stars, speech, collapsing and reordering remain live against isolated IndexedDB.' } } },
+  parameters: { layout: 'fullscreen', docs: { description: { component: 'src/panes/content-pane.ts and content-pane-render.ts: renderDeckBody under the real content owner, composing src/components/phrasebook-title.ts and card.ts. The title layer sits over a scroller whose cover and language pill give way to sticky category tabs (Phrases, Words, Exchanges, Conversation, then a star-icon Starred tab while anything is starred). Each tab is a page of sticky, collapsible section headings over rounded card stacks: each topic\'s phrases then Translations; word families then Saved words/chunks; one section per exchange with its speaker turns and a play-all button; each topic\'s conversation. The fixture has three topics, each with one word family, phrases, an exchange with alternative responses and a conversation, plus unplaced Translations, Saved words and Saved chunks. Stories select tabs by clicking them or through the production content/set-tab transition; stars, speech, collapsing and reordering remain live against isolated IndexedDB.' } } },
 } satisfies Meta;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -34,23 +34,29 @@ async function showSection(tab: TabKey, sectionKey: string): Promise<void> {
   reader.scrollTop += section.getBoundingClientRect().top - reader.querySelector('.book-tabs')!.getBoundingClientRect().bottom;
 }
 
-export const WordsTab: Story = {
-  ...scene({}, 'Words, the default tab: one section per word family, its topic\'s Drinks, then the Saved words and Saved chunks collections. Nothing is starred, so the tab bar has no Starred tab.'),
+export const PhrasesTab: Story = {
+  ...scene({}, 'Phrases, the default tab: one section per topic with its things to say, then the Translations collection. Tapping a phrase row opens its breakdown; its trailing button speaks it. Nothing is starred, so the tab bar has no Starred tab.'),
   play: async () => {
     await phrasebookPage();
-    await expect(getScenario().app.ui.get('content').tab).toBe('words');
+    await expect(getScenario().app.ui.get('content').tab).toBe('phrases');
     await expect(getScenario().root.querySelectorAll('.book-tab')).toHaveLength(4);
+    await expect(sectionKeys(activePage()).at(-1)).toBe('translations');
+  },
+};
+export const WordsTab: Story = {
+  ...scene({}, 'Words tab: one section per word family, its topic\'s Drinks, then the Saved words and Saved chunks collections.'),
+  play: async () => {
+    await clickTab('words');
     await expect(sectionKeys(activePage()).slice(-2)).toEqual(['words', 'chunks']);
   },
 };
-export const PhrasesTab: Story = { ...scene({}, 'Phrases tab: one section per topic with its things to say, then the Translations collection. Tapping a phrase row opens its breakdown; its trailing button speaks it.'), play: async () => { await clickTab('phrases'); } };
 export const ExchangesTab: Story = { ...scene({}, 'Exchanges tab: one section per exchange. Turns align by speaker; alternatives stay inside their turn, announced as "or". The heading\'s speaker button plays the exchange turn by turn.'), play: async () => { await clickTab('exchanges'); } };
 export const ConversationTab: Story = { ...scene({}, 'Conversation tab: one section per topic with speaker-aligned lines.'), play: async () => { await clickTab('conversation'); } };
 export const StarsActionPane: Story = {
   ...scene({ starred: true }, 'Every membership starred: the phrasebook-accent Star FAB appears bottom-right with the count. Tapping it opens the Stars action pane titled "${count} Stars" with a Back chevron left, a Words ↔ Cards toggle switch right, and swipe-left In context + Remove actions on each card.'),
   play: async () => {
-    const reader = await phrasebookPage();
-    const fab = reader.querySelector<HTMLButtonElement>('[data-region="stars-fab"]')!;
+    await phrasebookPage();
+    const fab = getScenario().root.querySelector<HTMLButtonElement>('[data-region="stars-fab"]')!;
     await expect(fab).toHaveAttribute('data-empty', 'false');
     await userEvent.click(fab);
     await waitFor(() => expect(getScenario().root.querySelector('.stars-panel')).not.toBeNull());
@@ -60,8 +66,8 @@ export const StarsActionPane: Story = {
 export const EmptyStarsKeptOpen: Story = {
   ...scene({ starred: true }, 'Removing the last star inside the Stars action pane keeps the sheet open at "0 Stars", shows the empty state, and disables the Cards review switch; closing hides the Star FAB.'),
   play: async () => {
-    const reader = await phrasebookPage();
-    await userEvent.click(reader.querySelector<HTMLButtonElement>('[data-region="stars-fab"]')!);
+    await phrasebookPage();
+    await userEvent.click(getScenario().root.querySelector<HTMLButtonElement>('[data-region="stars-fab"]')!);
     await waitFor(() => expect(getScenario().root.querySelector('.stars-panel')).not.toBeNull());
     const panel = getScenario().root.querySelector<HTMLElement>('.stars-panel')!;
     for (let btn = panel.querySelector<HTMLElement>('[data-action="stars/remove-card"]'); btn; btn = panel.querySelector<HTMLElement>('[data-action="stars/remove-card"]')) {

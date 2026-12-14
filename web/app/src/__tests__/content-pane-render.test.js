@@ -162,7 +162,7 @@ const rowKeys = (container) => [...container.querySelectorAll(".card-row-wrapper
 
 describe("phrasebook tabs", () => {
   it("always offers the four categories, adding Starred only while something is starred or it is kept open", () => {
-    const categories = ["words", "phrases", "exchanges", "conversation"];
+    const categories = ["phrases", "words", "exchanges", "conversation"];
     expect(tabKeys(getDeckTabs([], []))).toEqual(categories);
     expect(tabKeys(getDeckTabs(restaurantEntries(), restaurant))).toEqual(categories);
 
@@ -178,9 +178,9 @@ describe("phrasebook tabs", () => {
     expect(starsLabel(4)).toBe("4 Stars");
   });
 
-  it("resolves a missing or legacy Starred tab to Words and keeps any category tab the phrasebook has", () => {
+  it("resolves a missing or legacy Starred tab to Phrases and keeps any category tab the phrasebook has", () => {
     const tabs = getDeckTabs(restaurantEntries(), restaurant);
-    expect(resolveTab(tabs, "starred")).toBe("words");
+    expect(resolveTab(tabs, "starred")).toBe("phrases");
     expect(resolveTab(tabs, "conversation")).toBe("conversation");
   });
 
@@ -259,13 +259,13 @@ describe("phrasebook tab rendering", () => {
     expect([...root.querySelectorAll('.book-tab[role="tab"]')].map((tab) => [
       tab.dataset.tab, tab.textContent.trim(), tab.getAttribute("aria-selected"), tab.getAttribute("tabindex"), tab.dataset.action,
     ])).toEqual([
-      ["words", "Words", "false", "-1", "content/set-tab"],
       ["phrases", "Phrases", "false", "-1", "content/set-tab"],
+      ["words", "Words", "false", "-1", "content/set-tab"],
       ["exchanges", "Exchanges", "true", "0", "content/set-tab"],
       ["conversation", "Conversation", "false", "-1", "content/set-tab"],
     ]);
     expect([...root.querySelectorAll(".book-page")].map((page) => page.dataset.tab))
-      .toEqual(["words", "phrases", "exchanges", "conversation"]);
+      .toEqual(["phrases", "words", "exchanges", "conversation"]);
     expect(root.querySelector(".book-review")).toBeNull();
   });
 
@@ -327,8 +327,8 @@ describe("phrasebook tab rendering", () => {
     expect(states("conversation")).toEqual([["peek", "true"]]);
     expect([...root.querySelectorAll('.book-page:not([data-tab="exchanges"]) [data-region="section-cards"]')]
       .map((stack) => stack.dataset.reorderRegion)).toEqual([
-      "family:f-drinks", "family:f-money", "words", "chunks",
       "thingsToSay:g-order", "thingsToSay:g-pay", "translations",
+      "family:f-drinks", "family:f-money", "words", "chunks",
       "exampleConversation:g-pay",
     ]);
     expect(root.querySelector(".book-group-speak")).toBe(root.querySelector('.book-page[data-tab="exchanges"] .book-group-speak'));
@@ -624,16 +624,16 @@ describe("phrasebook tab rendering", () => {
     ];
     const tabs = getLanguageStarredTabs(entries, starredGroups);
     expect(tabs.map((tab) => [tab.key, tab.title])).toEqual([
-      ["words", "Words"],
       ["phrases", "Phrases"],
+      ["words", "Words"],
       ["exchanges", "Exchanges"],
       ["conversation", "Conversations"],
     ]);
 
     const root = render(entries, starredGroups, "starred", systemDeck);
-    expect(root.querySelector(".phrasebook-reader").dataset.activeTab).toBe("words");
+    expect(root.querySelector(".phrasebook-reader").dataset.activeTab).toBe("phrases");
     expect([...root.querySelectorAll('.book-tab[role="tab"]')].map((tab) => tab.textContent.trim()))
-      .toEqual(["Words", "Phrases", "Exchanges", "Conversations"]);
+      .toEqual(["Phrases", "Words", "Exchanges", "Conversations"]);
     expect(pageSections(root, "words")).toEqual([
       ["family:f-drinks", "Drinks", ["w-water", "w-coffee", "w-juice"]],
       ["chunks", "Saved chunks", [chunk.key]],
@@ -656,9 +656,9 @@ describe("phrasebook tab rendering", () => {
       group.querySelector(".book-group-label").getAttribute("aria-expanded"),
     ]);
     expect(groupStates).toEqual([
+      ["topic:g-order", "expanded", "true"],
       ["family:f-drinks", "expanded", "true"],
       ["chunks", "expanded", "true"],
-      ["topic:g-order", "expanded", "true"],
       ["exchange:x-table", "expanded", "true"],
       ["conversation:g-order", "expanded", "true"],
     ]);

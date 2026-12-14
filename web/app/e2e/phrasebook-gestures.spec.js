@@ -74,21 +74,21 @@ async function swipe(page, from, to, { cancel = false } = {}) {
 }
 
 test('category tabs show topic-aware sections and follow clicks and arrow keys', async ({ page }) => {
-  await expect(tabs(page)).toHaveText(['Words', 'Phrases', 'Exchanges', 'Conversation'])
-  await expect(tab(page, 'Words')).toHaveAttribute('aria-selected', 'true')
-  const words = bookPage(page, 'words')
-  await expect(sectionTitles(words)).toHaveText(titles.flatMap(() => families.map(([title]) => title)))
-  await expect(words.locator('.book-group').nth(3).locator('.card-term-english').first()).toHaveText('word 1-0-0')
-  await expect(words.locator('.book-group').first().locator('.card-row')).toHaveCount(4)
-
-  await tab(page, 'Phrases').click()
-  await expect(reader(page)).toHaveAttribute('data-active-tab', 'phrases')
+  await expect(tabs(page)).toHaveText(['Phrases', 'Words', 'Exchanges', 'Conversation'])
+  await expect(tab(page, 'Phrases')).toHaveAttribute('aria-selected', 'true')
   const phrases = bookPage(page, 'phrases')
-  await expect(phrases).toBeVisible()
-  await expect(words).toBeHidden()
   // Topics with the same title stay separate sections.
   await expect(sectionTitles(phrases)).toHaveText(titles)
   await expect(phrases.locator('.book-group').nth(1).locator('.card-term-english').first()).toHaveText('Hello 1-0')
+
+  await tab(page, 'Words').click()
+  await expect(reader(page)).toHaveAttribute('data-active-tab', 'words')
+  const words = bookPage(page, 'words')
+  await expect(words).toBeVisible()
+  await expect(phrases).toBeHidden()
+  await expect(sectionTitles(words)).toHaveText(titles.flatMap(() => families.map(([title]) => title)))
+  await expect(words.locator('.book-group').nth(3).locator('.card-term-english').first()).toHaveText('word 1-0-0')
+  await expect(words.locator('.book-group').first().locator('.card-row')).toHaveCount(4)
 
   await page.keyboard.press('ArrowRight')
   await expect(tab(page, 'Exchanges')).toHaveAttribute('aria-selected', 'true')
@@ -96,8 +96,8 @@ test('category tabs show topic-aware sections and follow clicks and arrow keys',
   await page.keyboard.press('End')
   await expect(tab(page, 'Conversation')).toHaveAttribute('aria-selected', 'true')
   await page.keyboard.press('Home')
-  await expect(tab(page, 'Words')).toHaveAttribute('aria-selected', 'true')
-  await expect(words).toBeVisible()
+  await expect(tab(page, 'Phrases')).toHaveAttribute('aria-selected', 'true')
+  await expect(phrases).toBeVisible()
 })
 
 test('exchanges keep alternatives inside their turn and play each turn’s first option', async ({ page }) => {
@@ -132,6 +132,7 @@ test('exchanges keep alternatives inside their turn and play each turn’s first
 })
 
 test('a word row speaks, a phrase row opens its breakdown, and the speak button only speaks', async ({ page }) => {
+  await tab(page, 'Words').click()
   await bookPage(page, 'words').locator('.card-row').first().click()
   expect(await spoken(page)).toEqual(['palabra 0-0-0'])
 
@@ -152,6 +153,7 @@ test('a word row speaks, a phrase row opens its breakdown, and the speak button 
 })
 
 test('groups default to peek on the first section and collapsed on others, toggling collapsed/peek -> expanded -> collapsed', async ({ page }) => {
+  await tab(page, 'Words').click()
   const words = bookPage(page, 'words')
   const first = words.locator('.book-group').first()
   const second = words.locator('.book-group').nth(1)
@@ -187,7 +189,8 @@ test('a left swipe reveals the star; Star FAB opens Stars pane and swipe In cont
   await tab(page, 'Phrases').click()
   const readerBox = await reader(page).boundingBox()
   const cx = readerBox.x + readerBox.width / 2
-  await swipe(page, [cx, readerBox.y + 600], [cx, readerBox.y + 460])
+  // Past the 150 px collapse point, as native scrolling would take a reader.
+  await swipe(page, [cx, readerBox.y + 640], [cx, readerBox.y + 340])
   await expect(reader(page)).toHaveAttribute('data-header-state', 'collapsed')
   const group = bookPage(page, 'phrases').locator('.book-group').nth(2)
   await expect(group).toHaveAttribute('data-group-state', 'collapsed')
@@ -237,33 +240,49 @@ test('a left swipe reveals the star; Star FAB opens Stars pane and swipe In cont
   await expect(row).toHaveClass(/card-flash/)
   await expect(row).toBeInViewport()
   await expect(pane(page).locator('[data-region="content-body"]')).toHaveClass(/phrasebook--collapsed/)
-  expect(await page.locator('[data-region="deck-pages"]').evaluate(el => el.scrollTop)).toBeGreaterThanOrEqual(0)
+  expect(await reader(page).evaluate(el => el.scrollTop)).toBeGreaterThanOrEqual(await pinnedAt(page))
 })
+
+/** Scroll offset at which the category tabs pin under the slim bar. */
+const pinnedAt = page => page.evaluate(() => {
+  const lead = document.querySelector('.phrasebook-lead')
+  const bar = document.querySelector('[data-region="book-header"]')
+  return Math.round(lead.offsetHeight - bar.offsetHeight)
+})
+const settledScrollTop = async page => {
+  let last = -1
+  await expect.poll(async () => {
+    const top = await reader(page).evaluate(el => el.scrollTop)
+    const settled = top === last
+    last = top
+    return settled
+  }, { intervals: [100] }).toBe(true)
+  return last
+}
 
 test('switching tabs keeps pinned tabs pinned instead of returning to the illustration', async ({ page }) => {
   const bar = page.locator('[data-region="deck-tabs"]')
-  const pages = page.locator('[data-region="deck-pages"]')
   const top = (await bar.boundingBox()).y
   const box = await reader(page).boundingBox()
   const cx = box.x + box.width / 2
   const startY = box.y + Math.min(box.height - 80, 620)
-  await swipe(page, [cx, startY], [cx, startY - 120])
-  await expect(pane(page).locator('[data-region="content-body"]')).toHaveClass(/phrasebook--collapsed/)
+  await swipe(page, [cx, startY], [cx, startY - 300])
   await expect.poll(async () => (await bar.boundingBox()).y).toBeLessThan(top)
+  await reader(page).evaluate(el => { el.scrollTop = el.scrollHeight })
+  await expect(pane(page).locator('[data-region="content-body"]')).toHaveClass(/phrasebook--collapsed/)
   const pinned = Math.round((await bar.boundingBox()).y)
-  await pages.evaluate(el => { el.scrollTop = 300 })
   await tab(page, 'Conversation').click()
   await expect.poll(async () => Math.round((await bar.boundingBox()).y)).toBe(pinned)
   await expect(pane(page).locator('[data-region="content-body"]')).toHaveClass(/phrasebook--collapsed/)
-  expect(await pages.evaluate(el => el.scrollTop)).toBe(0)
+  expect(await reader(page).evaluate(el => el.scrollTop)).toBe(await pinnedAt(page))
 })
 
-test('the detent resists light tugs, pops cleanly mid-gesture with zero residual card scroll, and reverses from the top', async ({ page }) => {
+test('the page scrolls natively like the library, with 0.5x parallax, a bubble-to-bar crossfade and pinned tabs', async ({ page }) => {
   const body = page.locator('#content-pane [data-region="content-body"]')
-  const pages = page.locator('[data-region="deck-pages"]')
   const bubble = page.locator('.phrasebook-lead .phrasebook-bubble-wrap')
   const pill = page.locator('.phrasebook-lead .phrasebook-language')
   const art = page.locator('.phrasebook-lead .phrasebook-art')
+  const minibar = page.locator('.phrasebook-minibar')
   const bubbleBox = await bubble.boundingBox()
   const pillBox = await pill.boundingBox()
   // Language pill sits cleanly below the bubble body and to the right of the tail.
@@ -273,27 +292,29 @@ test('the detent resists light tugs, pops cleanly mid-gesture with zero residual
   const box = await reader(page).boundingBox()
   const cx = box.x + box.width / 2
   const startY = box.y + Math.min(box.height - 80, 640)
+  const artOffset = () => art.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).m42)
 
-  // Light tug (32 px < 56 px detent) resists and rebounds back to expanded.
-  await swipe(page, [cx, startY], [cx, startY - 32])
-  await expect(reader(page)).toHaveAttribute('data-header-state', 'expanded')
-  await expect(body).not.toHaveClass(/phrasebook--collapsed/)
-  expect(await pages.evaluate(el => el.scrollTop)).toBe(0)
+  // A short swipe scrolls the page itself (no detent): the artwork follows at half speed.
+  await swipe(page, [cx, startY], [cx, startY - 60])
+  const y = await settledScrollTop(page)
+  expect(y).toBeGreaterThan(0)
+  expect(Math.abs(await artOffset() - y / 2)).toBeLessThanOrEqual(0.5)
 
-  // Strong swipe (160 px — well past 56 px detent) pops cleanly into collapsed with 0.5x parallax and 0 px residual card scroll.
-  await swipe(page, [cx, startY], [cx, startY - 160])
+  // At the pinning point the bubble has faded out, the slim bar is in, and the tabs sit under it.
+  const snapY = await pinnedAt(page)
+  await reader(page).evaluate((el, top) => { el.scrollTop = top }, snapY)
   await expect(reader(page)).toHaveAttribute('data-header-state', 'collapsed')
   await expect(body).toHaveClass(/phrasebook--collapsed/)
-  expect(await pages.evaluate(el => el.scrollTop)).toBe(0)
-  const snapY = await page.evaluate(() => {
-    const lead = document.querySelector('.phrasebook-lead')
-    const bar = document.querySelector('[data-region="book-header"]')
-    return Math.round(lead.offsetHeight - bar.offsetHeight)
-  })
-  await expect.poll(() => art.evaluate(el => getComputedStyle(el).transform)).toBe(`matrix(1, 0, 0, 1, 0, ${-snapY / 2})`)
+  await expect.poll(artOffset).toBe(snapY / 2)
+  await expect(minibar).toHaveCSS('opacity', '1')
+  await expect(bubble).toHaveCSS('opacity', '0')
+  const tabsBox = await page.locator('[data-region="deck-tabs"]').boundingBox()
+  const barBox = await page.locator('[data-region="book-header"]').boundingBox()
+  expect(Math.round(tabsBox.y)).toBe(Math.round(barBox.y + barBox.height))
 
-  // Reverse pull down from scrollTop === 0 pops cleanly back to expanded.
-  await swipe(page, [cx, box.y + 220], [cx, box.y + 340])
+  // Swiping down from there scrolls back to the illustration.
+  await swipe(page, [cx, box.y + 220], [cx, box.y + 620])
+  await expect.poll(() => reader(page).evaluate(el => el.scrollTop)).toBeLessThan(110)
   await expect(reader(page)).toHaveAttribute('data-header-state', 'expanded')
   await expect(body).not.toHaveClass(/phrasebook--collapsed/)
 })
@@ -398,6 +419,7 @@ test('phrasebook base color themes bubble, language pill, selected tab, and grou
 
 test('starring an exchange and conversation populates Starred and language Starred cards tabs', async ({ page }) => {
   // Star one word, one phrase, one exchange, and one conversation.
+  await tab(page, 'Words').click()
   const firstWord = bookPage(page, 'words').locator('.card-row-wrapper').first()
   const wordStar = firstWord.locator('.card-star')
   await wordStar.focus()
@@ -437,10 +459,10 @@ test('starring an exchange and conversation populates Starred and language Starr
   await starredRow.click()
 
   await expect(page.locator('.phrasebook-title')).toHaveText('Starred cards')
-  await expect(tabs(page)).toHaveText(['Words', 'Phrases', 'Exchanges', 'Conversations'])
-  await expect(bookPage(page, 'words').locator('.card-row-wrapper')).toHaveCount(1)
-  await tab(page, 'Phrases').click()
+  await expect(tabs(page)).toHaveText(['Phrases', 'Words', 'Exchanges', 'Conversations'])
   await expect(bookPage(page, 'phrases').locator('.card-row-wrapper')).toHaveCount(1)
+  await tab(page, 'Words').click()
+  await expect(bookPage(page, 'words').locator('.card-row-wrapper')).toHaveCount(1)
   await tab(page, 'Exchanges').click()
   await expect(bookPage(page, 'exchanges').locator('.book-group')).toHaveCount(1)
   await tab(page, 'Conversations').click()

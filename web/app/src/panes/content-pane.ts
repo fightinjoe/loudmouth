@@ -31,7 +31,7 @@ import { getSessionState, saveSessionState, type ReadingSessionState, type Saved
 import { icon } from "../components/icon";
 import { registerCardActions } from "./content-pane-actions";
 import { wireContentGestures } from "./content-pane-gestures";
-import { createPhrasebookDetent } from "./phrasebook-detent";
+import { createPhrasebookScroll } from "./phrasebook-scroll";
 import { loadDeckData } from "./content-pane-load";
 import {
   defaultGroupState,
@@ -89,7 +89,7 @@ export interface ContentSlice {
   groups: Group[];
   editMode: boolean;
   editOrder: string[] | null;
-  /** Category tab; it persists when another phrasebook opens. A tab the phrasebook lacks shows Words. */
+  /** Category tab; it persists when another phrasebook opens. A tab the phrasebook lacks shows Phrases. */
   tab: TabKey;
   starPatch: ContentStarPatch | null;
   groupStarPatch: ContentGroupStarPatch | null;
@@ -111,7 +111,7 @@ const initialState: ContentSlice = {
   groups: [],
   editMode: false,
   editOrder: null,
-  tab: "words",
+  tab: "phrases",
   starPatch: null,
   groupStarPatch: null,
   revealRequest: null,
@@ -367,14 +367,13 @@ const contentPane = {
           groupStates[key] = state;
         }
       });
-      const collapsed = detent.isCollapsed();
-      const scrollTop = collapsed ? detent.getCardScrollTop() : 0;
+      const { tabsPinned, scrollTop } = headerScroll.position();
       saveSessionState({
         reading: {
           deckId: slice.deck.id,
           tab: activeTab,
           scrollTop,
-          ...(collapsed ? { headerCollapsed: true } : {}),
+          ...(tabsPinned ? { headerCollapsed: true } : {}),
           ...(Object.keys(groupStates).length > 0 ? { groupStates } : {}),
         },
       });
@@ -386,12 +385,7 @@ const contentPane = {
       persistTimer = window.setTimeout(persistReadingState, 150);
     };
 
-    const detent = createPhrasebookDetent({
-      meatEl,
-      isEdit,
-      onCardScroll: schedulePersistReading,
-      onStateSettled: persistReadingState,
-    });
+    const headerScroll = createPhrasebookScroll({ meatEl, onScroll: schedulePersistReading });
     function visibleEntries(slice: ContentSlice): LibraryEntry[] {
       if (!slice.editMode || !slice.editOrder) return slice.cards;
       const byKey = new Map(slice.cards.map((entry) => [entry.key, entry]));
@@ -524,7 +518,7 @@ const contentPane = {
           : ".card-speak";
       const focusedIndex = active && focusedPage
         ? [...focusedPage.querySelectorAll<HTMLElement>(focusedControl)].indexOf(active) : -1;
-      const top = pages.scrollTop;
+      const top = reader.scrollTop;
       const tabs = tabsFor(next);
       const options = {
         readingDisplay: deck.readingDisplay,
@@ -590,7 +584,8 @@ const contentPane = {
       });
       syncActiveTab(next, tabs);
       syncStarsFab(next, starOnly);
-      pages.scrollTop = top;
+      reader.scrollTop = top;
+      headerScroll.update();
 
       if (!active || active.isConnected) return;
       if (focusedTab) {
@@ -607,10 +602,9 @@ const contentPane = {
       target?.focus({ preventScroll: true });
     };
 
-    /** A new category starts at its top without bringing the hero back once collapsed. */
+    /** A new category starts at its top without bringing the illustration back once the tabs are pinned. */
     const tabMoved = (): void => {
-      const pages = region("deck-pages");
-      if (pages) pages.scrollTop = 0;
+      headerScroll.showPageTop();
     };
 
     const unsubContent = ui.subscribe("content", (next, previous) => {
@@ -652,13 +646,12 @@ const contentPane = {
           pendingRestore = null;
         }
         const sameDeck = next.deckId === previous.deckId;
-        const previousCollapsed = sameDeck ? detent.isCollapsed() : false;
-        const previousCardTop = sameDeck ? detent.getCardScrollTop() : 0;
+        const previousPosition = sameDeck ? headerScroll.position() : null;
         meatEl.innerHTML = next.browse
           ? renderBrowseBody(next.browse)
           : renderDeckBody(next.deck, next.cards, next.groups, next.tab);
         setAttrSafe(meatEl, "phrasebookColor", next.deck && !next.browse ? phrasebookColor(next.deck) : null);
-        detent.reset();
+        headerScroll.invalidate();
         const reader = region("textbook-reader");
         if (restore && reader && restore.groupStates) {
           const activeTab = (reader.dataset.activeTab as TabKey | undefined) ?? next.tab;
@@ -671,9 +664,9 @@ const contentPane = {
         }
         if (restore) {
           pendingRestore = null;
-          detent.restoreState(Boolean(restore.headerCollapsed), restore.scrollTop);
-        } else if (previousCollapsed || previousCardTop > 0) {
-          detent.restoreState(previousCollapsed, previousCardTop);
+          headerScroll.restore({ tabsPinned: Boolean(restore.headerCollapsed), scrollTop: restore.scrollTop });
+        } else if (previousPosition) {
+          headerScroll.restore(previousPosition);
         }
         if (!restore && !next.browse && next.deck && isStoredDeck(next.deck)) persistReadingState();
       } else if (!next.browse
@@ -809,15 +802,15 @@ const contentPane = {
       if (!entry) return;
       ui.transition("content/set-tab", { tab: entryTab(entry) });
       const reader = region("textbook-reader");
-      const pages = region("deck-pages");
       const row = reader?.querySelector<HTMLElement>(`.book-page[data-tab="${entryTab(entry)}"] .card-row-wrapper[data-entry-key="${CSS.escape(entry.key)}"]`);
-      if (!reader || !pages || !row) return;
+      if (!reader || !row) return;
       const group = row.closest<HTMLElement>(".book-group");
       if (group && group.dataset.groupState !== "expanded") setGroupState(group, "expanded");
-      detent.collapseInstant();
+      headerScroll.pinTabs();
       const heading = group?.querySelector<HTMLElement>(".book-group-heading");
-      const targetTop = pages.getBoundingClientRect().top + (heading?.offsetHeight ?? 0) + 8;
-      pages.scrollTop += row.getBoundingClientRect().top - targetTop;
+      const targetTop = (region("deck-tabs")?.getBoundingClientRect().bottom ?? 0) + (heading?.offsetHeight ?? 0) + 8;
+      reader.scrollTop += row.getBoundingClientRect().top - targetTop;
+      headerScroll.update();
       persistReadingState();
       row.classList.remove(FLASH_CLASS);
       void row.offsetWidth;
@@ -938,7 +931,7 @@ const contentPane = {
       unsubLoad();
       unregisterCardActions();
       gestures.dispose();
-      detent.dispose();
+      headerScroll.dispose();
       listeners.abort();
       clearPersistTimer();
       handleEl.removeAttribute("data-reading");

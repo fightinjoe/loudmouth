@@ -121,7 +121,7 @@ export function isGroupState(value: string | undefined): value is GroupState {
 }
 
 /** Read-only language Starred views open every group expanded; category tabs open group 0 in peek and later groups collapsed. */
-export function defaultGroupState(sectionIndex: number, _tab: TabKey = "words", readOnly = false): GroupState {
+export function defaultGroupState(sectionIndex: number, _tab: TabKey = "phrases", readOnly = false): GroupState {
   if (readOnly) return "expanded";
   return sectionIndex === 0 ? "peek" : "collapsed";
 }
@@ -214,7 +214,7 @@ export function renderStarsFab(count: number): string {
  * Phrasebook page: fixed title layer, then a scroller whose illustration and
  * language pill give way to sticky category tabs over the active category.
  */
-export function renderDeckBody(deck: ContentDeck | null, entries: readonly LibraryEntry[], groups: readonly Group[], requestedTab: TabKey = "words"): string {
+export function renderDeckBody(deck: ContentDeck | null, entries: readonly LibraryEntry[], groups: readonly Group[], requestedTab: TabKey = "phrases"): string {
   const error = '<p class="content-inline-error fg-danger" data-region="content-error" role="alert" hidden></p>';
   if (!deck) return error;
   const stored = !isSystem(deck);
@@ -242,13 +242,11 @@ export function renderDeckBody(deck: ContentDeck | null, entries: readonly Libra
   return `${title}
     <div class="phrasebook-reader" data-region="textbook-reader" data-header-state="expanded" data-active-tab="${active}" data-phrasebook-color="${color}" data-has-stars="${starCount > 0}" aria-label="${escapeHTML(deck.name)}">
       ${renderLead(deck)}
-      <div class="phrasebook-sheet" data-region="phrasebook-sheet">
-        <div class="book-tabs" role="tablist" aria-label="Phrasebook categories" data-region="deck-tabs">${renderTabs(tabs, active)}</div>
-        <div class="phrasebook-star-status" data-region="starred-status" role="status" aria-live="polite" aria-atomic="true"></div>
-        <div class="book-pages" data-region="deck-pages">${tabs.map((tab) => renderPage(tab, options)).join("")}</div>
-      </div>
-      ${stored ? renderStarsFab(starCount) : ""}
+      <div class="book-tabs" role="tablist" aria-label="Phrasebook categories" data-region="deck-tabs">${renderTabs(tabs, active)}</div>
+      <div class="phrasebook-star-status" data-region="starred-status" role="status" aria-live="polite" aria-atomic="true"></div>
+      <div class="book-pages" data-region="deck-pages">${tabs.map((tab) => renderPage(tab, options)).join("")}</div>
     </div>
+    ${stored ? renderStarsFab(starCount) : ""}
     ${error}`;
 }
 

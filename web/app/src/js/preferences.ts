@@ -55,7 +55,7 @@ function parseReadingState(value: unknown): ReadingSessionState | undefined {
   if (typeof raw.deckId !== "string" || !raw.deckId) return undefined;
   if (typeof raw.tab !== "string") return undefined;
   const tab: SavedReadingTab | undefined = raw.tab === "starred"
-    ? "words"
+    ? "phrases"
     : Object.hasOwn(VALID_TABS, raw.tab)
       ? (raw.tab as SavedReadingTab)
       : undefined;

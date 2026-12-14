@@ -159,10 +159,16 @@ async function openBook(view) {
   await flush();
 }
 
-const CATEGORY_TABS = ["words", "phrases", "exchanges", "conversation"];
+const CATEGORY_TABS = ["phrases", "words", "exchanges", "conversation"];
 const STARRED_AT = "2026-03-01T00:00:00.000Z";
 
 const tabButton = (view, key) => $(view, `.book-tab[data-tab="${key}"]`);
+/** The reader with layout jsdom lacks: a 412px lead and tabs that pin 64px down, so they pin at 348px. */
+const pinnableReader = (view) => {
+  Object.defineProperty($(view, ".phrasebook-lead"), "offsetHeight", { value: 412, configurable: true });
+  $(view, '[data-region="deck-tabs"]').style.top = "64px";
+  return $(view, '[data-region="textbook-reader"]');
+};
 const tabKeys = (view) => $$(view, '[data-region="deck-tabs"] [role="tab"]').map((button) => button.dataset.tab);
 const activeTab = (view) => $(view, '[data-region="textbook-reader"]').dataset.activeTab;
 const page = (view, key) => $(view, `.book-page[data-tab="${key}"]`);
@@ -556,7 +562,7 @@ describe("category tabs", () => {
     const view = mountPane();
     await openBook(view);
     expect(tabKeys(view)).toEqual(CATEGORY_TABS);
-    expect(activeTab(view)).toBe("words");
+    expect(activeTab(view)).toBe("phrases");
     expect($$(view, '[role="tab"]').map((button) => [button.getAttribute("aria-selected"), button.tabIndex]))
       .toEqual([["true", 0], ["false", -1], ["false", -1], ["false", -1]]);
 
@@ -572,26 +578,31 @@ describe("category tabs", () => {
       keydown(document.activeElement, key);
       return [view.ui.get("content").tab, activeTab(view), document.activeElement.dataset.tab];
     };
-    expect(press("ArrowRight")).toEqual(["words", "words", "words"]);
+    expect(press("ArrowRight")).toEqual(["phrases", "phrases", "phrases"]);
     expect(press("ArrowLeft")).toEqual(["conversation", "conversation", "conversation"]);
     expect(press("ArrowLeft")).toEqual(["exchanges", "exchanges", "exchanges"]);
-    expect(press("Home")).toEqual(["words", "words", "words"]);
+    expect(press("Home")).toEqual(["phrases", "phrases", "phrases"]);
     expect(press("End")).toEqual(["conversation", "conversation", "conversation"]);
   });
 
-  it("starts a new tab at the top of its cards without bringing the hero back once collapsed", async () => {
+  it("starts a new tab at the top of its cards without bringing the hero back once the tabs are pinned", async () => {
     const view = mountPane();
     await openBook(view);
     const body = $(view, '[data-region="content-body"]');
-    const pages = $(view, '[data-region="deck-pages"]');
-    pages.scrollTop = 240;
-    pages.dispatchEvent(new Event("scroll"));
+    const reader = pinnableReader(view);
+    reader.scrollTop = 600;
+    reader.dispatchEvent(new Event("scroll"));
     await wait(20);
     expect(body.classList.contains("phrasebook--collapsed")).toBe(true);
 
     tabButton(view, "conversation").click();
-    expect(pages.scrollTop).toBe(0);
+    expect(reader.scrollTop).toBe(348);
     expect(body.classList.contains("phrasebook--collapsed")).toBe(true);
+
+    // Above the pinning point the reader keeps its place, so the illustration stays where it was.
+    reader.scrollTop = 200;
+    tabButton(view, "phrases").click();
+    expect(reader.scrollTop).toBe(200);
   });
 
   it("keeps the selected category tab when switching to another phrasebook", async () => {
@@ -608,7 +619,7 @@ describe("category tabs", () => {
     expect(tabKeys(view)).toEqual(CATEGORY_TABS);
   });
 
-  it("shows language Starred cards grouped under Words, Phrases, Exchanges and Conversations with all groups expanded and without star controls or editing", async () => {
+  it("shows language Starred cards grouped under Phrases, Words, Exchanges and Conversations with all groups expanded and without star controls or editing", async () => {
     const view = mountPane();
     await openBook(view);
     const starredEntries = [
@@ -638,7 +649,7 @@ describe("category tabs", () => {
     });
     expect(tabKeys(view)).toEqual(CATEGORY_TABS);
     expect($$(view, '[data-region="deck-tabs"] [role="tab"]').map((button) => button.textContent.trim()))
-      .toEqual(["Words", "Phrases", "Exchanges", "Conversations"]);
+      .toEqual(["Phrases", "Words", "Exchanges", "Conversations"]);
     expect($(view, ".card-star")).toBeNull();
     expect($(view, ".book-group-star")).toBeNull();
     expect($$(view, ".book-group").map((group) => [
@@ -646,9 +657,9 @@ describe("category tabs", () => {
       group.dataset.groupState,
       group.querySelector(".book-group-label").getAttribute("aria-expanded"),
     ])).toEqual([
+      ["topic:group-1", "expanded", "true"],
       ["family:f1", "expanded", "true"],
       ["words", "expanded", "true"],
-      ["topic:group-1", "expanded", "true"],
       ["conversation:group-1", "expanded", "true"],
     ]);
     // Groups can still be collapsed and re-expanded manually, and newly added sections default to expanded.
@@ -685,51 +696,38 @@ describe("category tabs", () => {
     expect(view.ui.get("content").editMode).toBe(false);
   });
 
-  it("resists below the detent, pops mid-gesture into collapsed with 0.5x parallax, and leaves zero residual card scroll", async () => {
+  it("scrolls natively like the library: 0.5x artwork parallax, bubble-to-bar crossfade and a 150/110px collapse", async () => {
     const view = mountPane();
     await openBook(view);
     const body = $(view, '[data-region="content-body"]');
-    const reader = $(view, '[data-region="textbook-reader"]');
-    const sheet = $(view, '[data-region="phrasebook-sheet"]');
-    const pages = $(view, '[data-region="deck-pages"]');
-    const lead = $(view, ".phrasebook-lead");
-    const titlebar = $(view, '[data-region="book-header"]');
+    const reader = pinnableReader(view);
     const art = $(view, ".phrasebook-art");
     const minibar = $(view, ".phrasebook-minibar");
     const bubbleWrap = $(view, ".phrasebook-bubble-wrap");
-    Object.defineProperty(lead, "offsetHeight", { value: 412, configurable: true });
-    Object.defineProperty(titlebar, "offsetHeight", { value: 64, configurable: true });
+    const scrollTo = async (top) => {
+      reader.scrollTop = top;
+      reader.dispatchEvent(new Event("scroll"));
+      await wait(20);
+    };
 
-    // Light tug below 56px resists immediately and rebounds to expanded.
-    touch(pages, "touchstart", 120, 420);
-    touch(pages, "touchmove", 120, 390);
-    expect(sheet.style.transform).not.toBe("");
+    await scrollTo(100);
+    expect(art.style.transform).toBe("translate3d(0, 50.0px, 0)");
+    expect([bubbleWrap.style.opacity, minibar.style.opacity]).toEqual(["1", "0"]);
     expect(body.classList.contains("phrasebook--collapsed")).toBe(false);
-    touch(pages, "touchend", 120, 390);
-    await wait(200);
     expect(reader.dataset.headerState).toBe("expanded");
-    expect(body.classList.contains("phrasebook--collapsed")).toBe(false);
 
-    // Pulling past the 56px detent pops cleanly to collapsed with 0.5x parallax and 0px card scroll.
-    touch(pages, "touchstart", 120, 420);
-    touch(pages, "touchmove", 120, 350);
-    touch(pages, "touchend", 120, 350);
-    await wait(240);
-    expect(reader.dataset.headerState).toBe("collapsed");
+    await scrollTo(348);
+    expect(art.style.transform).toBe("translate3d(0, 174.0px, 0)");
+    expect([bubbleWrap.style.opacity, minibar.style.opacity]).toEqual(["0", "1"]);
     expect(body.classList.contains("phrasebook--collapsed")).toBe(true);
-    expect(sheet.style.transform).toBe("translate3d(0, -348.00px, 0)");
-    expect(art.style.transform).toBe("translate3d(0, -174.00px, 0)");
-    expect(minibar.style.opacity).toBe("1");
-    expect(bubbleWrap.style.opacity).toBe("0");
-    expect(pages.scrollTop).toBe(0);
+    expect(reader.dataset.headerState).toBe("collapsed");
 
-    // Reverse detent pull down from scrollTop 0 pops back to expanded.
-    touch(pages, "touchstart", 120, 220);
-    touch(pages, "touchmove", 120, 290);
-    touch(pages, "touchend", 120, 290);
-    await wait(240);
-    expect(reader.dataset.headerState).toBe("expanded");
+    // Hysteresis: the header stays collapsed down to 110px and expands below it.
+    await scrollTo(120);
+    expect(body.classList.contains("phrasebook--collapsed")).toBe(true);
+    await scrollTo(100);
     expect(body.classList.contains("phrasebook--collapsed")).toBe(false);
+    await scrollTo(0);
     expect(art.style.transform).toBe("");
   });
 
@@ -932,11 +930,11 @@ describe("Starred in context", () => {
     vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function () {
       const top = this.matches(".card-row-wrapper")
         ? 400
-        : this.matches('[data-region="deck-pages"]') ? 50 : 0;
+        : 0;
       const bottom = this.matches(".book-tabs") ? 50 : top + 40;
       return { top, bottom, left: 0, right: 300, width: 300, height: bottom - top, x: 0, y: top };
     });
-    const pages = $(view, '[data-region="deck-pages"]');
+    const reader = $(view, '[data-region="textbook-reader"]');
     view.ui.transition("content/reveal-entry", { entryKey: "word-placement" });
 
     expect(view.ui.get("content").tab).toBe("words");
@@ -945,7 +943,7 @@ describe("Starred in context", () => {
     expect(familyToggle.getAttribute("aria-expanded")).toBe("true");
     const placed = page(view, "words").querySelector('.card-row-wrapper[data-entry-key="word-placement"]');
     expect(placed.classList.contains("card-flash")).toBe(true);
-    expect(pages.scrollTop).toBe(342);
+    expect(reader.scrollTop).toBe(342);
     expect(document.activeElement).toBe(placed.querySelector(".card-speak"));
 
     // Opening in context from a group in peek state also expands it to expanded.

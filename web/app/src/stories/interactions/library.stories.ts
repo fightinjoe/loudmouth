@@ -50,7 +50,7 @@ export const MenuLanguageBrowseAndBack: Story = {
     await click('[data-action="content/browse-select"][data-deck-id="lang:ja"]');
     await waitFor(() => expect(element('[data-region="deck-tabs"]')).toHaveTextContent('Conversations'));
     await expect([...getScenario().root.querySelectorAll('.book-tab')].map((tab) => tab.textContent?.trim()))
-      .toEqual(['Words', 'Phrases', 'Exchanges', 'Conversations']);
+      .toEqual(['Phrases', 'Words', 'Exchanges', 'Conversations']);
     await expect(getScenario().root.querySelectorAll('.card-star')).toHaveLength(0);
     await expect(getScenario().root.querySelector('[data-action="content/review"]')).toBeNull();
     await expect(requests).toHaveLength(0);

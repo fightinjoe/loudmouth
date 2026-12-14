@@ -1,6 +1,6 @@
-/* Phrasebook view: a fixed title layer over a detent-collapsing sheet whose
-   illustration and language pill give way to pinned category tabs over a
-   dedicated card scroller. Colors derive from --phrasebook-accent (textbook.css). */
+/* Phrasebook view: a fixed title layer over one scroller whose illustration
+   (0.5x parallax, like the library home screen) and language pill give way to
+   category tabs pinned under the slim bar. Colors derive from --phrasebook-accent (textbook.css). */
 
 #content-pane,
 #content-pane [data-region="content-body"] {
@@ -49,10 +49,13 @@
 #content-pane[data-edit-mode] .phrasebook-cancel-edit { display: block; }
 #content-pane[data-edit-mode] .phrasebook-done { display: inline-flex; }
 
-/* ── Detent sheet: fixed lead layer behind a GPU-translated sheet & card scroller ── */
-.phrasebook-reader { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; touch-action: pan-x; }
+/* ── Scroller: illustration lead, sticky tabs, white reading surface ── */
+.phrasebook-reader {
+  position: relative; flex: 1 1 auto; min-height: 0;
+  overflow-x: hidden; overflow-y: auto; overscroll-behavior-y: contain; overflow-anchor: none; scrollbar-width: none;
+}
+.phrasebook-reader::-webkit-scrollbar { display: none; }
 .phrasebook-lead { position: relative; height: calc(var(--phrasebook-content-top) + env(safe-area-inset-top)); overflow: hidden; contain: layout paint; background: var(--bg-surface); }
-.phrasebook-reader > .phrasebook-lead { position: absolute; top: 0; left: 0; right: 0; z-index: 1; pointer-events: none; }
 .phrasebook-art {
   position: absolute; left: 0; top: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none;
   background: var(--bg-surface); transform: translate3d(0, 0, 0); backface-visibility: hidden; will-change: transform;
@@ -66,21 +69,15 @@
   position: absolute; right: 20px; top: calc(env(safe-area-inset-top) + 314px); z-index: 3;
   padding: 4px 12px; border: 2px solid var(--bg-surface); border-radius: 30px; background: var(--phrasebook-accent-soft);
   color: var(--phrasebook-accent); font: 500 14px/18px var(--font-family-condensed); text-transform: uppercase;
-  transform: translate3d(0, 0, 0); backface-visibility: hidden; will-change: transform, opacity;
-}
-.phrasebook-sheet {
-  position: absolute; left: 0; right: 0; top: calc(var(--phrasebook-content-top) + env(safe-area-inset-top));
-  height: calc(100% - var(--phrasebook-titlebar-height)); z-index: 6;
-  display: flex; flex-direction: column; background: var(--bg-surface);
-  contain: layout style; transform: translate3d(0, 0, 0); backface-visibility: hidden; will-change: transform;
 }
 .phrasebook-surface { position: relative; padding: 7px 0 36px; background: var(--bg-surface); }
 .phrasebook-star-status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 #content-pane .textbook-language-list { padding: 16px 10px 48px; }
 
-/* Tabs sit at the top of the sheet and pin flush beneath the slim bar when collapsed. */
+/* Tabs pin under the slim bar once the illustration has scrolled away. They share
+   the width; a bar wider than a narrow phone scrolls, keeping the selection in view. */
 .book-tabs {
-  position: relative; flex: 0 0 auto; z-index: 10; display: flex; justify-content: safe center;
+  position: sticky; top: var(--phrasebook-titlebar-height); z-index: 10; display: flex; justify-content: safe center;
   min-height: var(--phrasebook-tabs-height); border-bottom: 1px solid var(--textbook-rule); background: var(--bg-surface);
   overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none;
 }
@@ -94,22 +91,8 @@
 .book-tab .icon { width: 18px; height: 18px; }
 #content-pane .book-tab:focus-visible { outline-offset: -4px; }
 
-/* Dedicated card scroller: keeps one persistent native scroll layer (never torn down during pops)
-   while touch-action locks vertical scrolling during expanded/popping/rebounding states. */
-.book-pages {
-  flex: 1 1 auto; min-height: 0; background: var(--bg-surface);
-  overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch;
-  overscroll-behavior-y: contain; overflow-anchor: none; scrollbar-width: none;
-  touch-action: pan-x;
-}
-.book-pages::-webkit-scrollbar { display: none; }
-.phrasebook-reader[data-header-state="popping"] .book-pages,
-.phrasebook-reader[data-header-state="rebounding"] .book-pages {
-  touch-action: none;
-}
-.phrasebook-reader[data-header-state="collapsed"] .book-pages {
-  touch-action: pan-y;
-}
+/* A short category still fills the screen, so switching never pulls the illustration back. */
+.book-pages { min-height: calc(100% - var(--phrasebook-titlebar-height) - var(--phrasebook-tabs-height)); background: var(--bg-surface); }
 .book-page { display: none; padding: 20px 10px calc(48px + env(safe-area-inset-bottom)); }
 .phrasebook-reader[data-has-stars="true"] .book-page { padding-bottom: calc(94px + env(safe-area-inset-bottom)); }
 .phrasebook-reader[data-active-tab="words"] .book-page[data-tab="words"],
@@ -124,7 +107,7 @@
 /* Group headings pin under the tabs while their cards scroll; peek is initial-only and toggles expanded / collapsed. */
 .book-group { min-width: 0; }
 .book-group-heading {
-  position: sticky; top: 0; z-index: 5;
+  position: sticky; top: calc(var(--phrasebook-titlebar-height) + var(--phrasebook-tabs-height)); z-index: 5;
   display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 40px; margin-bottom: 8px;
   padding: 0 8px; background: var(--bg-surface);
 }

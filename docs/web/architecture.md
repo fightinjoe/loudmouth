@@ -26,7 +26,7 @@ The web app is a framework-free, mobile-first SPA. Vite transpiles strict TypeSc
 Production source lives under `web/app/src/`:
 
 - `js/` — startup/router, typed UI state and delegated events, library access, API clients, preferences, language/ability enums, audio, and shared utilities.
-- `panes/` — shell initialization and owners of the navigation, content, details, and action layers. The content pane splits loading, rendering, card actions, gestures, and header detent scroll into separate modules.
+- `panes/` — shell initialization and owners of the navigation, content, details, and action layers. The content pane splits loading, rendering, card actions, gestures, and header scroll motion into separate modules; `src/js/header-motion.ts` holds the parallax and crossfade math that the library home screen and the phrasebook page share.
 - `components/` — data-to-markup renderers and interactive panels with explicit mount/cleanup.
 - `styles/` — tokens, utilities, base rules, component/pane styles, phrase-breakdown styles, and textbook surfaces.
 

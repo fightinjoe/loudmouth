@@ -163,9 +163,9 @@ describe("remembered phrasebook state across app relaunch", () => {
     secondGroupToggle.click();
     expect(secondGroupToggle.closest(".book-group").dataset.groupState).toBe("expanded");
 
-    const pages = root.querySelector('[data-region="deck-pages"]');
-    pages.scrollTop = 420;
-    pages.dispatchEvent(new Event("scroll"));
+    const reader = root.querySelector('[data-region="textbook-reader"]');
+    reader.scrollTop = 420;
+    reader.dispatchEvent(new Event("scroll"));
     window.dispatchEvent(new Event("pagehide"));
 
     // Dispose and remount (simulating cold PWA reopen with no URL params).
@@ -174,15 +174,14 @@ describe("remembered phrasebook state across app relaunch", () => {
     await vi.waitFor(() => expect(root.querySelector(".phrasebook-reader")).not.toBeNull());
 
     const reopenedReader = root.querySelector(".phrasebook-reader");
-    const reopenedPages = reopenedReader.querySelector('[data-region="deck-pages"]');
     expect(reopenedReader.dataset.activeTab).toBe("phrases");
     expect(reopenedReader.dataset.headerState).toBe("collapsed");
-    expect(reopenedPages.scrollTop).toBe(420);
+    expect(reopenedReader.scrollTop).toBe(420);
     const reopenedSecondGroup = reopenedReader.querySelectorAll('.book-page[data-tab="phrases"] .book-group')[1];
     expect(reopenedSecondGroup.dataset.groupState).toBe("expanded");
   });
 
-  it("migrates a legacy saved Starred tab gracefully back to Words on cold reopen", async () => {
+  it("migrates a legacy saved Starred tab gracefully back to Phrases on cold reopen", async () => {
     localStorage.setItem(
       SESSION_STATE_KEY,
       JSON.stringify({
@@ -196,8 +195,8 @@ describe("remembered phrasebook state across app relaunch", () => {
     await vi.waitFor(() => expect(root.querySelector(".phrasebook-reader")).not.toBeNull());
 
     const reopenedReader = root.querySelector(".phrasebook-reader");
-    expect(reopenedReader.dataset.activeTab).toBe("words");
-    expect(reopenedReader.querySelector('[data-region="stars-fab"]').dataset.empty).toBe("false");
+    expect(reopenedReader.dataset.activeTab).toBe("phrases");
+    expect(root.querySelector('[data-region="stars-fab"]').dataset.empty).toBe("false");
   });
 
   it("remembers when the learner exited on the home library screen (background shell)", async () => {
