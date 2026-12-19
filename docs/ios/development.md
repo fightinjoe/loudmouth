@@ -3,7 +3,7 @@ kind: guide
 status: current
 summary: iOS development — Xcode project, the LoudmouthCore package and its conformance tests, build configurations, protected-request build inputs, bundle identifiers, App Attest and the Firebase SDK pin.
 sources: [ios/Config/Protection.xcconfig, ios/Config/Info.plist, ios/Config/Debug.xcconfig, ios/Config/Release.xcconfig, ios/Loudmouth/Loudmouth.entitlements, ios/Loudmouth/Services/APIIdentity.swift, ios/Loudmouth.xcodeproj/project.pbxproj, ios/LoudmouthCore/Package.swift, scripts/ios-conformance-fixtures.mjs]
-verified: 2026-12-12
+verified: 2026-12-19
 ---
 
 # iOS development
@@ -75,6 +75,6 @@ The transitive pins are in `ios/Loudmouth.xcodeproj/project.xcworkspace/xcshared
 
 ## Known gaps
 
-- The pins were resolved with the Swift command-line resolver, not Xcode ([local verification record](../evals/results/2026-11-04-api-protection-local-verification.md)). The app target compiles cleanly with Xcode 26.3 for the iOS Simulator in both `Debug` (default empty inputs and `local` API overrides) and `Release` configurations (checked 2026-12-12); no signed device build has been made.
+- The pins were resolved with the Swift command-line resolver, not Xcode ([local verification record](../evals/results/2026-11-04-api-protection-local-verification.md)). The app target compiles cleanly with Xcode 26.3 for the iOS Simulator in both `Debug` and `Release` configurations (checked 2026-12-19); no signed device build has been made.
 - With empty build inputs the built Info.plist carries the HatchPhrase display name, the staging environment and every `Loudmouth*` key with no `$(` left; that real input values land in it is unconfirmed until a build with an environment's values.
 - Only `ios/LoudmouthCore` has tests; SwiftUI views, SwiftData persistence and `PhrasebookAPI` are verified only by running the app.

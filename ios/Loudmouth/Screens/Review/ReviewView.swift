@@ -9,42 +9,97 @@ struct ReviewView: View {
     @Environment(LibraryModel.self) private var library
     @Environment(PaneRouter.self) private var router
 
-    @State private var session: ReviewSession?
-    @State private var currentKey: String?
-    @State private var reversed = false
-    @State private var revealed = false
-    @State private var peeking = false
-    @State private var sourcesExpanded = false
+    @State private var orderedEntries: [LibraryEntry]?
+    @State private var deckLang: Lang?
 
     var body: some View {
         ZStack {
-            Self.background.ignoresSafeArea()
-            if let session {
-                VStack(spacing: 0) {
-                    header(session)
-                    pager(session)
-                    controls(session)
-                }
+            Theme.bgMuted.ignoresSafeArea()
+            if let orderedEntries, let deckLang {
+                ReviewStageView(
+                    lang: deckLang,
+                    entries: orderedEntries,
+                    embedded: false,
+                    onClose: { router.dismissAction() }
+                )
             }
         }
         .onAppear(perform: open)
-        .onDisappear { TTSService.shared.stop() }
     }
 
-    // MARK: Session
-
-    /// Applies the deck order exactly once. Review never opens without entries, so an empty set dismisses.
     private func open() {
-        guard session == nil else { return }
+        guard orderedEntries == nil else { return }
         let graph = library.graph
         let entries = graph.reviewEntries(deckId: deckId)
         guard let deck = graph.deck(id: deckId), !entries.isEmpty else {
             router.dismissAction()
             return
         }
-        let ordered = applyCardOrder(entries, order: deck.order)
-        session = ReviewSession(lang: deck.lang, entries: ordered)
-        currentKey = ordered.first?.key
+        deckLang = deck.lang
+        orderedEntries = applyCardOrder(entries, order: deck.order)
+    }
+}
+
+/// Embedded flashcard review stage used inside the Stars action pane's Cards mode (`mountEmbeddedReview`).
+struct EmbeddedReviewView: View {
+    let deck: Deck
+    let entries: [LibraryEntry]
+
+    @State private var ordered: [LibraryEntry] = []
+
+    var body: some View {
+        Group {
+            if ordered.isEmpty {
+                VStack {
+                    Spacer()
+                    Text("No cards to review.")
+                        .font(PhrasebookStyle.body(15))
+                        .foregroundStyle(Theme.fgCaption)
+                    Spacer()
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ReviewStageView(lang: deck.lang, entries: ordered, embedded: true, onClose: nil)
+            }
+        }
+        .onAppear {
+            if ordered.isEmpty {
+                ordered = applyCardOrder(entries, order: deck.order)
+            }
+        }
+    }
+}
+
+private struct ReviewStageView: View {
+    let lang: Lang
+    let entries: [LibraryEntry]
+    let embedded: Bool
+    let onClose: (() -> Void)?
+
+    @State private var currentKey: String?
+    @State private var reversed = false
+    @State private var revealed = false
+    @State private var peeking = false
+    @State private var sourcesExpanded = false
+
+    private var session: ReviewSession {
+        ReviewSession(lang: lang, entries: entries)
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if embedded {
+                embeddedSubbar(session)
+            } else {
+                header(session)
+            }
+            pager(session)
+            controls(session)
+        }
+        .onAppear {
+            if currentKey == nil { currentKey = entries.first?.key }
+        }
+        .onDisappear { TTSService.shared.stop() }
     }
 
     private func currentEntry(_ session: ReviewSession) -> LibraryEntry? {
@@ -82,12 +137,41 @@ struct ReviewView: View {
 
     // MARK: Chrome
 
-    private func header(_ session: ReviewSession) -> some View {
+    private func directionButton(_ session: ReviewSession) -> some View {
         let promptLanguage = reversed ? session.lang.displayName : "English"
         let promptFlag = reversed ? session.lang.flag : "🇬🇧"
-        return HStack {
+        return Button(action: toggleDirection) {
+            HStack(spacing: 6) {
+                Text(verbatim: promptFlag)
+                Text(verbatim: promptLanguage)
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.textSecondary)
+                Image(systemName: "arrow.up.arrow.down")
+                    .font(.system(size: 14))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Toggle direction")
+        .accessibilityValue(Text(verbatim: promptLanguage))
+    }
+
+    private func embeddedSubbar(_ session: ReviewSession) -> some View {
+        HStack {
+            Spacer()
+            directionButton(session)
+        }
+        .foregroundStyle(Theme.textBody)
+        .buttonStyle(.plain)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 4)
+    }
+
+    private func header(_ session: ReviewSession) -> some View {
+        HStack {
             Button {
-                router.dismissAction()
+                onClose?()
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 18, weight: .medium))
@@ -98,21 +182,7 @@ struct ReviewView: View {
 
             Spacer()
 
-            Button(action: toggleDirection) {
-                HStack(spacing: 6) {
-                    Text(verbatim: promptFlag)
-                    Text(verbatim: promptLanguage)
-                        .font(.system(size: 14))
-                        .foregroundStyle(Theme.textSecondary)
-                    Image(systemName: "arrow.up.arrow.down")
-                        .font(.system(size: 14))
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .contentShape(Rectangle())
-            }
-            .accessibilityLabel("Toggle direction")
-            .accessibilityValue(Text(verbatim: promptLanguage))
+            directionButton(session)
         }
         .foregroundStyle(Theme.textBody)
         .buttonStyle(.plain)

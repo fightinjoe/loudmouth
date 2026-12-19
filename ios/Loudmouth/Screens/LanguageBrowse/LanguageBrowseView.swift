@@ -109,15 +109,16 @@ struct LanguageBrowseView: View {
 }
 
 /// Virtual read-only `lang:<code>` Starred cards view (web `getStarredByLang` + `getLanguageStarredTabs`):
-/// full Phrasebook reader layout with frog paper, language pill, and 4 category tabs (**Words**, **Phrases**,
-/// **Exchanges**, **Conversations**). No star trays, no group star buttons, no Settings, no Review.
+/// full Phrasebook reader layout with frog paper, language pill, and 4 category tabs (**Phrases**, **Words**,
+/// **Exchanges**, **Conversations**). Groups open expanded by default while preserving manual collapse/expand
+/// toggling. No star trays, no group star buttons, no Settings, no Star FAB.
 struct LanguageStarredView: View {
     let lang: Lang
 
     @Environment(LibraryModel.self) private var library
     @Environment(PaneRouter.self) private var router
 
-    @State private var activeTab: TabKey = .words
+    @State private var activeTab: TabKey = .phrases
     @State private var sectionStates: [String: SectionDisplayState] = [:]
 
     /// Web's virtual deck id; the breakdown finds no stored phrasebook for it (read-only).
@@ -136,7 +137,6 @@ struct LanguageStarredView: View {
             illustration: nil,
             tabs: tabs,
             activeTab: resolvedTabKey,
-            starredCount: 0,
             onSelectTab: { next in
                 TTSService.shared.stop()
                 activeTab = next
@@ -168,7 +168,7 @@ struct LanguageStarredView: View {
 
     private func stateFor(tab: TabKey, section: DeckTabSection, index: Int) -> SectionDisplayState {
         if let stored = sectionStates["\(tab.rawValue)|\(section.key)"] { return stored }
-        return index == 0 ? .peek : .collapsed
+        return .expanded
     }
 
     private func toggleSection(tab: TabKey, section: DeckTabSection, index: Int) {

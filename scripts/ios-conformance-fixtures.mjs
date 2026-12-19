@@ -127,6 +127,9 @@ add('validateReadingTokens', 'reading/custom path', [['x', null]], { text: 'y', 
 // MARK: snapshots
 
 add('validateSnapshot', 'snapshot/valid', jaSnapshot);
+add('validateSnapshot', 'snapshot/french', { lang: 'fr', text: 'Bonjour', translation: 'Hello' });
+add('validateSnapshot', 'snapshot/spanish-spain', { lang: 'es-ES', text: 'Vale', translation: 'Okay' });
+add('validateSnapshot', 'snapshot/spanish-latam', { lang: 'es-419', text: '¿Qué onda?', translation: "What's up?" });
 add('validateSnapshot', 'snapshot/romanization', { lang: 'es', text: 'hola', translation: 'hello', romanization: 'o-la' });
 add('validateSnapshot', 'snapshot/null romanization', { lang: 'es', text: 'hola', translation: 'hello', romanization: null });
 add('validateSnapshot', 'snapshot/null reading', { lang: 'es', text: 'hola', translation: 'hello', reading: null });
@@ -545,6 +548,28 @@ const spanishResponse = {
 spanishResponse.flags = [{ code: 'vocab-source-missing', groupIndex: 0, wordIndex: 1, reason: 'unresolved' }];
 add('validatePhrasebookResponse', 'phrasebook/spanish', spanishResponse);
 valid('phrasebook/spanish');
+const ukPhrase = (index, text, translation, romanization) => ({ id: uuid(index), card: { type: 'phrase', lang: 'uk', text, translation, ...(romanization ? { romanization } : {}) } });
+const ukResponse = {
+  schemaVersion: 4,
+  title: 'Kyiv',
+  groups: [{
+    id: uuid(50),
+    title: 'Greeting',
+    thingsToSay: [ukPhrase(51, 'Привіт', 'Hi', 'Pryvit')],
+    likelyExchanges: [],
+    words: [],
+    exampleConversation: [],
+  }],
+  flags: [
+    { code: 'section-missing', groupIndex: 0, section: 'likelyExchanges' },
+    { code: 'section-missing', groupIndex: 0, section: 'words' },
+    { code: 'section-missing', groupIndex: 0, section: 'exampleConversation' },
+  ],
+  usage,
+};
+add('validatePhrasebookResponse', 'phrasebook/ukrainian valid romanization', ukResponse);
+valid('phrasebook/ukrainian valid romanization');
+variant('ukrainian cyrillic romanization', (value) => { value.groups[0].thingsToSay[0].card.romanization = 'Привіт'; }, ukResponse);
 variant('spanish missing flag ok', (value) => { value.flags = []; }, spanishResponse);
 variant('spanish span mismatch', (value) => { value.groups[0].words[0].items[0].sources[0].span = { start: 15, end: 24 }; }, spanishResponse);
 

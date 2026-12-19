@@ -349,7 +349,7 @@ private struct CreationPane: View {
                 .foregroundStyle(Theme.fgCaption)
                 .padding(.vertical, 8)
                 .accessibilityAddTraits(.isHeader)
-            ForEach(creationSuggestions, id: \.self) { seed in
+            ForEach(suggestionsForLanguage(model.language), id: \.self) { seed in
                 Button {
                     model.chooseSuggestion(seed)
                 } label: {
@@ -386,7 +386,7 @@ private struct CreationPane: View {
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
-                if question.label != abilityQuestion {
+                if question.label != abilityQuestion && !isScriptReadingQuestion(question.label) {
                     choiceRow(selected: isOther) {
                         Button {
                             model.selectOther()

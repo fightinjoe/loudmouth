@@ -8,7 +8,17 @@ public let schemaVersion = 2
 public let phrasebookSchemaVersion = 4
 
 public enum Lang: String, Codable, CaseIterable, Hashable, Sendable {
-    case zh, ja, es, cs, uk
+    case zh, ja, es
+    case esES = "es-ES"
+    case es419 = "es-419"
+    case cs, uk, fr
+
+    /// Active languages offered in the creation language picker (excludes legacy `es`).
+    public static let activePickerLanguages: [Lang] = [.zh, .ja, .esES, .es419, .cs, .uk, .fr]
+
+    public var isPickerLanguage: Bool {
+        self != .es
+    }
 }
 
 /// `[base, annotation | null]`.

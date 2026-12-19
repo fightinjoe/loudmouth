@@ -19,30 +19,13 @@ enum PhrasebookStyle {
     static let tabsHeight: CGFloat = 41
     /// Swipe-to-star tray width (`--card-tray-width`).
     static let cardTrayWidth: CGFloat = 64
+    /// Swipe-left tray width in the Stars action pane (`SWIPE_WIDTH` = 148 pt: In context + Remove).
+    static let starsTrayWidth: CGFloat = 148
     /// Display height of the tallest stamp in the header's stamp tile (`STAMP_DISPLAY_HEIGHT`, 88 pt).
     static let stampHeight: CGFloat = CGFloat(stampDisplayHeight)
 
     /// Number of cards visible in a section's initial `peek` state (`PEEK_CARD_LIMIT`).
     static let peekCardLimit: Int = 2
-
-    /// Raw pull distance required to break through the header detent (`DETENT_PX`).
-    static let detentThreshold: CGFloat = 56
-    /// Immediate rubber-band resistance multiplier before breakaway (`RESISTANCE_GIVE`).
-    static let detentResistanceGive: CGFloat = 0.34
-    /// Overpull rubber-band multiplier (`OVERPULL_GIVE`).
-    static let detentOverpullGive: CGFloat = 0.16
-    /// Crisp pop duration once the detent breaks (`POP_MS`).
-    static let detentPopDuration: Double = 0.17
-    /// Crisp snap-back duration when released below the detent (`REBOUND_MS`).
-    static let detentReboundDuration: Double = 0.13
-    /// Illustration parallax factor during header collapse (`PARALLAX_FACTOR`).
-    static let detentParallaxFactor: CGFloat = 0.5
-    /// Asymptotic rubber-band curve matching `web/app/src/panes/phrasebook-detent.ts`.
-    static func rubberBand(_ raw: CGFloat, threshold: CGFloat = detentThreshold, give: CGFloat = detentResistanceGive) -> CGFloat {
-        guard raw > 0 else { return 0 }
-        let cap = threshold * give * 1.45
-        return (cap * raw * give) / (cap + raw * give)
-    }
 
     /// Roboto Condensed labels (system condensed width stands in).
     static func condensed(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {

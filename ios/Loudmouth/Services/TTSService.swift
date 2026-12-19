@@ -37,8 +37,10 @@ import LoudmouthCore
         case .zh: "zh-CN"
         case .ja: "ja-JP"
         case .uk: "uk-UA"
-        case .es: "es-ES"
+        case .es, .esES: "es-ES"
+        case .es419: "es-MX"
         case .cs: "cs-CZ"
+        case .fr: "fr-FR"
         }
     }
 }

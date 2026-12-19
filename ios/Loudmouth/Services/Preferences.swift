@@ -7,6 +7,33 @@ struct ReadingSessionState: Codable, Equatable, Sendable {
     var tab: TabKey
     var headerCollapsed: Bool?
     var groupStates: [String: String]?
+
+    init(deckId: String, tab: TabKey, headerCollapsed: Bool? = nil, groupStates: [String: String]? = nil) {
+        self.deckId = deckId
+        self.tab = tab
+        self.headerCollapsed = headerCollapsed
+        self.groupStates = groupStates
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case deckId, tab, headerCollapsed, groupStates
+    }
+
+    /// Migrates legacy persisted `"starred"` tab values to `.phrases`.
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        deckId = try container.decode(String.self, forKey: .deckId)
+        let rawTab = try container.decode(String.self, forKey: .tab)
+        if rawTab == "starred" {
+            tab = .phrases
+        } else if let decoded = TabKey(rawValue: rawTab) {
+            tab = decoded
+        } else {
+            throw DecodingError.dataCorruptedError(forKey: .tab, in: container, debugDescription: "Unknown tab \(rawTab)")
+        }
+        headerCollapsed = try container.decodeIfPresent(Bool.self, forKey: .headerCollapsed)
+        groupStates = try container.decodeIfPresent([String: String].self, forKey: .groupStates)
+    }
 }
 
 /// Persisted UI session state across launches (mirrors `AppSessionState` in `web/app/src/js/preferences.ts`).
@@ -22,6 +49,7 @@ enum Preferences {
     private static let lastDeckKey = "\(prefix)lastDeckId"
     private static let creationLanguageKey = "\(prefix)creationLanguage"
     private static let languageAbilityPrefix = "\(prefix)languageAbility."
+    private static let languageReadingDisplayPrefix = "\(prefix)languageReadingDisplay."
     private static let sessionStateKey = "\(prefix)sessionState"
 
     private static var defaults: UserDefaults { .standard }
@@ -39,9 +67,13 @@ enum Preferences {
     }
 
     static var creationLanguage: Lang? {
-        get { defaults.string(forKey: creationLanguageKey).flatMap(Lang.init(rawValue:)) }
+        get {
+            guard let lang = defaults.string(forKey: creationLanguageKey).flatMap(Lang.init(rawValue:)),
+                  lang.isPickerLanguage else { return nil }
+            return lang
+        }
         set {
-            if let newValue {
+            if let newValue, newValue.isPickerLanguage {
                 defaults.set(newValue.rawValue, forKey: creationLanguageKey)
             } else {
                 defaults.removeObject(forKey: creationLanguageKey)
@@ -55,6 +87,14 @@ enum Preferences {
 
     static func setAbility(_ ability: Ability, for lang: Lang) {
         defaults.set(ability.rawValue, forKey: languageAbilityPrefix + lang.rawValue)
+    }
+
+    static func readingDisplay(for lang: Lang) -> ReadingDisplay? {
+        defaults.string(forKey: languageReadingDisplayPrefix + lang.rawValue).flatMap(ReadingDisplay.init(rawValue:))
+    }
+
+    static func setReadingDisplay(_ display: ReadingDisplay, for lang: Lang) {
+        defaults.set(display.rawValue, forKey: languageReadingDisplayPrefix + lang.rawValue)
     }
 
     static var sessionState: AppSessionState? {

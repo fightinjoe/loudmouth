@@ -174,11 +174,88 @@ private struct PhraseBreakdownLayer: View {
     }
 }
 
+// MARK: - Inline romanization helpers (web `phrase-breakdown.ts`)
+
+private func breakdownRomanizesInline(_ lang: Lang) -> Bool {
+    lang == .uk || lang == .ja
+}
+
+private func breakdownRomanizedSpan(
+    _ snapshot: Snapshot,
+    start: Int,
+    end: Int,
+    capitalize: Bool = false
+) -> String? {
+    if snapshot.lang == .uk { return ukrainianRomanizationRange(snapshot.text, start: start, end: end) }
+    if snapshot.lang == .ja { return japaneseRomanizationRange(snapshot: snapshot, start: start, end: end, capitalize: capitalize) }
+    return nil
+}
+
+private func breakdownNeedsChunkSpace(_ previous: String, _ next: String) -> Bool {
+    guard let last = previous.unicodeScalars.last, let first = next.unicodeScalars.first else { return false }
+    if last.properties.isWhitespace || last == "\"" || last == "'" || last == "(" { return false }
+    if first.properties.isWhitespace { return false }
+    switch first.value {
+    case 0x2E, 0x2C, 0x21, 0x3F, 0x3B, 0x3A, 0x27, 0x22, 0x29, 0x5D, 0x7D:
+        return false
+    default:
+        return true
+    }
+}
+
+private enum RomanizedPhraseParts {
+    case loading(String)
+    case ready(gaps: [String], chunks: [String])
+}
+
+private func computeRomanizedPhraseParts(
+    snapshot: Snapshot,
+    breakdown: BreakdownResponse?,
+    readingDisplay: ReadingDisplay
+) -> RomanizedPhraseParts? {
+    guard readingDisplay == .romanization, breakdownRomanizesInline(snapshot.lang) else { return nil }
+    let length = snapshot.text.utf16.count
+    guard let breakdown else {
+        guard let text = snapshot.romanization
+            ?? breakdownRomanizedSpan(snapshot, start: 0, end: length, capitalize: snapshot.lang == .ja) else {
+            return nil
+        }
+        return .loading(text)
+    }
+    var gaps: [String] = []
+    var chunks: [String] = []
+    var offset = 0
+    var started = false
+    for chunk in breakdown.chunks {
+        guard let gap = breakdownRomanizedSpan(
+            snapshot,
+            start: offset,
+            end: chunk.start,
+            capitalize: snapshot.lang == .ja && !started && chunk.start > offset
+        ) else { return nil }
+        if !gap.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { started = true }
+        guard let part = breakdownRomanizedSpan(
+            snapshot,
+            start: chunk.start,
+            end: chunk.end,
+            capitalize: snapshot.lang == .ja && !started
+        ) else { return nil }
+        if !part.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { started = true }
+        gaps.append(gap)
+        chunks.append(part)
+        offset = chunk.end
+    }
+    guard let tail = breakdownRomanizedSpan(snapshot, start: offset, end: length) else { return nil }
+    gaps.append(tail)
+    return .ready(gaps: gaps, chunks: chunks)
+}
+
 // MARK: - Full-bleed Source Card
 
 /// Full-bleed top source card (`.details-source-card`): target phrase first (with selectable chunks,
-/// ruby above characters, and optional reading mismatch warning), romanization only in romanization
-/// mode, light italic English translation below, and top-right sound control.
+/// ruby above characters or inline romanization for ja/uk, and optional reading mismatch warning),
+/// separate romanization beneath when not inline, light italic English translation below, and top-right
+/// sound control.
 private struct BreakdownSourceCard: View {
     let model: PhraseBreakdownModel
 
@@ -192,12 +269,25 @@ private struct BreakdownSourceCard: View {
 
     var body: some View {
         let snapshot = model.sourceSnapshot
+        let romanized = computeRomanizedPhraseParts(
+            snapshot: snapshot,
+            breakdown: model.breakdown,
+            readingDisplay: model.readingDisplay
+        )
+        let separateReading: String? = (model.readingDisplay == .romanization && romanized == nil)
+            ? resolveRomanization(
+                lang: snapshot.lang,
+                text: snapshot.text,
+                reading: snapshot.reading,
+                romanization: snapshot.romanization
+            )
+            : nil
+
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 6) {
-                BreakdownPhrase(model: model)
-                if model.readingDisplay == .romanization,
-                   let romanization = snapshot.romanization, !romanization.isEmpty {
-                    Text(verbatim: romanization)
+                BreakdownPhrase(model: model, romanized: romanized)
+                if let separateReading, !separateReading.isEmpty {
+                    Text(verbatim: separateReading)
                         .font(PhrasebookStyle.body(16))
                         .foregroundStyle(Theme.fgCaption)
                 }
@@ -234,11 +324,26 @@ private struct BreakdownSourceCard: View {
 /// The source phrase; once analysed, each chunk is a selectable part highlighted with `#b8dfff` + `#1e9aff` bottom border.
 private struct BreakdownPhrase: View {
     let model: PhraseBreakdownModel
+    let romanized: RomanizedPhraseParts?
 
     var body: some View {
         let snapshot = model.sourceSnapshot
         let showReadings = model.readingDisplay == .reading
-        if let breakdown = model.breakdown {
+        if let romanized {
+            switch romanized {
+            case let .loading(text):
+                Text(verbatim: text)
+                    .font(PhrasebookStyle.body(22))
+                    .foregroundStyle(Theme.textBody)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            case let .ready(gaps, chunks):
+                FlowLayout(lineSpacing: 6) {
+                    ForEach(romanizedAtoms(gaps: gaps, chunks: chunks, lang: snapshot.lang)) { atom in
+                        romanizedPart(atom, chunks: chunks)
+                    }
+                }
+            }
+        } else if let breakdown = model.breakdown {
             FlowLayout(lineSpacing: 6) {
                 ForEach(phraseAtoms(snapshot, breakdown: breakdown, showReadings: showReadings)) { atom in
                     part(atom, chunk: atom.chunk.map { breakdown.chunks[$0] })
@@ -252,6 +357,73 @@ private struct BreakdownPhrase: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(verbatim: snapshot.text))
+        }
+    }
+
+    private func romanizedAtoms(gaps: [String], chunks: [String], lang: Lang) -> [RubyAtom] {
+        var atoms: [RubyAtom] = []
+        var lastText = ""
+        for (index, part) in chunks.enumerated() {
+            let gap = gaps[index]
+            if !gap.isEmpty {
+                for piece in breakablePieces(gap) {
+                    atoms.append(RubyAtom(id: atoms.count, text: piece, annotation: nil, isMismatched: false))
+                }
+                lastText = gap
+            } else if lang == .ja && breakdownNeedsChunkSpace(lastText, part) {
+                atoms.append(RubyAtom(id: atoms.count, text: " ", annotation: nil, isMismatched: false))
+                lastText = " "
+            }
+            let pieces = breakablePieces(part)
+            for (pieceIndex, piece) in pieces.enumerated() {
+                atoms.append(RubyAtom(
+                    id: atoms.count,
+                    text: piece,
+                    annotation: nil,
+                    isMismatched: false,
+                    chunk: index,
+                    opensChunk: pieceIndex == 0,
+                    closesChunk: pieceIndex == pieces.count - 1
+                ))
+            }
+            lastText = part
+        }
+        let tail = gaps[chunks.count]
+        if !tail.isEmpty {
+            for piece in breakablePieces(tail) {
+                atoms.append(RubyAtom(id: atoms.count, text: piece, annotation: nil, isMismatched: false))
+            }
+        }
+        return atoms
+    }
+
+    @ViewBuilder
+    private func romanizedPart(_ atom: RubyAtom, chunks: [String]) -> some View {
+        if let index = atom.chunk {
+            let selected = model.selectedIndex == index
+            Text(verbatim: atom.text)
+                .font(PhrasebookStyle.body(22))
+                .foregroundStyle(Theme.textBody)
+                .fixedSize()
+                .padding(.leading, atom.opensChunk ? 4 : 0)
+                .padding(.trailing, atom.closesChunk ? 4 : 0)
+                .background(selected ? Theme.textbookHighlight : Color.clear)
+                .overlay(alignment: .bottom) {
+                    Rectangle().fill(selected ? Theme.textbookHighlightEdge : Color.clear).frame(height: 2)
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { model.select(index) }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: chunks[index]))
+                .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+                .accessibilityAction { model.select(index) }
+                .accessibilityHidden(!atom.opensChunk)
+        } else {
+            Text(verbatim: atom.text)
+                .font(PhrasebookStyle.body(22))
+                .foregroundStyle(Theme.textBody)
+                .fixedSize()
+                .accessibilityHidden(true)
         }
     }
 
@@ -461,9 +633,34 @@ private struct BreakdownTargetCard: View {
         model.deck.map { library.graph.breakdownTarget(identity: location.identity, deckId: $0.id).starredAt != nil } ?? false
     }
 
+    private var replacesScript: Bool {
+        breakdownRomanizesInline(card.lang)
+    }
+
+    private var chunkRomanized: String? {
+        guard location.kind == .chunk, model.readingDisplay == .romanization, replacesScript else { return nil }
+        return card.romanization ?? breakdownRomanizedSpan(model.sourceSnapshot, start: chunk.start, end: chunk.end)
+    }
+
+    private var wordRomanization: String? {
+        guard location.kind != .chunk, model.readingDisplay == .romanization else { return nil }
+        return resolveRomanization(
+            lang: card.lang,
+            text: card.text,
+            reading: card.reading,
+            romanization: card.romanization
+        )
+    }
+
+    private var separateRomanization: String? {
+        guard model.readingDisplay == .romanization, !replacesScript else { return nil }
+        return location.kind == .chunk ? card.romanization : wordRomanization
+    }
+
     private var hasMismatch: Bool {
         guard showReadings else { return false }
         if location.kind == .chunk {
+            guard chunkRomanized == nil else { return false }
             return readingSegments(model.sourceSnapshot, start: chunk.start, end: chunk.end, showReadings: true)
                 .contains(where: \.isMismatched)
         }
@@ -475,9 +672,8 @@ private struct BreakdownTargetCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 targetHeading
 
-                if model.readingDisplay == .romanization,
-                   let romanization = card.romanization, !romanization.isEmpty {
-                    Text(verbatim: romanization)
+                if let separateRomanization, !separateRomanization.isEmpty {
+                    Text(verbatim: separateRomanization)
                         .font(PhrasebookStyle.body(15))
                         .foregroundStyle(Theme.fgCaption)
                 }
@@ -555,18 +751,24 @@ private struct BreakdownTargetCard: View {
     @ViewBuilder
     private var targetHeading: some View {
         if location.kind == .chunk {
-            let segments = readingSegments(model.sourceSnapshot, start: chunk.start, end: chunk.end, showReadings: showReadings)
-            FlowLayout(lineSpacing: 4) {
-                ForEach(rubyAtoms(segments)) { atom in
-                    RubyAtomView(atom: atom, baseFont: PhrasebookStyle.body(22), rubyFont: PhrasebookStyle.body(11))
+            if let chunkRomanized {
+                Text(verbatim: chunkRomanized)
+                    .font(PhrasebookStyle.body(22))
+                    .foregroundStyle(Theme.textBody)
+            } else {
+                let segments = readingSegments(model.sourceSnapshot, start: chunk.start, end: chunk.end, showReadings: showReadings)
+                FlowLayout(lineSpacing: 4) {
+                    ForEach(rubyAtoms(segments)) { atom in
+                        RubyAtomView(atom: atom, baseFont: PhrasebookStyle.body(22), rubyFont: PhrasebookStyle.body(11))
+                    }
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: chunk.text))
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: chunk.text))
         } else if showReadings, let reading = card.reading {
             RubyFlowText(units: RubyUnit.units(reading, lang: card.lang), baseFont: PhrasebookStyle.body(20), rubyFont: PhrasebookStyle.body(11))
-        } else if model.readingDisplay == .romanization, card.lang == .ja, let romaji = card.romanization {
-            Text(verbatim: romaji)
+        } else if replacesScript, let wordRomanization {
+            Text(verbatim: wordRomanization)
                 .font(PhrasebookStyle.body(20))
                 .foregroundStyle(Theme.textBody)
         } else {
@@ -589,18 +791,32 @@ private struct BreakdownTargetCard: View {
     }
 }
 
-/// One optional example sentence in Stack 2, with its own ruby, mismatch warning, translation, and sound button.
+/// One optional example sentence in Stack 2, with its own ruby or inline romanization, mismatch warning, translation, and sound button.
 private struct BreakdownExampleCard: View {
     let example: BreakdownExample
     let lang: Lang
     let readingDisplay: ReadingDisplay
 
-    private var showRomaji: Bool {
-        lang == .ja && readingDisplay == .romanization && example.romanization != nil
+    private var replacesScript: Bool {
+        breakdownRomanizesInline(lang)
+    }
+
+    private var resolvedRomanization: String? {
+        guard readingDisplay == .romanization else { return nil }
+        return resolveRomanization(
+            lang: lang,
+            text: example.text,
+            reading: example.reading,
+            romanization: example.romanization
+        )
+    }
+
+    private var showRomanized: Bool {
+        replacesScript && readingDisplay == .romanization && resolvedRomanization != nil
     }
 
     private var hasRuby: Bool {
-        !showRomaji && (lang == .ja || readingDisplay == .reading) && example.reading != nil
+        !showRomanized && readingDisplay == .reading && example.reading != nil
     }
 
     private var hasMismatch: Bool {
@@ -611,8 +827,8 @@ private struct BreakdownExampleCard: View {
     var body: some View {
         HStack(alignment: .top, spacing: 8) {
             VStack(alignment: .leading, spacing: 6) {
-                if showRomaji, let romaji = example.romanization {
-                    Text(verbatim: romaji)
+                if showRomanized, let romanized = resolvedRomanization {
+                    Text(verbatim: romanized)
                         .font(PhrasebookStyle.body(20))
                         .foregroundStyle(Theme.textBody)
                 } else if hasRuby, let reading = example.reading {
@@ -623,8 +839,7 @@ private struct BreakdownExampleCard: View {
                         .foregroundStyle(Theme.textBody)
                 }
 
-                if lang != .ja, !hasRuby, readingDisplay == .romanization,
-                   let romanization = example.romanization, !romanization.isEmpty {
+                if !replacesScript, !hasRuby, let romanization = resolvedRomanization, !romanization.isEmpty {
                     Text(verbatim: romanization)
                         .font(PhrasebookStyle.body(15))
                         .foregroundStyle(Theme.fgCaption)

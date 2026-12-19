@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// First-use empty home screen (Figma 1352:23417; web `.nav-welcome`): full-bleed frog pattern behind
-/// the tilted HatchPhrase speech bubble and one large **Create phrasebook** button. Vertical drag
-/// rubber-bands the foreground 1:1 while the frog background moves at 0.5× parallax.
+/// First-use empty home screen (Figma 1352:23417; web `.nav-welcome`): full-bleed hatching-chick
+/// pattern blended onto `--bg-canvas-empty` behind the tilted HatchPhrase speech bubble and one large
+/// **Create phrasebook** button. Vertical drag rubber-bands the foreground 1:1 while the background
+/// moves at 0.5× parallax.
 struct NavigationWelcomeView: View {
     let errorMessage: String?
     let onRetry: () -> Void
@@ -16,16 +17,23 @@ struct NavigationWelcomeView: View {
 
     var body: some View {
         GeometryReader { geometry in
+            let fullHeight = geometry.size.height + geometry.safeAreaInsets.top + geometry.safeAreaInsets.bottom
             ZStack {
-                // Full-bleed frog pattern with 0.5× overscroll parallax.
-                Image("PhrasebookPaper")
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: geometry.size.width, height: geometry.size.height + 280)
-                    .offset(y: reduceMotion ? 0 : overscroll * Self.parallax)
-                    .clipped()
-                    .ignoresSafeArea()
-                    .accessibilityHidden(true)
+                // Full-bleed hatching-chick pattern multiplied onto --bg-canvas-empty with 0.5× parallax.
+                ZStack {
+                    Theme.bgCanvasEmpty
+                    Image("HomeBackground")
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geometry.size.width, height: fullHeight + 280)
+                        .offset(y: reduceMotion ? 0 : overscroll * Self.parallax)
+                        .blendMode(.multiply)
+                }
+                .compositingGroup()
+                .frame(width: geometry.size.width, height: fullHeight)
+                .clipped()
+                .ignoresSafeArea()
+                .accessibilityHidden(true)
 
                 VStack(spacing: 0) {
                     Spacer(minLength: 36)

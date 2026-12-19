@@ -112,7 +112,7 @@ extension LibraryGraph {
         }
         let deck = Deck(
             id: makeID(), name: name, lang: input.lang, createdAt: now, mode: .study, order: .standard,
-            readingDisplay: .reading, generation: generation, illustration: illustration
+            readingDisplay: input.readingDisplay ?? .reading, generation: generation, illustration: illustration
         )
 
         var transaction = LibraryTransaction(self)

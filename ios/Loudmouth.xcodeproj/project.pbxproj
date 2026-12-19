@@ -15,8 +15,8 @@
 
 /* Begin PBXFileReference section */
 		035B95712F994CC800003B54 /* Loudmouth.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Loudmouth.app; sourceTree = BUILT_PRODUCTS_DIR; };
-		A10000000000000000000021 /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Debug.xcconfig; sourceTree = "<group>"; };
-		A10000000000000000000022 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Release.xcconfig; sourceTree = "<group>"; };
+		A10000000000000000000021 /* Config/Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Debug.xcconfig; sourceTree = "<group>"; };
+		A10000000000000000000022 /* Config/Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Config/Release.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -47,8 +47,8 @@
 			children = (
 				035B95732F994CC800003B54 /* Loudmouth */,
 				035B95722F994CC800003B54 /* Products */,
-				A10000000000000000000021 /* Debug.xcconfig */,
-				A10000000000000000000022 /* Release.xcconfig */,
+				A10000000000000000000021 /* Config/Debug.xcconfig */,
+				A10000000000000000000022 /* Config/Release.xcconfig */,
 			);
 			sourceTree = "<group>";
 		};
@@ -269,12 +269,12 @@
 		};
 		035B95802F994CC900003B54 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = A10000000000000000000021 /* Debug.xcconfig */;
+			baseConfigurationReference = A10000000000000000000021 /* Config/Debug.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_STYLE = Automatic;
 				CODE_SIGN_ENTITLEMENTS = Loudmouth/Loudmouth.entitlements;
+				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "\"Loudmouth/Preview Content\"";
 				DEVELOPMENT_TEAM = YK882Y8382;
@@ -302,12 +302,12 @@
 		};
 		035B95812F994CC900003B54 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = A10000000000000000000022 /* Release.xcconfig */;
+			baseConfigurationReference = A10000000000000000000022 /* Config/Release.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
-				CODE_SIGN_STYLE = Automatic;
 				CODE_SIGN_ENTITLEMENTS = Loudmouth/Loudmouth.entitlements;
+				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_ASSET_PATHS = "\"Loudmouth/Preview Content\"";
 				DEVELOPMENT_TEAM = YK882Y8382;
@@ -367,7 +367,10 @@
 		A10000000000000000000010 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/firebase/firebase-ios-sdk.git";
-			requirement = { kind = exactVersion; version = 12.5.0; };
+			requirement = {
+				kind = exactVersion;
+				version = 12.5.0;
+			};
 		};
 /* End XCRemoteSwiftPackageReference section */
 

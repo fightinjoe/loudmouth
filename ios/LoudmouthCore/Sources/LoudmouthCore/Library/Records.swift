@@ -376,17 +376,19 @@ public struct LibraryEntry: Hashable, Sendable, Identifiable {
 public struct CommitPhrasebookInput: Hashable, Sendable {
     public var name: String
     public var lang: Lang
+    public var readingDisplay: ReadingDisplay?
     public var generation: Generation?
     public var illustration: DeckIllustration?
     public var groups: [PhrasebookGroup]
     public var selectedIndexes: [Int]
 
     public init(
-        name: String, lang: Lang, generation: Generation? = nil, illustration: DeckIllustration? = nil,
-        groups: [PhrasebookGroup], selectedIndexes: [Int]
+        name: String, lang: Lang, readingDisplay: ReadingDisplay? = nil, generation: Generation? = nil,
+        illustration: DeckIllustration? = nil, groups: [PhrasebookGroup], selectedIndexes: [Int]
     ) {
         self.name = name
         self.lang = lang
+        self.readingDisplay = readingDisplay
         self.generation = generation
         self.illustration = illustration
         self.groups = groups

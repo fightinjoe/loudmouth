@@ -36,7 +36,7 @@ let maxExamplesPerChunk = 4
 let maxExampleText = 500
 let maxExampleTranslation = 500
 
-let langValues = ["zh", "ja", "es", "cs", "uk"]
+let langValues = ["zh", "ja", "es", "es-ES", "es-419", "cs", "uk", "fr"]
 let partOfSpeechValues = [
     "noun", "verb", "adjective", "adverb", "pronoun", "determiner", "preposition", "postposition",
     "conjunction", "particle", "interjection", "numeral", "expression", "other",

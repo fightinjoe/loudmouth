@@ -9,26 +9,29 @@ enum SectionDisplayState: Equatable {
 }
 
 /// A stored phrasebook (port of the web content pane for a stored deck): single vertically scrolling
-/// page with hero artwork, tilted speech bubble, category tabs (**Words**, **Phrases**, **Exchanges**,
-/// **Conversation**, plus conditional **Starred**), collapsible/peek section groups, group star & play
-/// actions, "In context ›" jumps, and category-scoped reorder mode launched from Settings.
+/// page with hero artwork, tilted speech bubble, four category tabs (**Phrases**, **Words**,
+/// **Exchanges**, **Conversation**), collapsible/peek section groups, group star & play actions,
+/// floating bottom-right **Star FAB** opening the Stars action pane, and category-scoped reorder mode
+/// launched from Settings.
 struct PhrasebookView: View {
     let deckId: String
 
     @Environment(LibraryModel.self) private var library
     @Environment(PaneRouter.self) private var router
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// Keeps an open Starred tab visible after its last star is removed until the learner leaves it.
-    @State private var keepStarred = false
     /// Per-section display state, keyed by `"\(tabKey.rawValue)|\(section.key)"`.
     @State private var sectionStates: [String: SectionDisplayState]
-    /// Detent header collapsed state, persisted per phrasebook in session state.
+    /// Header collapsed state, persisted per phrasebook in session state.
     @State private var headerCollapsed: Bool
-    /// Highlighted entry key for 1.6 s after "In context ›".
+    /// Highlighted entry key for 1.6 s after "In context".
     @State private var highlightedEntryKey: String?
     @State private var highlightTask: Task<Void, Never>?
     @State private var scrollTargetId: String?
     @State private var scrollTrigger = 0
+    /// Bump feedback on the Star FAB when the star count increases.
+    @State private var lastStarCount: Int?
+    @State private var fabBumping = false
 
     /// Reorder draft (every entry key in the phrasebook).
     @State private var editOrder: [String]?
@@ -66,102 +69,116 @@ struct PhrasebookView: View {
         let entries = visibleEntries(storedEntries)
         let groups = library.graph.groups(deckId: deckId)
         let topics = getTopics(entries: entries, groups: groups)
-        let tabs = getDeckTabs(entries: entries, groups: groups, keepStarred: keepStarred)
+        let tabs = getDeckTabs(entries: entries, groups: groups)
         let activeTabKey = resolveTab(tabs, requested: router.activeTab)
         let activeTab = tabs.first { $0.key == activeTabKey } ?? tabs[0]
-        let starredTab = tabs.first { $0.key == .starred }
-        let starredCount = starredTabCount(starredTab)
-        let isEditing = router.isReordering && editOrder != nil && activeTabKey != .starred
+        let starCount = getStarredCollection(entries: storedEntries, groups: groups).count
+        let isEditing = router.isReordering && editOrder != nil
+        let showStarsFab = starCount > 0 && !isEditing && router.action == nil
 
-        return PhrasebookReaderFrame(
-            title: deck.name,
-            lang: deck.lang,
-            illustration: deck.illustration,
-            tabs: tabs,
-            activeTab: activeTabKey,
-            starredCount: starredCount,
-            isEditing: isEditing,
-            isSaving: isSaving,
-            initialCollapsed: headerCollapsed,
-            onHeaderCollapsedChange: { collapsed in
-                headerCollapsed = collapsed
-                persistReadingState(tab: activeTabKey)
-            },
-            onSelectTab: { nextTab in
-                TTSService.shared.stop()
-                if nextTab != .starred { keepStarred = false }
-                router.activeTab = nextTab
-                persistReadingState(tab: nextTab)
-            },
-            onLibrary: { router.revealNavigation() },
-            onSettings: { router.present(.settings(deckId: deckId)) },
-            onCancelEdit: cancelEdit,
-            onDoneEdit: saveOrder,
-            scrollToId: scrollTargetId,
-            scrollTrigger: scrollTrigger
-        ) {
-            VStack(alignment: .leading, spacing: 0) {
-                if let errorMessage {
-                    Text(verbatim: errorMessage)
-                        .font(PhrasebookStyle.body(15))
-                        .foregroundStyle(Theme.danger)
-                        .padding(.horizontal, 16)
-                        .padding(.top, 12)
-                }
+        return ZStack(alignment: .bottomTrailing) {
+            PhrasebookReaderFrame(
+                title: deck.name,
+                lang: deck.lang,
+                illustration: deck.illustration,
+                tabs: tabs,
+                activeTab: activeTabKey,
+                isEditing: isEditing,
+                isSaving: isSaving,
+                initialCollapsed: headerCollapsed,
+                onHeaderCollapsedChange: { collapsed in
+                    headerCollapsed = collapsed
+                    persistReadingState(tab: activeTabKey)
+                },
+                onSelectTab: { nextTab in
+                    TTSService.shared.stop()
+                    router.activeTab = nextTab
+                    persistReadingState(tab: nextTab)
+                },
+                onLibrary: { router.revealNavigation() },
+                onSettings: { router.present(.settings(deckId: deckId)) },
+                onCancelEdit: cancelEdit,
+                onDoneEdit: saveOrder,
+                scrollToId: scrollTargetId,
+                scrollTrigger: scrollTrigger
+            ) {
+                VStack(alignment: .leading, spacing: 0) {
+                    if let errorMessage {
+                        Text(verbatim: errorMessage)
+                            .font(PhrasebookStyle.body(15))
+                            .foregroundStyle(Theme.danger)
+                            .padding(.horizontal, 16)
+                            .padding(.top, 12)
+                    }
 
-                if isEditing {
-                    PhrasebookReorderView(
-                        tab: activeTab,
-                        readingDisplay: deck.readingDisplay,
-                        onReorder: reorderScope
-                    )
-                } else {
-                    PhrasebookTabContentView(
-                        tab: activeTab,
-                        topics: topics,
-                        deckId: deck.id,
-                        lang: deck.lang,
-                        readingDisplay: deck.readingDisplay,
-                        readOnly: false,
-                        sectionState: { section, index in
-                            stateFor(tab: activeTab.key, section: section, index: index)
-                        },
-                        onToggleSection: { section, index in
-                            toggleSection(tab: activeTab.key, section: section, index: index)
-                        },
-                        onExpandSection: { section in
-                            sectionStates[stateKey(activeTab.key, section.key)] = .expanded
-                            persistReadingState(tab: activeTab.key)
-                        },
-                        onToggleExchangeStar: { groupId, exchangeId in
-                            toggleExchangeStar(groupId: groupId, exchangeId: exchangeId, onStarredTab: activeTab.key == .starred)
-                        },
-                        onToggleConversationStar: { groupId in
-                            toggleConversationStar(groupId: groupId, onStarredTab: activeTab.key == .starred)
-                        },
-                        onReview: {
-                            guard hasReviewableStarred(starredTab) else { return }
-                            router.present(.review(deckId: deckId))
-                        },
-                        onOpenInContext: { entry in
-                            jumpInContext(entry: entry, entries: entries, groups: groups)
-                        },
-                        highlightedEntryKey: highlightedEntryKey
-                    )
+                    if isEditing {
+                        PhrasebookReorderView(
+                            tab: activeTab,
+                            readingDisplay: deck.readingDisplay,
+                            onReorder: reorderScope
+                        )
+                    } else {
+                        PhrasebookTabContentView(
+                            tab: activeTab,
+                            topics: topics,
+                            deckId: deck.id,
+                            lang: deck.lang,
+                            readingDisplay: deck.readingDisplay,
+                            readOnly: false,
+                            sectionState: { section, index in
+                                stateFor(tab: activeTab.key, section: section, index: index)
+                            },
+                            onToggleSection: { section, index in
+                                toggleSection(tab: activeTab.key, section: section, index: index)
+                            },
+                            onExpandSection: { section in
+                                sectionStates[stateKey(activeTab.key, section.key)] = .expanded
+                                persistReadingState(tab: activeTab.key)
+                            },
+                            onToggleExchangeStar: { groupId, exchangeId in
+                                toggleExchangeStar(groupId: groupId, exchangeId: exchangeId)
+                            },
+                            onToggleConversationStar: { groupId in
+                                toggleConversationStar(groupId: groupId)
+                            },
+                            highlightedEntryKey: highlightedEntryKey
+                        )
+                    }
                 }
+                .padding(.bottom, starCount > 0 ? 94 : 48)
             }
-            .padding(.bottom, 48)
+
+            // Floating bottom-right Star FAB pinned as a sibling of the reader scroller.
+            starsFab(count: starCount, visible: showStarsFab, palette: palette)
+                .padding(.trailing, 16)
+                .padding(.bottom, 18)
         }
         .environment(\.phrasebookPalette, palette)
         .environment(\.cardRowErrorHandler, CardRowErrorHandler { message in
             errorMessage = message
-            if activeTabKey == .starred { keepStarred = true }
         })
+        .onChange(of: starCount, initial: true) { _, nextCount in
+            if let prev = lastStarCount, nextCount > prev, !reduceMotion {
+                withAnimation(.timingCurve(0.22, 1.4, 0.36, 1, duration: 0.17)) {
+                    fabBumping = true
+                }
+                Task {
+                    try? await Task.sleep(for: .milliseconds(170))
+                    withAnimation(.easeOut(duration: 0.17)) {
+                        fabBumping = false
+                    }
+                }
+            }
+            lastStarCount = nextCount
+        }
+        .onChange(of: router.revealRequest) { _, request in
+            guard let request, request.deckId == deckId,
+                  let entry = storedEntries.first(where: { $0.key == request.entryKey }) else { return }
+            jumpInContext(entry: entry, entries: storedEntries, groups: groups)
+        }
         .onChange(of: router.isReordering) { _, reordering in
             if reordering {
-                if activeTabKey == .starred {
-                    router.exitReorderMode()
-                } else if editOrder == nil {
+                if editOrder == nil {
                     editOrder = storedEntries.map(\.key)
                 }
             } else {
@@ -175,6 +192,39 @@ struct PhrasebookView: View {
             highlightTask?.cancel()
             highlightTask = nil
         }
+    }
+
+    private func starsFab(count: Int, visible: Bool, palette: PhrasebookPalette) -> some View {
+        Button {
+            guard count > 0, !router.isReordering else { return }
+            router.present(.stars(deckId: deckId))
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: "star.fill")
+                    .font(.system(size: 16, weight: .semibold))
+                Text(verbatim: "\(count)")
+                    .font(PhrasebookStyle.body(13.5, weight: .bold))
+                    .monospacedDigit()
+                    .padding(.horizontal, 6)
+                    .frame(minWidth: 22, minHeight: 22)
+                    .background(Color.white.opacity(0.22), in: Capsule())
+            }
+            .foregroundStyle(Theme.bgSurface)
+            .padding(.horizontal, 18)
+            .frame(minWidth: 58, minHeight: 56)
+            .background(palette.accent, in: Capsule())
+            .shadow(color: palette.accent.opacity(0.36), radius: 11, y: 4)
+            .shadow(color: .black.opacity(0.16), radius: 3, y: 1)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .scaleEffect(visible ? (fabBumping ? 1.16 : 1) : 0.65)
+        .offset(y: visible ? (fabBumping ? -3 : 0) : 18)
+        .opacity(visible ? 1 : 0)
+        .allowsHitTesting(visible)
+        .accessibilityLabel(Text(verbatim: "Open \(starsLabel(count))"))
+        .accessibilityHidden(!visible)
+        .animation(reduceMotion ? nil : .timingCurve(0.22, 1.35, 0.36, 1, duration: 0.24), value: visible)
     }
 
     // MARK: Section state
@@ -212,9 +262,8 @@ struct PhrasebookView: View {
 
     // MARK: Group starring
 
-    private func toggleExchangeStar(groupId: String, exchangeId: String, onStarredTab: Bool) {
+    private func toggleExchangeStar(groupId: String, exchangeId: String) {
         errorMessage = nil
-        if onStarredTab { keepStarred = true }
         Task {
             do {
                 _ = try await library.toggleExchangeStar(deckId: deckId, groupId: groupId, exchangeId: exchangeId)
@@ -224,9 +273,8 @@ struct PhrasebookView: View {
         }
     }
 
-    private func toggleConversationStar(groupId: String, onStarredTab: Bool) {
+    private func toggleConversationStar(groupId: String) {
         errorMessage = nil
-        if onStarredTab { keepStarred = true }
         Task {
             do {
                 _ = try await library.toggleConversationStar(deckId: deckId, groupId: groupId)
@@ -239,14 +287,12 @@ struct PhrasebookView: View {
     // MARK: In context jump
 
     private func jumpInContext(entry: LibraryEntry, entries: [LibraryEntry], groups: [GroupRecord]) {
-        let targetCategory = entryTab(entry)
-        let targetTabKey = TabKey(targetCategory)
+        let targetTabKey = entryTab(entry)
         let targetTabs = getDeckTabs(entries: entries, groups: groups)
         if let targetTab = targetTabs.first(where: { $0.key == targetTabKey }),
            let targetSection = targetTab.sections.first(where: { $0.entries.contains { $0.key == entry.key } }) {
             sectionStates[stateKey(targetTabKey, targetSection.key)] = .expanded
         }
-        keepStarred = false
         router.activeTab = targetTabKey
         headerCollapsed = true
         persistReadingState(tab: targetTabKey)
@@ -318,8 +364,6 @@ struct PhrasebookTabContentView: View {
     let onExpandSection: (DeckTabSection) -> Void
     var onToggleExchangeStar: ((String, String) -> Void)? = nil
     var onToggleConversationStar: ((String) -> Void)? = nil
-    var onReview: (() -> Void)? = nil
-    var onOpenInContext: ((LibraryEntry) -> Void)? = nil
     var highlightedEntryKey: String? = nil
 
     @Environment(\.phrasebookPalette) private var palette
@@ -327,30 +371,6 @@ struct PhrasebookTabContentView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if tab.key == .starred && !readOnly {
-                let canReview = hasReviewableStarred(tab)
-                Button {
-                    onReview?()
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: "rectangle.stack")
-                        Text("Review starred cards")
-                    }
-                    .font(PhrasebookStyle.body(16, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .padding(.horizontal, 16)
-                    .background(palette.accent, in: Capsule())
-                    .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .disabled(!canReview)
-                .opacity(canReview ? 1 : 0.45)
-                .padding(.horizontal, 16)
-                .padding(.top, 16)
-                .padding(.bottom, 8)
-            }
-
             if tab.sections.isEmpty {
                 Text(tab.empty)
                     .font(PhrasebookStyle.body(16))
@@ -393,7 +413,7 @@ struct PhrasebookTabContentView: View {
         case let .list(key, _, _, _):
             if key == "chunks" {
                 singular = "chunk"; plural = "chunks"
-            } else if key == "starred:words" || tab.key == .words {
+            } else if tab.key == .words {
                 singular = "word"; plural = "words"
             } else {
                 singular = "phrase"; plural = "phrases"
@@ -402,32 +422,34 @@ struct PhrasebookTabContentView: View {
         return "+ \(remaining) more \(remaining == 1 ? singular : plural)"
     }
 
+    private func firstCardIsStarred(_ section: DeckTabSection) -> Bool {
+        guard !readOnly else { return false }
+        return section.entries.first?.isStarred == true
+    }
+
     @ViewBuilder
     private func sectionView(_ section: DeckTabSection, index: Int) -> some View {
         let state = sectionState(section, index)
-        let isStarredTab = tab.key == .starred
-        let isStarredList: Bool = {
-            if case .list = section { return isStarredTab }
-            return false
-        }()
         let moreLabel = state == .peek ? peekMoreLabel(for: section) : nil
         let limit = state == .peek ? PhrasebookStyle.peekCardLimit : nil
+        let squareTopRight = firstCardIsStarred(section)
 
         VStack(alignment: .leading, spacing: state == .collapsed ? 0 : 8) {
             sectionHeader(section, state: state, index: index)
 
             if state != .collapsed {
-                VStack(alignment: .leading, spacing: isStarredList ? 0 : 3) {
-                    sectionCards(section, isStarredTab: isStarredTab, limit: limit)
+                VStack(alignment: .leading, spacing: 3) {
+                    sectionCards(section, limit: limit)
                         .clipShape(
                             UnevenRoundedRectangle(
                                 topLeadingRadius: 20,
                                 bottomLeadingRadius: moreLabel != nil ? 0 : 20,
                                 bottomTrailingRadius: moreLabel != nil ? 0 : 20,
-                                topTrailingRadius: 20,
+                                topTrailingRadius: squareTopRight ? 0 : 20,
                                 style: .continuous
                             )
                         )
+                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.14), value: squareTopRight)
 
                     if let moreLabel {
                         Button {
@@ -556,25 +578,20 @@ struct PhrasebookTabContentView: View {
     }
 
     @ViewBuilder
-    private func sectionCards(_ section: DeckTabSection, isStarredTab: Bool, limit: Int?) -> some View {
+    private func sectionCards(_ section: DeckTabSection, limit: Int?) -> some View {
         switch section {
         case let .list(_, _, entries, _):
             let visible = limit.map { Array(entries.prefix($0)) } ?? entries
             VStack(spacing: 3) {
                 ForEach(visible) { entry in
-                    if isStarredTab && !readOnly {
-                        starredCardRow(entry)
-                    } else {
-                        CardRowView(
-                            entry: entry,
-                            readingDisplay: readingDisplay,
-                            deckId: deckId,
-                            suppressStarTint: isStarredTab,
-                            isHighlighted: highlightedEntryKey == entry.key,
-                            readOnly: readOnly
-                        )
-                        .id("entry:\(entry.key)")
-                    }
+                    CardRowView(
+                        entry: entry,
+                        readingDisplay: readingDisplay,
+                        deckId: deckId,
+                        isHighlighted: highlightedEntryKey == entry.key,
+                        readOnly: readOnly
+                    )
+                    .id("entry:\(entry.key)")
                 }
             }
 
@@ -587,7 +604,6 @@ struct PhrasebookTabContentView: View {
                         readingDisplay: readingDisplay,
                         deckId: deckId,
                         speaker: entry.occurrence?.speaker,
-                        suppressStarTint: isStarredTab,
                         isHighlighted: highlightedEntryKey == entry.key,
                         readOnly: readOnly
                     )
@@ -612,7 +628,6 @@ struct PhrasebookTabContentView: View {
                             readingDisplay: readingDisplay,
                             deckId: deckId,
                             speaker: entry.occurrence?.speaker,
-                            suppressStarTint: isStarredTab,
                             isHighlighted: highlightedEntryKey == entry.key,
                             readOnly: readOnly
                         )
@@ -635,46 +650,6 @@ struct PhrasebookTabContentView: View {
             }
         }
         return result
-    }
-
-    private func starredCardRow(_ entry: LibraryEntry) -> some View {
-        let context = entryContextLabel(entry, topics: topics)
-        return VStack(alignment: .leading, spacing: 0) {
-            if !context.isEmpty {
-                Text(verbatim: context.uppercased())
-                    .font(PhrasebookStyle.condensed(12, weight: .semibold))
-                    .tracking(0.4)
-                    .foregroundStyle(Theme.fgCaption)
-                    .padding(.top, 12)
-                    .padding(.horizontal, 20)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Theme.textbookCard)
-            }
-            CardRowView(
-                entry: entry,
-                readingDisplay: readingDisplay,
-                deckId: deckId,
-                suppressStarTint: true
-            )
-            if let onOpenInContext {
-                Button {
-                    onOpenInContext(entry)
-                } label: {
-                    HStack(spacing: 4) {
-                        Text("In context")
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 11, weight: .semibold))
-                    }
-                    .font(PhrasebookStyle.body(13, weight: .medium))
-                    .foregroundStyle(palette.accent)
-                    .padding(.horizontal, 20)
-                    .padding(.bottom, 12)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .background(Theme.textbookCard)
-                }
-                .buttonStyle(.plain)
-            }
-        }
     }
 }
 

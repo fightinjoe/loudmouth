@@ -49,8 +49,7 @@ struct DeckSettingsView: View {
                 Button("Reorder cards") {
                     router.enterReorderMode()
                 }
-                .foregroundStyle(router.activeTab == .starred ? Theme.fgCaption : Theme.textBody)
-                .disabled(router.activeTab == .starred)
+                .foregroundStyle(Theme.textBody)
 
                 Button("Export JSON") { router.present(.jsonExport(deckId: deckId)) }
                     .foregroundStyle(Theme.textBody)
@@ -148,22 +147,30 @@ private struct PrivacyNoticeView: View {
                     Text("HatchPhrase privacy notice")
                         .font(Theme.headingFont(size: 26, weight: .semibold))
                         .foregroundStyle(Theme.textBody)
-                    Text("Last updated: 1 December 2026.")
+                    Text("Last updated: 10 December 2026.")
                         .font(PhrasebookStyle.body(14))
                         .foregroundStyle(Theme.fgCaption)
-                    Text("Questions: help@hatchphrase.app.")
+                    Text("This notice applies to people using HatchPhrase from 13 December 2026. Questions: help@hatchphrase.app.")
                         .font(PhrasebookStyle.body(16))
 
                     section("The short version")
-                    Text("Your phrasebooks are saved on your device. To make them, the app sends what you enter in the app to our server and to third-party AI services, which generate the phrasebook off your device. Generation uses only data and interactions from within the app. No other data is processed or shared off your device. If you lose the device or remove the app, your phrasebooks are lost too.")
+                    Text("Your phrasebooks are saved on your device. To make them, the app sends what you enter in the app to our server and to third-party AI services, which generate the phrasebook off your device. Generation uses only data and interactions from within the app. Apart from that, only the technical data described below leaves your device. If you lose the device or remove the app, your phrasebooks are lost too.")
                         .font(PhrasebookStyle.body(16))
 
                     section("Stopping misuse")
                     Text("Making phrasebooks costs money, so we limit how much each person can make. The first time you make a phrasebook, the app creates an anonymous ID on your device. There is no account, name or email. Apple App Attest confirms that requests come from the app on a genuine device. We keep usage counts linked to a scrambled form of the anonymous ID, and delete them within about two months.")
                         .font(PhrasebookStyle.body(16))
 
+                    section("AI services")
+                    Text("The AI services we use do not train their models on what you send. One of them may keep a request that its automated safety checks flag, for up to 90 days, to investigate misuse.")
+                        .font(PhrasebookStyle.body(16))
+
+                    section("Technical data")
+                    Text("Like most apps backed by a server, our hosting and servers record your IP address and request details when you make a phrasebook. These records are kept for a limited time to run and protect the service.")
+                        .font(PhrasebookStyle.body(16))
+
                     section("Your choices")
-                    Text("You can read and review your phrasebooks without sending anything. To delete your phrasebooks and the anonymous ID, remove the app from your device. For anything else, write to help@hatchphrase.app.")
+                    Text("You can read and review your phrasebooks without sending anything. To delete your phrasebooks and the anonymous ID from your device, remove the app from your device. We delete the unused anonymous ID from our systems after 30 days. For anything else, write to help@hatchphrase.app.")
                         .font(PhrasebookStyle.body(16))
 
                     section("Changes")

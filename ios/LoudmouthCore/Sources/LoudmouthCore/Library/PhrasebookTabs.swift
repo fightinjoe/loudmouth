@@ -1,35 +1,15 @@
 import Foundation
 
 // Phrasebook view model, ported from `web/app/src/js/phrasebook-tabs.ts`. The page is organized by
-// category tabs; each tab lists every topic's content for that category as sections. Unplaced collections
-// join the Words and Phrases tabs, and Starred is a tab of its own while anything is starred.
+// four category tabs (Phrases first); each tab lists every topic's content for that category as
+// sections. Unplaced collections join the Phrases and Words tabs, while starred items are gathered
+// into the Stars action pane via `getStarredCollection`.
 
 public enum CategoryKey: String, CaseIterable, Hashable, Sendable, Codable {
-    case words, phrases, exchanges, conversation
+    case phrases, words, exchanges, conversation
 }
 
-public enum TabKey: String, CaseIterable, Hashable, Sendable, Codable {
-    case words, phrases, exchanges, conversation, starred
-
-    public init(_ category: CategoryKey) {
-        switch category {
-        case .words: self = .words
-        case .phrases: self = .phrases
-        case .exchanges: self = .exchanges
-        case .conversation: self = .conversation
-        }
-    }
-
-    public var category: CategoryKey? {
-        switch self {
-        case .words: .words
-        case .phrases: .phrases
-        case .exchanges: .exchanges
-        case .conversation: .conversation
-        case .starred: nil
-        }
-    }
-}
+public typealias TabKey = CategoryKey
 
 public struct CategoryInfo: Hashable, Sendable {
     public let key: CategoryKey
@@ -44,15 +24,15 @@ public struct CategoryInfo: Hashable, Sendable {
 }
 
 public let categories: [CategoryInfo] = [
-    CategoryInfo(key: .words, title: "Words", empty: "No words in this phrasebook."),
     CategoryInfo(key: .phrases, title: "Phrases", empty: "No phrases in this phrasebook."),
+    CategoryInfo(key: .words, title: "Words", empty: "No words in this phrasebook."),
     CategoryInfo(key: .exchanges, title: "Exchanges", empty: "No exchanges in this phrasebook."),
     CategoryInfo(key: .conversation, title: "Conversation", empty: "No conversation in this phrasebook."),
 ]
 
 public let languageStarredCategories: [CategoryInfo] = [
-    CategoryInfo(key: .words, title: "Words", empty: "No starred words."),
     CategoryInfo(key: .phrases, title: "Phrases", empty: "No starred phrases."),
+    CategoryInfo(key: .words, title: "Words", empty: "No starred words."),
     CategoryInfo(key: .exchanges, title: "Exchanges", empty: "No starred exchanges."),
     CategoryInfo(key: .conversation, title: "Conversations", empty: "No starred conversations."),
 ]
@@ -231,33 +211,80 @@ public func starredEntries(_ entries: [LibraryEntry]) -> [LibraryEntry] {
     }
 }
 
-/// Number of starred items (individual cards + starred exchanges + starred conversations) in a Starred tab.
-public func starredTabCount(_ tab: DeckTab?) -> Int {
-    guard let tab else { return 0 }
-    return tab.sections.reduce(0) { sum, section in
+/// Starred items gathered for one stored phrasebook (web `StarredCollection` in `phrasebook-tabs.ts`).
+public struct StarredCollection: Hashable, Sendable {
+    public var sections: [DeckTabSection]
+    public var count: Int
+    public var reviewableCards: [LibraryEntry]
+
+    public init(sections: [DeckTabSection], count: Int, reviewableCards: [LibraryEntry]) {
+        self.sections = sections
+        self.count = count
+        self.reviewableCards = reviewableCards
+    }
+}
+
+/// Human-readable heading for the Stars action pane and FAB accessible label.
+public func starsLabel(_ count: Int) -> String {
+    "\(count) \(count == 1 ? "Star" : "Stars")"
+}
+
+/// Starred items for one stored phrasebook: unique starred card memberships (Words, then Phrases/Chunks),
+/// followed by starred exchanges and starred conversations. Reused by both the phrasebook Star FAB and the
+/// Stars action pane.
+public func getStarredCollection(
+    entries: [LibraryEntry] = [],
+    groups: [GroupRecord] = []
+) -> StarredCollection {
+    let topics = getTopics(entries: entries, groups: groups)
+    let reviewableCards = starredEntries(entries)
+    let starredExchanges: [DeckTabSection] = topics.flatMap { topic in
+        topic.likelyExchanges
+            .filter { $0.starredAt != nil && !$0.turns.isEmpty }
+            .map { exchange in
+                DeckTabSection.exchange(
+                    key: "starred:exchange:\(exchange.id)",
+                    title: exchange.title,
+                    groupId: topic.groupId,
+                    exchangeId: exchange.id,
+                    deckId: topic.deckId,
+                    starredAt: exchange.starredAt,
+                    turns: exchange.turns
+                )
+            }
+    }
+    let starredConversations: [DeckTabSection] = topics
+        .filter { $0.conversationStarredAt != nil && !$0.exampleConversation.isEmpty }
+        .map { topic in
+            DeckTabSection.conversation(
+                key: "starred:conversation:\(topic.groupId)",
+                title: topic.title,
+                groupId: topic.groupId,
+                deckId: topic.deckId,
+                starredAt: topic.conversationStarredAt,
+                entries: topic.exampleConversation,
+                region: nil
+            )
+        }
+    let starredCardSections: [DeckTabSection] = [
+        .list(key: "starred:words", title: "Words", entries: reviewableCards.filter { $0.card.type == .word }),
+        .list(key: "starred:phrases", title: "Phrases", entries: reviewableCards.filter { $0.card.type != .word }),
+    ].filter { !$0.isEmpty }
+
+    let sections = starredCardSections + starredExchanges + starredConversations
+    let count = sections.reduce(0) { sum, section in
         switch section {
         case .exchange, .conversation: sum + 1
         case let .list(_, _, entries, _): sum + entries.count
         }
     }
+    return StarredCollection(sections: sections, count: count, reviewableCards: reviewableCards)
 }
 
-/// Whether a Starred tab has individual starred cards eligible for flashcard Review.
-public func hasReviewableStarred(_ tab: DeckTab?) -> Bool {
-    guard let tab else { return false }
-    return tab.sections.contains { section in
-        if case let .list(_, _, entries, _) = section { return !entries.isEmpty }
-        return false
-    }
-}
-
-/// The four category tabs (always, possibly empty), then Starred while anything is starred. `keepStarred`
-/// keeps an open Starred tab after its last star goes, so the page does not vanish under the reader. Empty
-/// sections are omitted.
+/// The four category tabs (always present, possibly empty). Empty sections are omitted.
 public func getDeckTabs(
     entries: [LibraryEntry] = [],
-    groups: [GroupRecord] = [],
-    keepStarred: Bool = false
+    groups: [GroupRecord] = []
 ) -> [DeckTab] {
     let topics = getTopics(entries: entries, groups: groups)
     let unplacedTranslations = entries.filter { $0.card.type == .phrase && $0.occurrence?.groupId == nil }
@@ -304,57 +331,17 @@ public func getDeckTabs(
         },
     ]
 
-    var tabs = categories.map { info in
+    return categories.map { info in
         DeckTab(
-            key: TabKey(info.key),
+            key: info.key,
             title: info.title,
             empty: info.empty,
             sections: (sectionsByCategory[info.key] ?? []).filter { !$0.isEmpty }
         )
     }
-
-    let starred = starredEntries(entries)
-    let starredExchanges: [DeckTabSection] = topics.flatMap { topic in
-        topic.likelyExchanges
-            .filter { $0.starredAt != nil && !$0.turns.isEmpty }
-            .map { exchange in
-                DeckTabSection.exchange(
-                    key: "starred:exchange:\(exchange.id)",
-                    title: exchange.title,
-                    groupId: topic.groupId,
-                    exchangeId: exchange.id,
-                    deckId: topic.deckId,
-                    starredAt: exchange.starredAt,
-                    turns: exchange.turns
-                )
-            }
-    }
-    let starredConversations: [DeckTabSection] = topics
-        .filter { $0.conversationStarredAt != nil && !$0.exampleConversation.isEmpty }
-        .map { topic in
-            DeckTabSection.conversation(
-                key: "starred:conversation:\(topic.groupId)",
-                title: topic.title,
-                groupId: topic.groupId,
-                deckId: topic.deckId,
-                starredAt: topic.conversationStarredAt,
-                entries: topic.exampleConversation,
-                region: nil
-            )
-        }
-    let starredCardSections: [DeckTabSection] = [
-        .list(key: "starred:words", title: "Words", entries: starred.filter { $0.card.type == .word }),
-        .list(key: "starred:phrases", title: "Phrases", entries: starred.filter { $0.card.type != .word }),
-    ].filter { !$0.isEmpty }
-
-    let starredSections = starredCardSections + starredExchanges + starredConversations
-    if !starredSections.isEmpty || keepStarred {
-        tabs.append(DeckTab(key: .starred, title: "Starred", empty: "No starred cards.", sections: starredSections))
-    }
-    return tabs
 }
 
-/// Language-wide Starred cards view: four category tabs (Words, Phrases, Exchanges, Conversations) showing
+/// Language-wide Starred cards view: four category tabs (Phrases, Words, Exchanges, Conversations) showing
 /// only items starred in that language. Groups retain incoming deck-recency order.
 public func getLanguageStarredTabs(entries: [LibraryEntry] = [], groups: [GroupRecord] = []) -> [DeckTab] {
     let topics = buildTopics(entries: entries, orderedGroups: groups)
@@ -429,7 +416,7 @@ public func getLanguageStarredTabs(entries: [LibraryEntry] = [], groups: [GroupR
 
     return languageStarredCategories.map { info in
         DeckTab(
-            key: TabKey(info.key),
+            key: info.key,
             title: info.title,
             empty: info.empty,
             sections: (sectionsByCategory[info.key] ?? []).filter { !$0.isEmpty }
@@ -437,9 +424,15 @@ public func getLanguageStarredTabs(entries: [LibraryEntry] = [], groups: [GroupR
     }
 }
 
-/// The requested tab while this phrasebook has it; Starred falls back to Words once its last star goes.
+/// The requested category tab when present; falls back to Phrases.
 public func resolveTab(_ tabs: [DeckTab], requested: TabKey) -> TabKey {
-    tabs.contains { $0.key == requested } ? requested : .words
+    tabs.contains { $0.key == requested } ? requested : .phrases
+}
+
+/// Resolves a raw saved tab string (migrating legacy `"starred"` to `.phrases`).
+public func resolveTab(_ tabs: [DeckTab], requestedRaw: String) -> TabKey {
+    guard let key = TabKey(rawValue: requestedRaw) else { return .phrases }
+    return resolveTab(tabs, requested: key)
 }
 
 /// The category tab that shows an entry in context.

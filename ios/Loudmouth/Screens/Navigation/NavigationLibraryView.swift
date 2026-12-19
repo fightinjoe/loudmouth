@@ -50,9 +50,9 @@ func savedCardCount(_ count: Int) -> String {
     "\(count) saved card\(count == 1 ? "" : "s")"
 }
 
-/// Returning-user library (Figma 1381:37374; web `.nav-library`): scrollable frog hero with parallax +
-/// speech bubble crossfading into a slim fixed minibar, sticky **Phrasebooks** / **Languages** tabs,
-/// vertical full-width rows, and a floating bottom **Create phrasebook** pill CTA.
+/// Returning-user library (Figma 1381:37374; web `.nav-library`): scrollable illustrated hero with
+/// parallax + speech bubble crossfading into a slim fixed minibar, sticky **Phrasebooks** / **Languages**
+/// tabs, vertical full-width rows, and a floating bottom **Create phrasebook** pill CTA.
 struct NavigationLibraryView: View {
     let shelf: NavigationShelf
     let errorMessage: String?
@@ -80,20 +80,17 @@ struct NavigationLibraryView: View {
     private static let minibarHeight: CGFloat = 52
     private static let snapY: CGFloat = heroHeight - minibarHeight
 
-    /// Collapse progress 0 (full hero) → 1 (slim minibar).
-    private var collapseProgress: CGFloat {
-        let start = max(0, Self.snapY - 120)
-        guard Self.snapY > start else { return 0 }
-        return min(1, max(0, (scrollOffset - start) / (Self.snapY - start)))
+    private var motion: HeaderMotion {
+        headerMotion(
+            y: Double(scrollOffset),
+            snapY: Double(Self.snapY),
+            wasCollapsed: false,
+            reducedMotion: reduceMotion
+        )
     }
 
-    private var bubbleOpacity: CGFloat {
-        max(0, 1 - collapseProgress / 0.55)
-    }
-
-    private var minibarOpacity: CGFloat {
-        max(0, min(1, (collapseProgress - 0.5) / 0.5))
-    }
+    private var bubbleOpacity: CGFloat { CGFloat(motion.bubbleOpacity) }
+    private var minibarOpacity: CGFloat { CGFloat(motion.minibarOpacity) }
 
     var body: some View {
         GeometryReader { geometry in
@@ -163,16 +160,21 @@ struct NavigationLibraryView: View {
 
     private func hero(safeTop: CGFloat, width: CGFloat) -> some View {
         let totalHeight = Self.heroHeight + safeTop
-        let parallaxOffset = reduceMotion ? 0 : min(Self.snapY, max(-120, scrollOffset)) * 0.5
+        let parallaxOffset = CGFloat(motion.artOffset)
         return ZStack(alignment: .center) {
-            Image("PhrasebookPaper")
-                .resizable()
-                .scaledToFill()
-                .frame(width: width, height: totalHeight + 160)
-                .offset(y: parallaxOffset)
-                .frame(width: width, height: totalHeight)
-                .clipped()
-                .accessibilityHidden(true)
+            ZStack {
+                Theme.bgCanvasEmpty
+                Image("HomeBackground")
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: width, height: totalHeight + 160)
+                    .offset(y: parallaxOffset)
+                    .blendMode(.multiply)
+            }
+            .compositingGroup()
+            .frame(width: width, height: totalHeight)
+            .clipped()
+            .accessibilityHidden(true)
 
             NavigationSpeechBubble()
                 .padding(.top, safeTop + 20)
@@ -332,11 +334,13 @@ private struct NavigationBookThumbnail: View {
                         .padding(8)
                 }
             } else {
-                Image("PhrasebookPaper")
+                Image("HomeBackground")
                     .resizable()
                     .scaledToFill()
+                    .blendMode(.multiply)
             }
         }
+        .compositingGroup()
         .frame(width: 64, height: 64)
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         .accessibilityHidden(true)

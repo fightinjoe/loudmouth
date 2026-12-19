@@ -46,7 +46,7 @@ private func validatePhrasebookGroups(_ groups: [JSONValue], _ prefix: String) t
             throw SchemaError(path: "\(prefix).lang", message: "must match the other response cards")
         }
         responseLang = card.lang
-        if card.lang == .ja, let romanization = card.romanization, !isLatinRomanization(romanization) {
+        if (card.lang == .ja || card.lang == .uk), let romanization = card.romanization, !isLatinRomanization(romanization) {
             throw SchemaError(path: "\(prefix).romanization", message: "must be Latin romanization")
         }
     }

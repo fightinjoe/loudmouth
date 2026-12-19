@@ -83,6 +83,8 @@ struct RootView: View {
         switch pane {
         case let .creation(entry):
             CreationView(entry: entry)
+        case let .stars(deckId):
+            StarsView(deckId: deckId)
         case let .review(deckId):
             ReviewView(deckId: deckId)
         case let .settings(deckId):
@@ -125,7 +127,7 @@ private extension ActionPane {
     var phrasebookId: String? {
         switch self {
         case .creation: nil
-        case let .review(deckId), let .settings(deckId), let .jsonExport(deckId): deckId
+        case let .stars(deckId), let .review(deckId), let .settings(deckId), let .jsonExport(deckId): deckId
         }
     }
 }

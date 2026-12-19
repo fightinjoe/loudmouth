@@ -18,6 +18,7 @@ struct CreationEntry: Hashable {
 /// The action layer: one sheet at a time.
 enum ActionPane: Identifiable, Hashable {
     case creation(CreationEntry)
+    case stars(deckId: String)
     case review(deckId: String)
     case settings(deckId: String)
     case jsonExport(deckId: String)
@@ -25,11 +26,19 @@ enum ActionPane: Identifiable, Hashable {
     var id: String {
         switch self {
         case .creation: "creation"
+        case let .stars(deckId): "stars:\(deckId)"
         case let .review(deckId): "review:\(deckId)"
         case let .settings(deckId): "settings:\(deckId)"
         case let .jsonExport(deckId): "json-export:\(deckId)"
         }
     }
+}
+
+/// Request from the Stars action pane to reveal an entry in context inside its phrasebook.
+struct RevealEntryRequest: Equatable {
+    let deckId: String
+    let entryKey: String
+    let nonce: Int
 }
 
 /// The phrase shown in the details (breakdown) layer.
@@ -44,12 +53,13 @@ struct BreakdownSelection: Identifiable, Hashable {
     var content: ContentSelection?
     /// The shell's navigation pane is exposed behind the content pane.
     var isNavigationRevealed: Bool
-    /// Selected category tab persists across phrasebooks, except Starred returns to Words on deck switch.
-    var activeTab: TabKey = .words
+    /// Selected category tab persists across phrasebooks (Phrases is first and default).
+    var activeTab: TabKey = .phrases
     /// Inline reorder mode in the active phrasebook category (launched from Deck Settings).
     var isReordering: Bool = false
     var details: BreakdownSelection? = nil
     var action: ActionPane? = nil
+    var revealRequest: RevealEntryRequest? = nil
 
     /// Reopens the last phrasebook (and its persisted tab/shell state); without one, navigation starts revealed.
     init(lastDeckId: String? = Preferences.lastDeckId) {
@@ -68,17 +78,26 @@ struct BreakdownSelection: Identifiable, Hashable {
 
     func openPhrasebook(_ deckId: String) {
         TTSService.shared.stop()
-        if case let .phrasebook(currentId) = content, currentId != deckId, activeTab == .starred {
-            activeTab = .words
-        } else if case .phrasebook = content {} else if activeTab == .starred {
-            activeTab = .words
-        }
         content = .phrasebook(deckId: deckId)
         isNavigationRevealed = false
         isReordering = false
         details = nil
+        revealRequest = nil
         if Preferences.lastDeckId != deckId { Preferences.lastDeckId = deckId }
         Preferences.updateSessionState { $0.shell = "foreground" }
+    }
+
+    /// Dismisses the Stars pane and asks the phrasebook to switch tab, expand, scroll, and highlight the entry.
+    func revealEntryInContext(deckId: String, entryKey: String) {
+        TTSService.shared.stop()
+        action = nil
+        details = nil
+        isNavigationRevealed = false
+        if content != .phrasebook(deckId: deckId) {
+            content = .phrasebook(deckId: deckId)
+        }
+        let nextNonce = (revealRequest?.nonce ?? 0) + 1
+        revealRequest = RevealEntryRequest(deckId: deckId, entryKey: entryKey, nonce: nextNonce)
     }
 
     func openLanguageBrowse(_ lang: Lang) {
@@ -110,7 +129,6 @@ struct BreakdownSelection: Identifiable, Hashable {
     }
 
     func enterReorderMode() {
-        guard activeTab != .starred else { return }
         TTSService.shared.stop()
         action = nil
         details = nil

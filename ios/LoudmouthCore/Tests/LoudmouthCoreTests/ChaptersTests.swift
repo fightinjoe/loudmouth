@@ -23,30 +23,34 @@ import Testing
         return (library, deck)
     }
 
-    @Test func returnsCategoryTabsThenConditionalStarred() throws {
+    @Test func returnsFourCategoryTabsWithPhrasesFirstAndStarredCollection() throws {
         let (library, deck) = try populated()
         let entries = library.graph.entries(deckId: deck.id)
         let groups = library.graph.groups(deckId: deck.id)
         let tabs = getDeckTabs(entries: entries, groups: groups)
-        #expect(tabs.map(\.key) == [.words, .phrases, .exchanges, .conversation, .starred])
-        #expect(tabs.map(\.title) == ["Words", "Phrases", "Exchanges", "Conversation", "Starred"])
+        #expect(tabs.map(\.key) == [.phrases, .words, .exchanges, .conversation])
+        #expect(tabs.map(\.title) == ["Phrases", "Words", "Exchanges", "Conversation"])
 
-        // Words tab: topic families then Saved words and Saved chunks.
-        #expect(tabs[0].sections.map(\.title) == ["Food", "Drinks", "Saved words", "Saved chunks"])
         // Phrases tab: topic Things to say then Translations.
-        #expect(tabs[1].sections.map(\.title) == ["Same title", "Same title", "Translations"])
+        #expect(tabs[0].sections.map(\.title) == ["Same title", "Same title", "Translations"])
+        // Words tab: topic families then Saved words and Saved chunks.
+        #expect(tabs[1].sections.map(\.title) == ["Food", "Drinks", "Saved words", "Saved chunks"])
         // Exchanges tab: exchanges from both topics.
         #expect(tabs[2].sections.count == 2)
         // Conversation tab: only non-empty topic conversation.
         #expect(tabs[3].sections.count == 1)
-        // Starred tab: Words and Phrases sections.
-        #expect(tabs[4].sections.map(\.title) == ["Words", "Phrases"])
-        #expect(starredTabCount(tabs[4]) == 3)
-        #expect(hasReviewableStarred(tabs[4]))
 
-        // Empty deck omits Starred unless keepStarred is true.
-        #expect(getDeckTabs().map(\.key) == [.words, .phrases, .exchanges, .conversation])
-        #expect(getDeckTabs(keepStarred: true).map(\.key) == [.words, .phrases, .exchanges, .conversation, .starred])
+        // Starred collection gathers starred cards for the Stars action pane and FAB.
+        let starred = getStarredCollection(entries: entries, groups: groups)
+        #expect(starred.sections.map(\.title) == ["Words", "Phrases"])
+        #expect(starred.count == 3)
+        #expect(starred.reviewableCards.count == 3)
+        #expect(starsLabel(1) == "1 Star")
+        #expect(starsLabel(3) == "3 Stars")
+
+        // Empty deck returns the four category tabs with Phrases first.
+        #expect(getDeckTabs().map(\.key) == [.phrases, .words, .exchanges, .conversation])
+        #expect(getStarredCollection().count == 0)
     }
 
     @Test func includesStarredExchangesAndConversations() throws {
@@ -63,17 +67,19 @@ import Testing
         #expect(convStar.starredAt == testDate(6))
         library.graph.apply(convStar.changes)
 
-        let tabs = getDeckTabs(entries: library.graph.entries(deckId: deck.id), groups: library.graph.groups(deckId: deck.id))
-        let starred = try #require(tabs.first { $0.key == .starred })
-        #expect(starredTabCount(starred) == 2)
-        #expect(!hasReviewableStarred(starred))
+        let starred = getStarredCollection(
+            entries: library.graph.entries(deckId: deck.id),
+            groups: library.graph.groups(deckId: deck.id)
+        )
+        #expect(starred.count == 2)
+        #expect(starred.reviewableCards.isEmpty)
         #expect(starred.sections.count == 2)
 
-        // Language-wide starred view collects them too.
+        // Language-wide starred view collects them too, with Phrases first.
         let langData = library.graph.starredByLang(.es)
         #expect(langData.starredCount == 2)
         let langTabs = getLanguageStarredTabs(entries: langData.entries, groups: langData.groups)
-        #expect(langTabs.map(\.title) == ["Words", "Phrases", "Exchanges", "Conversations"])
+        #expect(langTabs.map(\.title) == ["Phrases", "Words", "Exchanges", "Conversations"])
         #expect(langTabs[2].sections.count == 1)
         #expect(langTabs[3].sections.count == 1)
     }
@@ -107,9 +113,10 @@ import Testing
         let groups = library.graph.groups(deckId: deck.id)
         let topics = getTopics(entries: entries, groups: groups)
         let tabs = getDeckTabs(entries: entries, groups: groups)
-        #expect(resolveTab(tabs, requested: .starred) == .starred)
-        #expect(resolveTab(getDeckTabs(), requested: .starred) == .words)
+        #expect(resolveTab(tabs, requestedRaw: "starred") == .phrases)
+        #expect(resolveTab(getDeckTabs(), requestedRaw: "unknown") == .phrases)
         #expect(resolveTab(getDeckTabs(), requested: .exchanges) == .exchanges)
+        #expect(resolveTab(getDeckTabs(), requested: .words) == .words)
 
         let tabFor = { (predicate: (LibraryEntry) -> Bool) in entryTab(entries.first(where: predicate)!) }
         #expect(tabFor { $0.wordPlacement != nil } == .words)

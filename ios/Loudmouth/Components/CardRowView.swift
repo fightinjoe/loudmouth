@@ -26,12 +26,40 @@ struct ReadingWarningLabel: View {
     }
 }
 
+/// Swipe-left tray mode for `CardRowView`.
+enum CardRowTrayMode {
+    /// Phrasebook default: 64 pt star toggle button.
+    case star
+    /// Stars action pane: 148 pt In context + Remove buttons.
+    case starredActions(onInContext: () -> Void, onRemove: () -> Void)
+
+    var isStarredActions: Bool {
+        if case .starredActions = self { return true }
+        return false
+    }
+}
+
+/// Square top-right corner tab marking a starred card on a neutral card surface.
+private struct CornerStarTriangle: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.minX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.closeSubpath()
+        return path
+    }
+}
+
 /// One joined library entry (port of web `renderCardRow` in `web/app/src/components/card.ts`).
 ///
 /// - Every card ends in a trailing sound button that speaks it.
-/// - Tapping a Phrase row opens its breakdown; tapping a Word or Chunk speaks it. There is no long press.
-/// - Swiping a row left reveals its 64 pt star tray (only when `entry.membership?.deckId == deckId`);
-///   tapping the row while the tray is open closes the tray instead of activating the row.
+/// - Tapping a Phrase row opens its breakdown (or speaks when `tapSpeaksOnly` is true, as in Stars);
+///   tapping a Word or Chunk speaks it. There is no long press.
+/// - Swiping a row left reveals either the 64 pt star tray (phrasebook) or the 148 pt In context /
+///   Remove tray (Stars action pane); tapping the row while the tray is open closes it first.
+/// - Starred cards in the phrasebook keep a neutral surface and mark their top-right corner with a
+///   square corner star tab (`--bg-subtle` fill, `--fg-caption` star).
 /// - Exchanges and conversations indicate speakers solely by a 3 pt edge bar (`partner` left, `you` right).
 struct CardRowView: View {
     let entry: LibraryEntry
@@ -40,13 +68,19 @@ struct CardRowView: View {
     let deckId: String
     /// Optional speaker edge (`partner` = leading 3 pt bar, `you` = trailing 3 pt bar).
     var speaker: Speaker? = nil
-    /// Inside the Starred tab, rows keep the quiet card surface rather than blue starred fill.
-    var suppressStarTint: Bool = false
+    /// Optional topic / word-family eyebrow rendered above the target (used in the Stars action pane).
+    var contextLabel: String? = nil
+    /// Swipe-left tray kind: phrasebook star toggle or Stars action-pane In context + Remove.
+    var trayMode: CardRowTrayMode = .star
+    /// Surface fill override (Stars action pane uses white `Theme.bgSurface`).
+    var surfaceFill: Color? = nil
+    /// When true, tapping any row speaks it instead of opening breakdown (used in Stars action pane).
+    var tapSpeaksOnly: Bool = false
     /// Reorder mode: hides sound button and star tray; disables tap/swipe.
     var isEditing: Bool = false
-    /// Brief "In context ›" accent ring highlight.
+    /// Brief "In context" accent ring highlight.
     var isHighlighted: Bool = false
-    /// Whether this row is read-only (hides star tray even if a membership exists, e.g. Language Starred).
+    /// Whether this row is read-only (hides star tray & corner star, e.g. Language Starred).
     var readOnly: Bool = false
 
     @Environment(LibraryModel.self) private var library
@@ -57,22 +91,33 @@ struct CardRowView: View {
     @State private var trayOffset: CGFloat = 0
     @State private var isTrayOpen = false
 
-    private static let trayWidth = PhrasebookStyle.cardTrayWidth
-    private static let revealThreshold: CGFloat = 40
+    private var trayWidth: CGFloat {
+        trayMode.isStarredActions ? PhrasebookStyle.starsTrayWidth : PhrasebookStyle.cardTrayWidth
+    }
+    private var revealThreshold: CGFloat {
+        trayMode.isStarredActions ? 44 : 40
+    }
 
     private var card: Card { entry.card }
     private var isPhrase: Bool { card.type == .phrase }
     private var isStarred: Bool { entry.isStarred }
-    private var canStar: Bool { !readOnly && !isEditing && entry.membership?.deckId == deckId }
+    private var canSwipe: Bool {
+        if isEditing || readOnly { return false }
+        if trayMode.isStarredActions { return true }
+        return entry.membership?.deckId == deckId
+    }
+    private var showCornerStar: Bool {
+        !readOnly && !trayMode.isStarredActions && isStarred
+    }
 
     var body: some View {
         ZStack(alignment: .trailing) {
-            if canStar {
-                starTray
+            if canSwipe {
+                trayView
             }
             rowSurface
-                .offset(x: canStar ? trayOffset : 0)
-                .highPriorityGesture(canStar ? swipeGesture : nil)
+                .offset(x: canSwipe ? trayOffset : 0)
+                .highPriorityGesture(canSwipe ? swipeGesture : nil)
         }
         .clipped()
         .onChange(of: isEditing) { _, editing in
@@ -99,6 +144,22 @@ struct CardRowView: View {
         .padding(.trailing, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(rowFill)
+        .overlay(alignment: .topTrailing) {
+            if showCornerStar {
+                ZStack(alignment: .topTrailing) {
+                    CornerStarTriangle()
+                        .fill(Theme.bgMuted)
+                    Image(systemName: "star.fill")
+                        .font(.system(size: 10))
+                        .foregroundStyle(Theme.fgCaption)
+                        .padding(.top, 4)
+                        .padding(.trailing, 4)
+                }
+                .frame(width: 34, height: 34)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+        }
         .overlay(alignment: .leading) {
             if speaker == .partner {
                 Rectangle().fill(Theme.textbookSpeakerEdge).frame(width: 3)
@@ -124,51 +185,100 @@ struct CardRowView: View {
         .accessibilityActions {
             if !isEditing {
                 Button("Speak") { speak() }
-                if isPhrase {
+                if isPhrase && !tapSpeaksOnly {
                     Button("Phrase details") { openBreakdown() }
                 }
-                if canStar {
-                    Button(isStarred ? "Unstar" : "Star") { toggleStar() }
+                switch trayMode {
+                case .star:
+                    if canSwipe {
+                        Button(isStarred ? "Unstar" : "Star") { toggleStar() }
+                    }
+                case let .starredActions(onInContext, onRemove):
+                    Button("In context") { onInContext() }
+                    Button("Remove from stars") { onRemove() }
                 }
             }
         }
     }
 
     private var rowFill: Color {
-        if !readOnly && isStarred && !suppressStarTint {
-            return Theme.textbookBlueSoft
-        }
-        return Theme.textbookCard
+        surfaceFill ?? Theme.textbookCard
     }
 
     private var accessibilityRowLabel: String {
         let base = "\(card.text), \(card.translation)"
-        if canStar && isStarred { return "\(base), starred" }
+        if !readOnly && isStarred && !trayMode.isStarredActions { return "\(base), starred" }
         return base
     }
 
     private var accessibilityRowHint: String {
         if isEditing { return "" }
-        return isPhrase ? "Double-tap for phrase breakdown" : "Double-tap to play pronunciation"
+        return (isPhrase && !tapSpeaksOnly) ? "Double-tap for phrase breakdown" : "Double-tap to play pronunciation"
     }
 
-    // MARK: Swipe-left star tray
+    // MARK: Swipe-left tray
 
-    private var starTray: some View {
-        Button(action: {
-            toggleStar()
-            closeTray(animated: true)
-        }) {
-            Image(systemName: isStarred ? "star.fill" : "star")
-                .font(.system(size: 21))
-                .foregroundStyle(isStarred ? Theme.textbookBlue : Theme.textbookIcon)
-                .frame(width: Self.trayWidth)
-                .frame(maxHeight: .infinity)
-                .background(Theme.textbookBlueSoft)
+    @ViewBuilder
+    private var trayView: some View {
+        switch trayMode {
+        case .star:
+            Button(action: {
+                toggleStar()
+                closeTray(animated: true)
+            }) {
+                Image(systemName: isStarred ? "star.fill" : "star")
+                    .font(.system(size: 21))
+                    .foregroundStyle(isStarred ? Theme.textbookBlue : Theme.textbookIcon)
+                    .frame(width: trayWidth)
+                    .frame(maxHeight: .infinity)
+                    .background(Theme.textbookBlueSoft)
+            }
+            .buttonStyle(.plain)
+            .disabled(isStarPending)
+            .accessibilityLabel(Text(verbatim: "\(isStarred ? "Unstar" : "Star"): \(card.translation)"))
+
+        case let .starredActions(onInContext, onRemove):
+            HStack(spacing: 0) {
+                Button(action: {
+                    closeTray(animated: false)
+                    onInContext()
+                }) {
+                    VStack(spacing: 4) {
+                        Image(systemName: "arrow.up.left.and.arrow.down.right")
+                            .font(.system(size: 15, weight: .semibold))
+                        Text("IN CONTEXT")
+                            .font(PhrasebookStyle.condensed(11, weight: .semibold))
+                            .tracking(0.3)
+                    }
+                    .foregroundStyle(palette.accent)
+                    .frame(width: trayWidth / 2)
+                    .frame(maxHeight: .infinity)
+                    .background(palette.accentSoft)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(verbatim: "In context: \(card.translation)"))
+
+                Button(action: {
+                    closeTray(animated: true)
+                    onRemove()
+                }) {
+                    VStack(spacing: 4) {
+                        Image(systemName: "trash")
+                            .font(.system(size: 15, weight: .semibold))
+                        Text("REMOVE")
+                            .font(PhrasebookStyle.condensed(11, weight: .semibold))
+                            .tracking(0.3)
+                    }
+                    .foregroundStyle(Theme.fgWarning)
+                    .frame(width: trayWidth / 2)
+                    .frame(maxHeight: .infinity)
+                    .background(Theme.fgWarning.opacity(0.14))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(verbatim: "Remove from stars: \(card.translation)"))
+            }
+            .frame(width: trayWidth)
         }
-        .buttonStyle(.plain)
-        .disabled(isStarPending)
-        .accessibilityLabel(Text(verbatim: "\(isStarred ? "Unstar" : "Star"): \(card.translation)"))
     }
 
     private var swipeGesture: some Gesture {
@@ -176,19 +286,19 @@ struct CardRowView: View {
             .onChanged { value in
                 // Only engage horizontal drags so vertical scrolling remains effortless.
                 guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                let base: CGFloat = isTrayOpen ? -Self.trayWidth : 0
+                let base: CGFloat = isTrayOpen ? -trayWidth : 0
                 let proposed = base + value.translation.width
-                trayOffset = min(0, max(-Self.trayWidth, proposed))
+                trayOffset = min(0, max(-trayWidth, proposed))
             }
             .onEnded { value in
-                let base: CGFloat = isTrayOpen ? -Self.trayWidth : 0
+                let base: CGFloat = isTrayOpen ? -trayWidth : 0
                 let final = base + value.translation.width
                 let shouldOpen = isTrayOpen
-                    ? final < -(Self.trayWidth - Self.revealThreshold)
-                    : final < -Self.revealThreshold
+                    ? final < -(trayWidth - revealThreshold)
+                    : final < -revealThreshold
                 withAnimation(.easeOut(duration: 0.2)) {
                     isTrayOpen = shouldOpen
-                    trayOffset = shouldOpen ? -Self.trayWidth : 0
+                    trayOffset = shouldOpen ? -trayWidth : 0
                 }
             }
     }
@@ -228,31 +338,52 @@ struct CardRowView: View {
 
     // MARK: Content (web `renderCardContent`)
 
-    private var showRomaji: Bool {
-        card.lang == .ja && readingDisplay == .romanization && card.romanization != nil
+    private var replacesScript: Bool {
+        card.lang == .ja || card.lang == .uk
+    }
+
+    private var resolvedRomanization: String? {
+        resolveRomanization(
+            lang: card.lang,
+            text: card.text,
+            reading: card.reading,
+            romanization: card.romanization
+        )
+    }
+
+    private var showRomanized: Bool {
+        replacesScript && readingDisplay == .romanization && resolvedRomanization != nil
     }
 
     private var hasRuby: Bool {
-        !showRomaji && (card.lang == .ja || readingDisplay == .reading) && card.reading != nil
+        !showRomanized && (card.lang == .ja || readingDisplay == .reading) && card.reading != nil
     }
 
     private var hasReadingMismatch: Bool {
         if case let .chunk(source, _, _) = card.kind {
+            guard !showRomanized && readingDisplay == .reading else { return false }
             return !readingSyllableMismatches(lang: source.snapshot.lang, reading: source.snapshot.reading).isEmpty
         }
         guard hasRuby else { return false }
         return !readingSyllableMismatches(lang: card.lang, reading: card.reading).isEmpty
     }
 
-    /// Romanization on its own line: non-Japanese cards in romanization mode without ruby.
+    /// Romanization on its own line: non-ja/uk cards in romanization mode without ruby.
     private var separateReading: String? {
-        guard card.lang != .ja, !hasRuby, readingDisplay == .romanization,
-              let romanization = card.romanization, !romanization.isEmpty else { return nil }
+        guard !replacesScript, !hasRuby, readingDisplay == .romanization,
+              let romanization = resolvedRomanization, !romanization.isEmpty else { return nil }
         return romanization
     }
 
     private var term: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if let contextLabel, !contextLabel.isEmpty {
+                Text(verbatim: contextLabel.uppercased())
+                    .font(PhrasebookStyle.condensed(11.5, weight: .medium))
+                    .tracking(0.3)
+                    .foregroundStyle(Theme.fgCaption)
+                    .lineLimit(1)
+            }
             target
                 .font(PhrasebookStyle.body(22))
                 .foregroundStyle(Theme.textBody)
@@ -281,8 +412,14 @@ struct CardRowView: View {
 
     @ViewBuilder private var target: some View {
         if case let .chunk(source, _, _) = card.kind {
-            SourceContextView(snapshot: source.snapshot, span: source.span)
-        } else if showRomaji, let romanization = card.romanization {
+            SourceContextView(
+                snapshot: source.snapshot,
+                span: source.span,
+                showReadings: !showRomanized && readingDisplay == .reading,
+                romanize: replacesScript && readingDisplay == .romanization,
+                highlight: palette.accentSoft
+            )
+        } else if showRomanized, let romanization = resolvedRomanization {
             Text(verbatim: romanization)
         } else if hasRuby, let reading = card.reading {
             RubyFlowText(units: RubyUnit.units(reading, lang: card.lang))
@@ -299,7 +436,7 @@ struct CardRowView: View {
             closeTray(animated: true)
             return
         }
-        if isPhrase {
+        if isPhrase && !tapSpeaksOnly {
             openBreakdown()
         } else {
             speak()
@@ -324,7 +461,7 @@ struct CardRowView: View {
     }
 
     private func toggleStar() {
-        guard canStar, !isStarPending else { return }
+        guard canSwipe, !trayMode.isStarredActions, !isStarPending else { return }
         isStarPending = true
         errorHandler.report(nil)
         let deckId = deckId
@@ -332,8 +469,11 @@ struct CardRowView: View {
         Task {
             do {
                 _ = try await library.toggleStar(deckId: deckId, target: .cardId(cardId))
-                let count = library.graph.reviewEntries(deckId: deckId).count
-                AccessibilityNotification.Announcement("\(count) cards starred in this phrasebook.").post()
+                let count = getStarredCollection(
+                    entries: library.graph.entries(deckId: deckId),
+                    groups: library.graph.groups(deckId: deckId)
+                ).count
+                AccessibilityNotification.Announcement("\(starsLabel(count)) in this phrasebook.").post()
             } catch {
                 errorHandler.report(PhrasebookStyle.errorMessage(error))
             }
@@ -344,20 +484,62 @@ struct CardRowView: View {
 
 // MARK: - Source context (web `source-context.ts`)
 
+private func sourceContextNeedsSpace(_ before: String, _ after: String) -> Bool {
+    guard let last = before.unicodeScalars.last, let first = after.unicodeScalars.first else { return false }
+    if last.properties.isWhitespace || last == "\"" || last == "'" || last == "(" { return false }
+    if first.properties.isWhitespace { return false }
+    switch first.value {
+    case 0x2E, 0x2C, 0x21, 0x3F, 0x3B, 0x3A, 0x27, 0x22, 0x29, 0x5D, 0x7D:
+        return false
+    default:
+        return true
+    }
+}
+
 /// A preserved source snapshot with its saved span highlighted. Spans and reading offsets are UTF-16;
-/// a reading token cut by the span keeps its text but loses its ruby.
+/// a reading token cut by the span keeps its text but loses its ruby. When `romanize` is true for
+/// Japanese or Ukrainian, renders the romanized snapshot with the span highlighted.
 struct SourceContextView: View {
     let snapshot: Snapshot
     let span: Span
     var showReadings: Bool = true
+    var romanize: Bool = false
     var highlight: Color = Theme.textbookHighlight
 
     var body: some View {
-        if let units = RubyUnit.sourceUnits(snapshot: snapshot, span: span, showReadings: showReadings) {
+        if let romanizedAttributed {
+            Text(romanizedAttributed)
+        } else if let units = RubyUnit.sourceUnits(snapshot: snapshot, span: span, showReadings: showReadings) {
             RubyFlowText(units: units, highlight: highlight)
         } else {
             Text(attributed)
         }
+    }
+
+    private var romanizedAttributed: AttributedString? {
+        guard romanize else { return nil }
+        let length = snapshot.text.utf16.count
+        if snapshot.lang == .uk {
+            let before = ukrainianRomanizationRange(snapshot.text, start: 0, end: span.start)
+            let selected = ukrainianRomanizationRange(snapshot.text, start: span.start, end: span.end)
+            let after = ukrainianRomanizationRange(snapshot.text, start: span.end, end: length)
+            var marked = AttributedString(selected)
+            marked.backgroundColor = highlight
+            return AttributedString(before) + marked + AttributedString(after)
+        }
+        if snapshot.lang == .ja {
+            guard let before = japaneseRomanizationRange(snapshot: snapshot, start: 0, end: span.start, capitalize: span.start > 0),
+                  let selected = japaneseRomanizationRange(snapshot: snapshot, start: span.start, end: span.end, capitalize: span.start == 0),
+                  let after = japaneseRomanizationRange(snapshot: snapshot, start: span.end, end: length) else {
+                return nil
+            }
+            let gapBefore = sourceContextNeedsSpace(before, selected) ? " " : ""
+            let gapAfter = sourceContextNeedsSpace(selected, after) ? " " : ""
+            var marked = AttributedString(selected)
+            marked.backgroundColor = highlight
+            return AttributedString(before + gapBefore) + marked + AttributedString(gapAfter + after)
+        }
+        return nil
     }
 
     private var attributed: AttributedString {

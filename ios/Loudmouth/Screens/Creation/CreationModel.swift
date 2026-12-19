@@ -2,17 +2,6 @@ import Foundation
 import Observation
 import LoudmouthCore
 
-/// Example situations offered under the situation field (`CREATION_SUGGESTIONS` in
-/// `web/app/src/components/creation-panel.ts`). Choosing one submits it immediately (or opens the
-/// language picker on first run if no language is chosen yet).
-let creationSuggestions = [
-    "Vegan dining in Tokyo",
-    "Salsa dancing in Austin",
-    "Help with medical issue",
-    "Arguing with fascist uncle",
-    "Surf vacation in Costa Rica",
-]
-
 /// Standing notice shown under the situation on every creation step (`CREATION_NOTICE`).
 let creationNotice = "HatchPhrase can make mistakes."
 
@@ -48,8 +37,8 @@ let situationPrompt = "What are you preparing for?"
     /// Confirmation shows the building state at least this long (`PHRASEBOOK_MIN_LOADING_MS`).
     private static let minimumLoading: Duration = .milliseconds(1000)
 
-    /// Picker order: content languages alphabetically by display name.
-    static let pickerLanguages: [Lang] = Lang.allCases.sorted {
+    /// Picker order: active languages alphabetically by display name (excludes legacy `es`).
+    static let pickerLanguages: [Lang] = Lang.activePickerLanguages.sorted {
         $0.displayName.localizedCompare($1.displayName) == .orderedAscending
     }
 
@@ -75,6 +64,7 @@ let situationPrompt = "What are you preparing for?"
     @ObservationIgnored private let onCreated: (Deck) -> Void
     @ObservationIgnored private let onClose: () -> Void
     @ObservationIgnored private var rememberedAbility: Ability?
+    @ObservationIgnored private var rememberedReadingDisplay: ReadingDisplay?
     @ObservationIgnored private var contextSeed: String?
     @ObservationIgnored private var draftTopics: [ChecklistItem] = []
     @ObservationIgnored private var topicsCacheKey: String?
@@ -96,19 +86,25 @@ let situationPrompt = "What are you preparing for?"
         self.onClose = onClose
         topic = entry.seed ?? ""
         step = .topic
-        if let lang = entry.language ?? Preferences.creationLanguage {
-            language = lang
-            isLanguagePickerOpen = false
+        let explicitLanguage = entry.language.flatMap { $0.isPickerLanguage ? $0 : nil }
+        let needsLanguagePick = entry.language != nil && explicitLanguage == nil
+        let initialLanguage: Lang?
+        if needsLanguagePick {
+            initialLanguage = nil
+        } else if let lang = explicitLanguage ?? Preferences.creationLanguage {
+            initialLanguage = lang
         } else {
             let newest = library.graph.decks().reduce(nil as Deck?) { latest, deck in
                 guard let latest else { return deck }
                 return deck.createdAt > latest.createdAt ? deck : latest
             }
-            language = newest?.lang
-            // First run: no remembered language and no saved phrasebooks -> open picker with none selected.
-            isLanguagePickerOpen = newest == nil
+            initialLanguage = newest.flatMap { $0.lang.isPickerLanguage ? $0.lang : nil }
         }
-        rememberedAbility = language.flatMap { Preferences.ability(for: $0) }
+        language = initialLanguage
+        // First run or legacy non-picker language: open picker unselected.
+        isLanguagePickerOpen = initialLanguage == nil
+        rememberedAbility = initialLanguage.flatMap { Preferences.ability(for: $0) }
+        rememberedReadingDisplay = initialLanguage.flatMap { Preferences.readingDisplay(for: $0) }
     }
 
     // MARK: Derived state
@@ -132,13 +128,14 @@ let situationPrompt = "What are you preparing for?"
     // MARK: Situation
 
     func selectLanguage(_ selected: Lang) {
-        guard !dismissed else { return }
+        guard !dismissed, selected.isPickerLanguage else { return }
         if selected != language {
             resetContext()
             abortTitleRequest()
             frozenTitle = nil
             language = selected
             rememberedAbility = Preferences.ability(for: selected)
+            rememberedReadingDisplay = Preferences.readingDisplay(for: selected)
         }
         Preferences.creationLanguage = selected
         isLanguagePickerOpen = false
@@ -195,10 +192,13 @@ let situationPrompt = "What are you preparing for?"
                 let context = try await PhrasebookAPI.context(seed: topic, language: language, ability: ability)
                 guard !self.dismissed, self.contextRequest === request else { return }
                 self.illustrationTask = IllustrationTask(artwork: context.artwork, library: self.library)
-                // This question is client-owned; model-provided options are never used.
+                // Ability and script-reading questions are client-owned; model-provided options are never used.
                 var questions = context.questions
-                    .filter { $0.label != abilityQuestion }
+                    .filter { $0.label != abilityQuestion && !isScriptReadingQuestion($0.label) }
                     .map { Question(label: $0.label, options: $0.options) }
+                if let scriptQuestion = scriptReadingQuestion(for: language), self.rememberedReadingDisplay == nil {
+                    questions.insert(Question(label: scriptQuestion, options: scriptReadingOptions), at: 0)
+                }
                 if self.rememberedAbility == nil {
                     questions.insert(Question(label: abilityQuestion, options: Ability.allCases.map(\.label)), at: 0)
                 }
@@ -249,7 +249,7 @@ let situationPrompt = "What are you preparing for?"
 
     private func chooseTopics() {
         guard !dismissed, let language else { return }
-        let nonAbilityAnswers = answers.filter { $0.key != abilityQuestion }
+        let nonAbilityAnswers = answers.filter { $0.key != abilityQuestion && !isScriptReadingQuestion($0.key) }
         guard let ability = resolvedAbility else {
             showError(MissingAbilityError(), resume: .topics)
             return
@@ -325,6 +325,7 @@ let situationPrompt = "What are you preparing for?"
         let selectedIndexes = checklist.indices.filter { checklist[$0].checked }
         if frozenTitle == nil { frozenTitle = titleRequest?.title ?? topic }
         let title = frozenTitle ?? topic
+        let readingDisplay = resolvedReadingDisplay(for: request.language)
         abortTitleRequest()
 
         resumeStep = .checklist
@@ -332,7 +333,12 @@ let situationPrompt = "What are you preparing for?"
         step = .generating
 
         commitTask = Task {
-            await self.commitGeneratedPhrasebook(request, selectedIndexes: selectedIndexes, title: title)
+            await self.commitGeneratedPhrasebook(
+                request,
+                selectedIndexes: selectedIndexes,
+                title: title,
+                readingDisplay: readingDisplay
+            )
             self.commitTask = nil
             if self.dismissed && !self.completed { self.illustrationTask?.cancel() }
         }
@@ -452,6 +458,14 @@ let situationPrompt = "What are you preparing for?"
         rememberedAbility ?? Ability.allCases.first(where: { $0.label == answers[abilityQuestion] })
     }
 
+    private func resolvedReadingDisplay(for language: Lang) -> ReadingDisplay {
+        if let rememberedReadingDisplay { return rememberedReadingDisplay }
+        if let scriptQuestion = scriptReadingQuestion(for: language), answers[scriptQuestion] == "No" {
+            return .romanization
+        }
+        return .reading
+    }
+
     private func ensureTitleRequest(seed: String) {
         if titleRequest?.seed == seed { return }
         abortTitleRequest()
@@ -516,7 +530,7 @@ let situationPrompt = "What are you preparing for?"
         if let phrasebookRequest { return phrasebookRequest }
         guard let language else { throw APIClientError(message: "Choose a language before continuing.") }
 
-        let answers = self.answers.filter { $0.key != abilityQuestion }
+        let answers = self.answers.filter { $0.key != abilityQuestion && !isScriptReadingQuestion($0.key) }
         guard let ability = resolvedAbility else { throw MissingAbilityError() }
 
         let generation = Generation(seed: topic, ability: ability, answers: answers)
@@ -546,7 +560,12 @@ let situationPrompt = "What are you preparing for?"
         }
     }
 
-    private func commitGeneratedPhrasebook(_ request: PhrasebookRequest, selectedIndexes: [Int], title: String) async {
+    private func commitGeneratedPhrasebook(
+        _ request: PhrasebookRequest,
+        selectedIndexes: [Int],
+        title: String,
+        readingDisplay: ReadingDisplay
+    ) async {
         let deadline = ContinuousClock.now + Self.minimumLoading
         await request.task?.value
         try? await Task.sleep(until: deadline, clock: .continuous)
@@ -570,6 +589,7 @@ let situationPrompt = "What are you preparing for?"
             deck = try await library.commitPhrasebook(CommitPhrasebookInput(
                 name: title,
                 lang: request.language,
+                readingDisplay: readingDisplay,
                 generation: request.generation,
                 illustration: illustrationTask?.snapshot(),
                 groups: result.groups,
@@ -584,6 +604,9 @@ let situationPrompt = "What are you preparing for?"
         try? await illustrationTask?.bind(deckId: deck.id)
 
         Preferences.setAbility(request.generation.ability, for: request.language)
+        if scriptReadingQuestion(for: request.language) != nil {
+            Preferences.setReadingDisplay(readingDisplay, for: request.language)
+        }
         completed = true
         if dismissed { return }
         onCreated(deck)
@@ -630,7 +653,9 @@ let situationPrompt = "What are you preparing for?"
         guard let question = currentQuestion else { return }
         if answers[question.label] != value {
             answers[question.label] = value
-            invalidateTopicsAndPhrasebook()
+            if !isScriptReadingQuestion(question.label) {
+                invalidateTopicsAndPhrasebook()
+            }
         }
     }
 
@@ -650,14 +675,9 @@ let situationPrompt = "What are you preparing for?"
     }
 
     private static func normalizeChecklist(_ checklist: [ChecklistItem]) -> [TopicItem] {
-        var checkedCount = 0
-        var normalized = checklist.map { item -> TopicItem in
-            let checked = item.checked && checkedCount < phrasebookMaxTopics
-            if checked { checkedCount += 1 }
-            return TopicItem(label: item.label, checked: checked)
+        checklist.enumerated().map { index, item in
+            TopicItem(label: item.label, checked: index == 0)
         }
-        if !normalized.isEmpty && checkedCount == 0 { normalized[0].checked = true }
-        return normalized
     }
 
     private static func message(for error: Error?) -> String {

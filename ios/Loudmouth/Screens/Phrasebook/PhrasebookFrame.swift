@@ -2,26 +2,20 @@ import SwiftUI
 import ImageIO
 import LoudmouthCore
 
-/// The shared phrasebook reader frame (Figma 1376:37362; web `content-pane.ts` + `phrasebook-detent.ts`).
+/// The shared phrasebook reader frame (Figma 1376:37362; web `content-pane.ts` + `phrasebook-scroll.ts`).
 /// Powers both stored phrasebooks and the read-only Language Starred view.
 ///
-/// Two-state detent architecture:
-/// - Fixed illustration lead (`412 + safeTop`) behind a translating sheet (category tabs + dedicated
-///   card scroller).
-/// - Pulling up against the expanded hero applies asymptotic rubber-band resistance (`give: 0.34`);
-///   releasing below `56 pt` rebounds (`130 ms`), while crossing `56 pt` (or a brisk flick) pops
-///   mid-gesture (`170 ms`) straight into the collapsed state with `0.5×` artwork parallax and
-///   non-overlapping bubble-to-minibar crossfade.
-/// - Once collapsed, the card `ScrollView` unlocks for native 1:1 scrolling; pulling down from the top
-///   (past `56 pt` overscroll, or dragging down on the tab bar/minibar) pops back to expanded.
-/// - Switching tabs while collapsed resets the card scroller to top without pulling the hero back.
+/// Single native `ScrollView` with shared `headerMotion`:
+/// - `0.5×` artwork parallax on the lead illustration (`412 + safeTop`).
+/// - Non-overlapping 120 pt bubble-to-minibar crossfade before the tabs pin under the 64 pt minibar.
+/// - 150 / 110 pt collapse hysteresis so the slim bar does not flicker.
+/// - Switching tabs while the tabs are pinned jumps to the top of the new tab without pulling the hero back.
 struct PhrasebookReaderFrame<Content: View>: View {
     let title: String
     let lang: Lang
     let illustration: DeckIllustration?
     let tabs: [DeckTab]
     let activeTab: TabKey
-    let starredCount: Int
     var isEditing: Bool = false
     var isSaving: Bool = false
     var initialCollapsed: Bool = false
@@ -39,14 +33,11 @@ struct PhrasebookReaderFrame<Content: View>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var isCollapsed: Bool
-    @State private var collapsePx: CGFloat
-    @State private var gesturePopped = false
-    @State private var cardScrollTop: CGFloat = 0
-    @State private var cardScrollPosition = ScrollPosition(y: 0)
+    @State private var scrollOffset: CGFloat
+    @State private var scrollPosition: ScrollPosition
+    @State private var didRestoreInitialScroll = false
 
     private static var snapY: CGFloat { PhrasebookStyle.contentTop - PhrasebookStyle.titleBarHeight } // 348
-    private static var popAnimation: Animation { .timingCurve(0.22, 1, 0.36, 1, duration: PhrasebookStyle.detentPopDuration) }
-    private static var reboundAnimation: Animation { .timingCurve(0.22, 1, 0.36, 1, duration: PhrasebookStyle.detentReboundDuration) }
 
     init(
         title: String,
@@ -54,7 +45,6 @@ struct PhrasebookReaderFrame<Content: View>: View {
         illustration: DeckIllustration?,
         tabs: [DeckTab],
         activeTab: TabKey,
-        starredCount: Int,
         isEditing: Bool = false,
         isSaving: Bool = false,
         initialCollapsed: Bool = false,
@@ -73,7 +63,6 @@ struct PhrasebookReaderFrame<Content: View>: View {
         self.illustration = illustration
         self.tabs = tabs
         self.activeTab = activeTab
-        self.starredCount = starredCount
         self.isEditing = isEditing
         self.isSaving = isSaving
         self.initialCollapsed = initialCollapsed
@@ -87,235 +76,132 @@ struct PhrasebookReaderFrame<Content: View>: View {
         self.scrollTrigger = scrollTrigger
         self.content = content
         _isCollapsed = State(initialValue: initialCollapsed)
-        _collapsePx = State(initialValue: initialCollapsed ? Self.snapY : 0)
+        _scrollOffset = State(initialValue: initialCollapsed ? Self.snapY : 0)
+        _scrollPosition = State(initialValue: ScrollPosition(y: initialCollapsed ? Self.snapY : 0))
     }
 
-    /// Effective visual collapse offset including subtle pull-down feedback when overscrolling at top.
-    private var effectiveCollapsePx: CGFloat {
-        if isCollapsed && cardScrollTop < 0 {
-            return max(0, collapsePx - PhrasebookStyle.rubberBand(-cardScrollTop))
-        }
-        return collapsePx
+    private var motion: HeaderMotion {
+        headerMotion(
+            y: Double(scrollOffset),
+            snapY: Double(Self.snapY),
+            wasCollapsed: isCollapsed,
+            reducedMotion: reduceMotion
+        )
     }
 
-    private var progress: CGFloat {
-        guard Self.snapY > 0 else { return 0 }
-        return min(1, max(0, effectiveCollapsePx / Self.snapY))
-    }
-
-    /// Non-overlapping crossfade: bubble finishes fading out at 0.55; minibar starts fading in at 0.58.
-    private var bubbleOpacity: Double {
-        let t = min(1, max(0, (progress - 0.15) / 0.40))
-        return Double(1 - t)
-    }
-
-    private var minibarOpacity: Double {
-        let t = min(1, max(0, (progress - 0.58) / 0.34))
-        return Double(t)
-    }
-
-    private var pillOpacity: Double {
-        let t = min(1, max(0, (progress - 0.35) / 0.35))
-        return Double(1 - t)
+    private var tabsPinned: Bool {
+        scrollOffset >= Self.snapY
     }
 
     var body: some View {
         GeometryReader { proxy in
             let safeTop = proxy.safeAreaInsets.top
             let width = proxy.size.width
-            let sheetHeight = max(0, proxy.size.height - (safeTop + PhrasebookStyle.titleBarHeight))
-            let sheetY = safeTop + PhrasebookStyle.contentTop - collapsePx
+            let totalHeight = proxy.size.height + safeTop + proxy.safeAreaInsets.bottom
+            let minPageHeight = max(0, totalHeight - (safeTop + PhrasebookStyle.titleBarHeight + PhrasebookStyle.tabsHeight))
 
             ZStack(alignment: .top) {
-                // Layer 1: fixed illustration lead behind the translating sheet.
-                hero(safeTop: safeTop, width: width)
+                // Layer 1: Single native reader scroller (hero + tabs + active category content).
+                ScrollViewReader { scrollProxy in
+                    ScrollView(.vertical) {
+                        VStack(spacing: 0) {
+                            hero(safeTop: safeTop, width: width)
 
-                // Layer 2: translating sheet (pinned category tabs + dedicated card scroller).
-                VStack(spacing: 0) {
-                    tabBar(width: width)
-                        .gesture(isCollapsed && !isEditing ? collapsedPullDownGesture : nil)
+                            tabBar(width: width)
+                                .opacity(tabsPinned ? 0 : 1)
+                                .allowsHitTesting(!tabsPinned)
 
-                    ScrollViewReader { scrollProxy in
-                        ScrollView(.vertical) {
                             content()
-                                .frame(maxWidth: .infinity, alignment: .topLeading)
+                                .frame(width: width, alignment: .topLeading)
+                                .frame(minHeight: minPageHeight, alignment: .topLeading)
                                 .background(Theme.bgSurface)
                         }
-                        .scrollPosition($cardScrollPosition)
-                        .scrollDisabled(!isCollapsed && !isEditing)
-                        .scrollIndicators(.hidden)
-                        .background(Theme.bgSurface)
-                        .onScrollGeometryChange(for: CGFloat.self) { geo in
-                            geo.contentOffset.y + geo.contentInsets.top
-                        } action: { _, offset in
-                            cardScrollTop = offset
-                            if isCollapsed && !isEditing && offset <= -PhrasebookStyle.detentThreshold {
-                                popToExpanded()
-                            }
+                    }
+                    .scrollPosition($scrollPosition)
+                    .scrollIndicators(.hidden)
+                    .background(Theme.bgSurface)
+                    .ignoresSafeArea(.container, edges: .top)
+                    .onScrollGeometryChange(for: CGFloat.self) { geo in
+                        geo.contentOffset.y + geo.contentInsets.top
+                    } action: { _, offset in
+                        scrollOffset = offset
+                        let nextCollapsed = headerMotion(
+                            y: Double(offset),
+                            snapY: Double(Self.snapY),
+                            wasCollapsed: isCollapsed,
+                            reducedMotion: reduceMotion
+                        ).collapsed
+                        if nextCollapsed != isCollapsed {
+                            isCollapsed = nextCollapsed
+                            onHeaderCollapsedChange?(nextCollapsed)
                         }
-                        .onChange(of: scrollTrigger) { _, _ in
-                            guard let scrollToId else { return }
-                            collapseInstant()
-                            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
-                                scrollProxy.scrollTo(scrollToId, anchor: .center)
-                            }
+                    }
+                    .task {
+                        guard !didRestoreInitialScroll else { return }
+                        didRestoreInitialScroll = true
+                        if initialCollapsed {
+                            await Task.yield()
+                            scrollPosition.scrollTo(y: Self.snapY)
                         }
-                        .onChange(of: activeTab) { _, _ in
-                            if isCollapsed {
-                                cardScrollPosition.scrollTo(y: 0)
-                            }
+                    }
+                    .onChange(of: activeTab) { _, _ in
+                        if scrollOffset >= Self.snapY {
+                            scrollPosition.scrollTo(y: Self.snapY)
+                        }
+                    }
+                    .onChange(of: isEditing) { _, editing in
+                        if editing && scrollOffset < Self.snapY {
+                            scrollPosition.scrollTo(y: Self.snapY)
+                        }
+                    }
+                    .onChange(of: scrollTrigger) { _, _ in
+                        guard let scrollToId else { return }
+                        if scrollOffset < Self.snapY {
+                            scrollPosition.scrollTo(y: Self.snapY)
+                        }
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+                            scrollProxy.scrollTo(scrollToId, anchor: .center)
                         }
                     }
                 }
-                .frame(width: width, height: sheetHeight, alignment: .top)
-                .background(Theme.bgSurface)
-                .offset(y: sheetY)
 
-                // Layer 3: slim single-line collapsed title bar (tapping expands header).
+                // Layer 2: Slim single-line collapsed title bar (tapping scrolls back to top).
                 minibar(safeTop: safeTop, width: width)
-                    .opacity(minibarOpacity)
-                    .allowsHitTesting(isCollapsed && !isEditing)
+                    .opacity(motion.minibarOpacity)
+                    .allowsHitTesting(motion.minibarOpacity > 0.5 && !isEditing)
                     .onTapGesture {
-                        if isCollapsed && !isEditing { popToExpanded() }
+                        guard !isEditing else { return }
+                        if reduceMotion {
+                            scrollPosition.scrollTo(y: 0)
+                        } else {
+                            withAnimation(.easeOut(duration: 0.25)) {
+                                scrollPosition.scrollTo(y: 0)
+                            }
+                        }
                     }
-                    .gesture(isCollapsed && !isEditing ? collapsedPullDownGesture : nil)
-                    .accessibilityHidden(!isCollapsed)
+                    .accessibilityHidden(motion.minibarOpacity <= 0.5)
 
-                // Layer 4: fixed topbar controls (Library left; Settings or Cancel/Done right).
+                // Layer 3: Pinned category tabs flush beneath the slim title bar once scrolled past snapY.
+                if tabsPinned {
+                    tabBar(width: width)
+                        .padding(.top, safeTop + PhrasebookStyle.titleBarHeight)
+                }
+
+                // Layer 4: Fixed topbar controls (Library left; Settings or Cancel/Done right).
                 topbarControls(safeTop: safeTop)
             }
-            .frame(width: width, height: proxy.size.height, alignment: .top)
+            .frame(width: width, height: totalHeight, alignment: .top)
             .clipped()
             .background(Theme.bgSurface)
-            .simultaneousGesture(!isCollapsed && !isEditing ? expandedPullUpGesture : nil)
+            .ignoresSafeArea(.container, edges: [.top, .bottom])
         }
-        .ignoresSafeArea(.container, edges: .top)
-        .onChange(of: isEditing) { _, editing in
-            if editing { collapseInstant() }
-        }
-    }
-
-    // MARK: Detent Gestures & Transitions
-
-    /// Pull up anywhere while expanded to pop into collapsed state (with rubber-band resistance).
-    private var expandedPullUpGesture: some Gesture {
-        DragGesture(minimumDistance: 10, coordinateSpace: .local)
-            .onChanged { value in
-                guard !isCollapsed, !gesturePopped else { return }
-                let dx = value.translation.width
-                let dy = value.translation.height
-                guard abs(dy) > abs(dx) * 1.15 else { return }
-                if dy < 0 {
-                    let raw = -dy
-                    if raw >= PhrasebookStyle.detentThreshold {
-                        gesturePopped = true
-                        popToCollapsed()
-                    } else {
-                        collapsePx = PhrasebookStyle.rubberBand(raw)
-                    }
-                } else {
-                    collapsePx = -PhrasebookStyle.rubberBand(dy, give: PhrasebookStyle.detentOverpullGive)
-                }
-            }
-            .onEnded { value in
-                let wasPopped = gesturePopped
-                gesturePopped = false
-                guard !wasPopped, !isCollapsed else { return }
-                let dy = value.translation.height
-                let predictedDy = value.predictedEndTranslation.height
-                if -dy >= PhrasebookStyle.detentThreshold || -predictedDy >= PhrasebookStyle.detentThreshold * 1.6 {
-                    popToCollapsed()
-                } else {
-                    reboundToExpanded()
-                }
-            }
-    }
-
-    /// Pull down on the collapsed tab bar or minibar to pop back into expanded state.
-    private var collapsedPullDownGesture: some Gesture {
-        DragGesture(minimumDistance: 10, coordinateSpace: .local)
-            .onChanged { value in
-                guard isCollapsed, !gesturePopped else { return }
-                let dx = value.translation.width
-                let dy = value.translation.height
-                guard dy > 0, abs(dy) > abs(dx) * 1.15 else { return }
-                if dy >= PhrasebookStyle.detentThreshold {
-                    gesturePopped = true
-                    popToExpanded()
-                } else {
-                    collapsePx = Self.snapY - PhrasebookStyle.rubberBand(dy)
-                }
-            }
-            .onEnded { value in
-                let wasPopped = gesturePopped
-                gesturePopped = false
-                guard !wasPopped, isCollapsed else { return }
-                let dy = value.translation.height
-                let predictedDy = value.predictedEndTranslation.height
-                if dy >= PhrasebookStyle.detentThreshold || predictedDy >= PhrasebookStyle.detentThreshold * 1.6 {
-                    popToExpanded()
-                } else {
-                    reboundToCollapsed()
-                }
-            }
-    }
-
-    private func popToCollapsed() {
-        isCollapsed = true
-        if reduceMotion {
-            collapsePx = Self.snapY
-        } else {
-            withAnimation(Self.popAnimation) {
-                collapsePx = Self.snapY
-            }
-        }
-        onHeaderCollapsedChange?(true)
-    }
-
-    private func popToExpanded() {
-        isCollapsed = false
-        cardScrollPosition.scrollTo(y: 0)
-        if reduceMotion {
-            collapsePx = 0
-        } else {
-            withAnimation(Self.popAnimation) {
-                collapsePx = 0
-            }
-        }
-        onHeaderCollapsedChange?(false)
-    }
-
-    private func reboundToExpanded() {
-        if reduceMotion {
-            collapsePx = 0
-        } else {
-            withAnimation(Self.reboundAnimation) {
-                collapsePx = 0
-            }
-        }
-    }
-
-    private func reboundToCollapsed() {
-        if reduceMotion {
-            collapsePx = Self.snapY
-        } else {
-            withAnimation(Self.reboundAnimation) {
-                collapsePx = Self.snapY
-            }
-        }
-    }
-
-    private func collapseInstant() {
-        isCollapsed = true
-        collapsePx = Self.snapY
-        onHeaderCollapsedChange?(true)
     }
 
     // MARK: Hero
 
     private func hero(safeTop: CGFloat, width: CGFloat) -> some View {
         let totalHeight = PhrasebookStyle.contentTop + safeTop
-        let parallax = reduceMotion ? 0 : -effectiveCollapsePx * PhrasebookStyle.detentParallaxFactor
+        let parallax = CGFloat(motion.artOffset)
         let bubbleWidth = min(396, max(280, width - 8))
         let titleFontSize = min(max(20, width * 0.062), 28)
 
@@ -342,25 +228,26 @@ struct PhrasebookReaderFrame<Content: View>: View {
                     .accessibilityAddTraits(.isHeader)
             }
             .padding(.top, safeTop + 84)
-            .offset(y: -effectiveCollapsePx)
-            .opacity(bubbleOpacity)
+            .opacity(motion.bubbleOpacity)
             .allowsHitTesting(false)
 
             HStack {
                 Spacer()
-                Text(verbatim: "\(lang.displayName) \(lang.flag)")
-                    .textCase(.uppercase)
-                    .font(PhrasebookStyle.condensed(14, weight: .medium))
-                    .foregroundStyle(palette.accent)
-                    .padding(.vertical, 4)
-                    .padding(.horizontal, 12)
-                    .background(palette.accentSoft, in: Capsule())
-                    .overlay(Capsule().strokeBorder(Theme.bgSurface, lineWidth: 2))
+                HStack(spacing: 4) {
+                    Text(verbatim: lang.displayName)
+                        .textCase(.uppercase)
+                        .font(PhrasebookStyle.condensed(14, weight: .medium))
+                        .foregroundStyle(palette.accent)
+                    Text(verbatim: lang.flag)
+                        .font(.system(size: 14))
+                }
+                .padding(.vertical, 4)
+                .padding(.horizontal, 12)
+                .background(palette.accentSoft, in: Capsule())
+                .overlay(Capsule().strokeBorder(Theme.bgSurface, lineWidth: 2))
             }
             .padding(.top, safeTop + 314)
             .padding(.trailing, 20)
-            .offset(y: -effectiveCollapsePx)
-            .opacity(pillOpacity)
             .allowsHitTesting(false)
         }
         .frame(width: width, height: totalHeight, alignment: .top)
@@ -454,34 +341,23 @@ struct PhrasebookReaderFrame<Content: View>: View {
                         guard !isEditing else { return }
                         onSelectTab(tab.key)
                     } label: {
-                        Group {
-                            if tab.key == .starred {
-                                Image(systemName: "star.fill")
-                                    .font(.system(size: 16))
-                                    .foregroundStyle(selected ? palette.accent : Theme.textbookIcon)
-                                    .padding(.horizontal, 14)
-                            } else {
-                                Text(tab.title.uppercased())
-                                    .font(PhrasebookStyle.condensed(14, weight: .semibold))
-                                    .tracking(0.5)
-                                    .foregroundStyle(selected ? palette.accent : Theme.fgCaption)
-                                    .padding(.horizontal, 12)
+                        Text(tab.title.uppercased())
+                            .font(PhrasebookStyle.condensed(14, weight: .semibold))
+                            .tracking(0.5)
+                            .foregroundStyle(selected ? palette.accent : Theme.fgCaption)
+                            .padding(.horizontal, 12)
+                            .frame(minWidth: 74)
+                            .frame(height: PhrasebookStyle.tabsHeight)
+                            .overlay(alignment: .bottom) {
+                                if selected {
+                                    Rectangle().fill(palette.accent).frame(height: 2)
+                                }
                             }
-                        }
-                        .frame(minWidth: tab.key == .starred ? 44 : 74)
-                        .frame(height: PhrasebookStyle.tabsHeight)
-                        .overlay(alignment: .bottom) {
-                            if selected {
-                                Rectangle().fill(palette.accent).frame(height: 2)
-                            }
-                        }
-                        .contentShape(Rectangle())
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .disabled(isEditing)
-                    .accessibilityLabel(tab.key == .starred
-                        ? "Starred, \(PhrasebookStyle.plural(starredCount, "card"))"
-                        : tab.title)
+                    .accessibilityLabel(tab.title)
                     .accessibilityAddTraits(selected ? .isSelected : [])
                 }
             }

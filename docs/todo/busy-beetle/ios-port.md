@@ -2,7 +2,7 @@
 kind: record
 status: current
 summary: Port the web phrasebook experience to the native iOS app and test it on devices against the v4 API.
-verified: 2026-12-12
+verified: 2026-12-19
 ---
 
 # Port the web experience to iOS
@@ -15,4 +15,4 @@ Part of [Launch: Busy Beetle](../busy-beetle.md).
 
 ## State
 
-The port was written on 2026-11-17, rebased onto the six-topic limit on 2026-11-27, and updated on 2026-12-12 for full parity with the current API (`/topics`, breakdown grammar/examples, `reading-mismatch` flags, `token`-signed stamp artwork, 1× diagonal stamp tiling, and expanded OKLCH print-ink palettes) and web UX (tilted speech-bubble welcome/library hero, tabbed phrasebook reader with two-state detent header and two-card peek footers, group starring/playback, bottom-sheet breakdown, session state persistence, and `#if DEBUG` local-API support). The architecture and intentional differences from web are on [iOS architecture](../../ios/architecture.md). `ios/LoudmouthCore` passes its `swift test` suite in Debug and Release (78 tests, 641 conformance cases against the TypeScript schema), and the app target compiles cleanly for the iOS Simulator in Debug and Release with Xcode 26.3 ([known gaps](../../ios/development.md#known-gaps)); the feature rows stay in progress until physical device acceptance.
+The port was written on 2026-11-17, rebased onto the six-topic limit on 2026-11-27, updated on 2026-12-12 for API/web UX parity and `#if DEBUG` local-API support, and updated on 2026-12-19 to match the latest web UX and schema (hatching-chick home/library background, French and Spain/Latin America Spanish variants, 8 language-relative creation suggestions, client-owned Japanese/Ukrainian script-reading questions and inline Hepburn/CMU 2010 romanization, Phrases-first category tabs, single native phrasebook scroll header via shared `headerMotion`, square top-right corner star tabs, floating Star FAB and Stars action pane with embedded Review and In context/Remove swipe actions, expanded-by-default language Starred groups, and the 13 December 2026 privacy notice). The architecture and intentional differences from web are on [iOS architecture](../../ios/architecture.md). `ios/LoudmouthCore` passes its `swift test` suite (85 tests, 646 conformance cases against the TypeScript schema), and the app target compiles cleanly for the iOS Simulator in Debug and Release with Xcode 26.3 ([known gaps](../../ios/development.md#known-gaps)); the feature rows stay in progress until physical device acceptance.
